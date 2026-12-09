@@ -28,6 +28,8 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_started
+      mailpit:
+        condition: service_started
     environment:
       AUTO_MIGRATE: "1"
       APP_SECRET: dev_secret_change_in_production
@@ -36,6 +38,7 @@ services:
       REDIS_URL: redis://redis:6379
       MESSENGER_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672/%2f/messages
       MESSENGER_FAILURE_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672/%2f/failed
+      MAILER_DSN: smtp://mailpit:1025
       PHP_IDE_CONFIG: serverName=Docker
     healthcheck:
       test: ["CMD-SHELL", "php -r \"fsockopen('127.0.0.1', 9000) || exit(1);\""]
@@ -61,6 +64,8 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_started
+      mailpit:
+        condition: service_started
     environment:
       AUTO_MIGRATE: "0"
       APP_SECRET: dev_secret_change_in_production
@@ -69,6 +74,7 @@ services:
       REDIS_URL: redis://redis:6379
       MESSENGER_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672/%2f/messages
       MESSENGER_FAILURE_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672/%2f/failed
+      MAILER_DSN: smtp://mailpit:1025
       XDEBUG_MODE: "off"
     restart: unless-stopped
 
@@ -105,6 +111,15 @@ services:
       - "15673:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+
+  # Dev SMTP catcher: the UI at http://localhost:8025 shows every outgoing email,
+  # including error emails produced by the prod-style logging chain.
+  mailpit:
+    container_name: cln-simple-mailpit
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   postgres_data:

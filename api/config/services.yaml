@@ -13,6 +13,8 @@ parameters:
     app.scheduler.refresh_token_cleanup_cron: '%env(default:scheduler_refresh_token_cleanup_cron_default:SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON)%'
     app.mailer_from_default: 'noreply@example.com'
     app.mailer_from: '%env(default:app.mailer_from_default:MAILER_FROM)%'
+    app.log_mail_to_default: 'dev@example.com'
+    app.log_mail_to: '%env(default:app.log_mail_to_default:LOG_MAIL_TO)%'
 
 services:
     _defaults:

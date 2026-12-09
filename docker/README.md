@@ -31,6 +31,12 @@ PostgreSQL 16 публикуется на `5432`, данные лежат в т�
 
 Порядок приоритета в Symfony: `api/.env` → `api/.env.local` → `api/.env.$APP_ENV` → `api/.env.$APP_ENV.local`; уже существующие переменные окружения процесса всегда выигрывают у файлов.
 
+## Логирование и письма об ошибках
+
+В `prod` включена цепочка Monolog: `fingers_crossed` копит записи и отдаёт пачку только при ошибке, `group` разводит её на два получателя — файл (`var/log/prod-<дата>.log`, ротация 14 файлов) и ветку «только error» (`error…emergency`) → дедупликация одинаковых сообщений за 60 секунд → письмо через `symfony/mailer`. 404/405 почту не вызывают. Получатель писем — `LOG_MAIL_TO`, отправитель — `MAILER_FROM`.
+
+В локальном Docker-стеке SMTP-приёмник — Mailpit: `php` и `messenger-worker` получают `MAILER_DSN=smtp://mailpit:1025`, интерфейс — http://localhost:8025. Для хоста в `api/.env` оставлен `MAILER_DSN=null://null`; чтобы письма уходили в Mailpit, поднимите контейнер и задайте `MAILER_DSN=smtp://127.0.0.1:1025`. В `dev` цепочка логирования писем не шлёт — логи идут в консоль и `var/log/dev.log`; письма самого приложения при этом видны в Mailpit.
+
 ## Деплой в prod
 
 ```bash
@@ -50,6 +56,7 @@ php bin/console doctrine:migrations:migrate --no-interaction --env=prod
 - [ ] `APP_SECRET` и `JWT_SECRET` сгенерированы (`php -r "echo bin2hex(random_bytes(32));"`), уникальны для каждого окружения;
 - [ ] пароль PostgreSQL не `app/app`, пароли Redis/RabbitMQ не дефолтные;
 - [ ] `MAILER_DSN` / `MAILER_FROM` с боевыми значениями, если письма нужны;
+- [ ] `LOG_MAIL_TO` — адрес, на который приходят письма об ошибках логирования;
 - [ ] `CORS_ALLOW_ORIGIN` и `DEFAULT_URI` указывают на боевые домены;
 - [ ] `git status` чист: `.env.prod`, `.env.local.php` не попадают в репозиторий.
 
