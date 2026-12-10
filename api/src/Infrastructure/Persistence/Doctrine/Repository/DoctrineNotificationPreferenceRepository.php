@@ -7,10 +7,11 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Model\Notification\NotificationPreferenceModel;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
+use App\Infrastructure\Persistence\Doctrine\Entity\UserNotificationPreferenceEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\NotificationPreferenceMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Notification\NotificationPreferenceEntityFetcher;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineNotificationPreferenceRepository implements NotificationPreferenceRepositoryInterface
 {
@@ -23,18 +24,16 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
 
     public function save(NotificationPreferenceModel $preference): NotificationPreferenceModel
     {
-        $entity = $this->entityFetcher->findById($preference->id);
+        $entity = $this->entityManager->find(
+            UserNotificationPreferenceEntity::class,
+            Uuid::fromString($preference->id),
+        );
 
         $entity = $this->mapper->toEntity($preference, $entity);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        $reloaded = $this->entityFetcher->findById($preference->id);
-        if ($reloaded === null) {
-            throw new LogicException(sprintf('NotificationPreference "%s" missing after save.', $preference->id));
-        }
-
-        return $this->mapper->toModel($reloaded);
+        return $this->mapper->toModel($entity);
     }
 
     public function findByOwnerIdAndType(string $ownerId, NotificationTypeEnum $type): ?NotificationPreferenceModel
@@ -51,13 +50,23 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
 
     public function delete(NotificationPreferenceModel $preference): void
     {
-        $entity = $this->entityFetcher->findById($preference->id);
+        $entity = $this->entityManager->find(
+            UserNotificationPreferenceEntity::class,
+            Uuid::fromString($preference->id),
+        );
 
         if ($entity === null) {
             return;
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 }

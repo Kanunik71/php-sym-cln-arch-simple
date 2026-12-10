@@ -11,6 +11,7 @@ use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\RegisterUserPolicy;
 use App\Application\Port\PasswordHasherInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Application\ValueObject\Common\EmailVo;
@@ -24,6 +25,7 @@ final readonly class UserRegisterService
         private UserRepositoryInterface $userRepository,
         private PasswordHasherInterface $passwordHasher,
         private UserLifecycleService $userLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -43,7 +45,9 @@ final readonly class UserRegisterService
             phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
         );
 
-        $savedUser = $this->userRepository->save($user);
+        $savedUser = $this->transactionManager->run(
+            fn (): UserModel => $this->userRepository->save($user),
+        );
 
         $this->userLifecycleService->afterUserPersisted($savedUser, created: true);
 

@@ -14,6 +14,7 @@ use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupRemoveTaskService
 {
@@ -23,6 +24,7 @@ final readonly class TaskGroupRemoveTaskService
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private MessageBusInterface $messageBus,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -45,7 +47,11 @@ final readonly class TaskGroupRemoveTaskService
             return TaskGroupViewModelMapper::fromModel($taskGroup);
         }
 
-        $this->taskGroupRepository->detachTask($taskGroupId, $removeTaskId);
+        $this->transactionManager->run(
+            function () use ($taskGroupId, $removeTaskId): void {
+                $this->taskGroupRepository->detachTask($taskGroupId, $removeTaskId);
+            },
+        );
 
         $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
             taskGroupIds: [$taskGroupId],

@@ -77,6 +77,14 @@ Application/
   транзакции и `TransactionManagerInterface` не использует. Side effects
   (messenger, cache, object storage) — после commit, на уровне самого внешнего
   входа.
+- `TransactionManagerInterface::run` — единственное место flush и commit:
+  внешний вызов выполняет операцию, затем один `flush` и `commit`; вложенный
+  вызов присоединяется к активной транзакции и не открывает новую. Репозитории
+  внутри транзакции только `persist`/`remove` — flush принадлежит юниту работы.
+- Единственное исключение из «Service не открывает транзакцию» — job-юнит,
+  который обрабатывает данные батчами: Console/MessageHandler входит в Service,
+  а Service открывает по одной транзакции на батч (`TaskGroupRecalculationService`,
+  `FileCleanupTmpService`). Длинная транзакция на весь обход запрещена.
 - У метода Service один класс входов: если его зовут из use case, его не
   зовёт Console/MessageHandler, и наоборот — иначе Policy проверяется через
   раз.
@@ -426,7 +434,7 @@ $service->execute($request->getPayload());
 
 1. Use case — `Action`/`Query`; вход — `execute`, выход — response Model \| void
 2. Граница входа: Controller → Action/Query, job (Console/MessageHandler) → Service; Service не зовёт use case
-3. Транзакцию открывает вход (use case или job); Service участвует, но не открывает
+3. Транзакцию открывает вход (use case или job); Service участвует, но не открывает (исключение — job-юнит: по транзакции на батч); `flush` — один раз в конце `run`
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант

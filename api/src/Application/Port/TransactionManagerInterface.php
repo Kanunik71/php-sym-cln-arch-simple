@@ -8,7 +8,11 @@ interface TransactionManagerInterface
 {
     /**
      * Runs $operation inside a single DB transaction (all-or-nothing).
-     * Nested repository flush() calls participate in the same transaction.
+     *
+     * The outermost call flushes once before commit; a nested call joins the
+     * active transaction instead of starting a new one. Repositories persist
+     * only and never flush inside a transaction, so the use case owns the
+     * single flush of its unit of work.
      *
      * @template T
      *

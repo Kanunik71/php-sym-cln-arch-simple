@@ -15,6 +15,7 @@ use App\Application\Model\Task\TaskModel;
 use App\Application\Policy\Task\ChangeTaskStatusPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
@@ -28,6 +29,7 @@ final readonly class TaskChangeStatusService
         private TaskRepositoryInterface $taskRepository,
         private UserRepositoryInterface $userRepository,
         private TaskLifecycleService $taskLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -43,7 +45,9 @@ final readonly class TaskChangeStatusService
 
         [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
 
-        $savedTask = $this->taskRepository->save($updatedTask, $usersToSave);
+        $savedTask = $this->transactionManager->run(
+            fn (): TaskModel => $this->taskRepository->save($updatedTask, $usersToSave),
+        );
 
         $this->taskLifecycleService->afterTaskPersisted(task: $savedTask);
 

@@ -11,6 +11,7 @@ use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 
 final readonly class AssetAttachToTaskService
 {
@@ -19,6 +20,7 @@ final readonly class AssetAttachToTaskService
         private AssetAccessPolicy $assetAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -32,7 +34,11 @@ final readonly class AssetAttachToTaskService
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
-        $this->assetRepository->attachTask($asset->id, $taskId);
+        $this->transactionManager->run(
+            function () use ($asset, $taskId): void {
+                $this->assetRepository->attachTask($asset->id, $taskId);
+            },
+        );
 
         return $this->assetRepository->findView($asset->id)
             ?? throw AssetNotFoundException::afterWrite($asset->id);

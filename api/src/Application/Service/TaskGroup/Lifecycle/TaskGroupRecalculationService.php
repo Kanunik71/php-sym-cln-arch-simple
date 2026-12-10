@@ -9,6 +9,7 @@ use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Collection\BatchUtils;
 
@@ -17,6 +18,7 @@ final readonly class TaskGroupRecalculationService
     public function __construct(
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupSummaryCache $summaryCache,
+        private TransactionManagerInterface $transactionManager,
         private int $batchSize = BatchUtils::DEFAULT_SIZE,
     ) {
     }
@@ -73,17 +75,21 @@ final readonly class TaskGroupRecalculationService
             ArrayUtils::ids($taskGroups),
         );
 
-        foreach ($taskGroups as $taskGroup) {
-            $facts = $factsByGroupId[$taskGroup->id]
-                ?? new TaskGroupMembershipFactsModel(taskCount: 0, hasNonTerminalTask: false);
+        $this->transactionManager->run(
+            function () use ($taskGroups, $factsByGroupId): void {
+                foreach ($taskGroups as $taskGroup) {
+                    $facts = $factsByGroupId[$taskGroup->id]
+                        ?? new TaskGroupMembershipFactsModel(taskCount: 0, hasNonTerminalTask: false);
 
-            $updated = self::recalculated($taskGroup, $facts);
-            if ($updated === null) {
-                continue;
-            }
+                    $updated = self::recalculated($taskGroup, $facts);
+                    if ($updated === null) {
+                        continue;
+                    }
 
-            $this->taskGroupRepository->save($updated);
-        }
+                    $this->taskGroupRepository->save($updated);
+                }
+            },
+        );
 
         // Task status counters of the summary are derived from the tasks
         // themselves, so the cached summary is dropped for every processed

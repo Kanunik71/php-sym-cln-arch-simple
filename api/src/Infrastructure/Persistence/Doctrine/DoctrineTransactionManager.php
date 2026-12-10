@@ -6,7 +6,15 @@ namespace App\Infrastructure\Persistence\Doctrine;
 
 use App\Application\Port\TransactionManagerInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Throwable;
 
+/**
+ * Owns the unit of work: the outermost run() flushes and commits, an inner one
+ * joins the active transaction.
+ *
+ * Repositories persist without flushing inside a transaction (see Doctrine*Repository),
+ * so a use case makes exactly one flush — at the end of its transaction.
+ */
 final readonly class DoctrineTransactionManager implements TransactionManagerInterface
 {
     public function __construct(
@@ -16,10 +24,25 @@ final readonly class DoctrineTransactionManager implements TransactionManagerInt
 
     public function run(callable $operation): mixed
     {
-        return $this->entityManager->wrapInTransaction(
-            static function (EntityManagerInterface $_) use ($operation): mixed {
-                return $operation();
-            },
-        );
+        $connection = $this->entityManager->getConnection();
+
+        if ($connection->isTransactionActive()) {
+            return $operation();
+        }
+
+        $connection->beginTransaction();
+
+        try {
+            $result = $operation();
+            $this->entityManager->flush();
+            $connection->commit();
+
+            return $result;
+        } catch (Throwable $exception) {
+            $connection->rollBack();
+            $this->entityManager->clear();
+
+            throw $exception;
+        }
     }
 }

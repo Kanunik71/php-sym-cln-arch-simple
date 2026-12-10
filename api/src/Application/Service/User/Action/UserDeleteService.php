@@ -64,11 +64,18 @@ final readonly class UserDeleteService
             $storageKeys = [...$storageKeys, ...$this->assetLifecycleService->deleteRecords($asset)];
         }
 
+        $deletedTaskIds = [];
+
         foreach ($this->taskRepository->listByOwnerId($userId) as $ownedTask) {
+            $deletedTaskIds[$ownedTask->id] = true;
             $this->deleteTask->execute(taskId: $ownedTask->id, userId: $userId);
         }
 
         foreach ($this->taskRepository->listByUserId($userId) as $task) {
+            if (isset($deletedTaskIds[$task->id])) {
+                continue;
+            }
+
             $users = TaskUserListService::unassign(
                 $this->taskRepository->listUsers($task->id),
                 $userId,

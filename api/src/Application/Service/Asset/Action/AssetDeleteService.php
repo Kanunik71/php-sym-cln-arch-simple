@@ -7,6 +7,7 @@ namespace App\Application\Service\Asset\Action;
 use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
 
 final readonly class AssetDeleteService
@@ -15,6 +16,7 @@ final readonly class AssetDeleteService
         private AssetAccessPolicy $assetAccessPolicy,
         private AssetRepositoryInterface $assetRepository,
         private AssetLifecycleService $assetLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -24,6 +26,10 @@ final readonly class AssetDeleteService
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
-        $this->assetLifecycleService->delete($asset);
+        $storageKeys = $this->transactionManager->run(
+            fn (): array => $this->assetLifecycleService->deleteRecords($asset),
+        );
+
+        $this->assetLifecycleService->purgeStorage($storageKeys);
     }
 }

@@ -10,6 +10,7 @@ use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
 
 final readonly class AssetDetachFromTaskService
@@ -20,6 +21,7 @@ final readonly class AssetDetachFromTaskService
         private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
         private AssetLifecycleService $assetLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -39,12 +41,18 @@ final readonly class AssetDetachFromTaskService
 
         $taskIds = $this->assetRepository->listTaskIds($asset->id);
 
-        if (count($taskIds) === 1) {
-            $this->assetLifecycleService->delete($asset);
+        $storageKeys = $this->transactionManager->run(
+            function () use ($asset, $taskId, $taskIds): array {
+                if (count($taskIds) === 1) {
+                    return $this->assetLifecycleService->deleteRecords($asset);
+                }
 
-            return;
-        }
+                $this->assetRepository->detachTask($asset->id, $taskId);
 
-        $this->assetRepository->detachTask($asset->id, $taskId);
+                return [];
+            },
+        );
+
+        $this->assetLifecycleService->purgeStorage($storageKeys);
     }
 }

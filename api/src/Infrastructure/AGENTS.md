@@ -84,6 +84,8 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 Репозиторий снаружи отдаёт Application `*Model` / `*ViewModel` / скаляр, внутри работает с Entity. Mapper — единственное место, где Model встречается с Doctrine Entity. Связи на запись — через `EntityReferenceAdapter::getReference`, без lazy-load.
 
+**Транзакция и flush.** Репозиторий не владеет транзакцией: `save`/`delete` только `persist`/`remove`. Если транзакция активна, flush откладывается до `TransactionManagerInterface::run` — один flush на юнит работы, даже если в нём несколько `save`. Вне активной транзакции репозиторий флашит сам, чтобы прямой вызов (тесты, скрипты) не терял запись. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
+
 **Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
 
 | Модель | Fetcher | Что загружено |

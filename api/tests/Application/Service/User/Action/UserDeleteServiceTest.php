@@ -144,14 +144,9 @@ final class UserDeleteServiceTest extends DatabaseTestCase
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class {
-            private int $flushes = 0;
-
             public function postFlush(PostFlushEventArgs $args): void
             {
-                ++$this->flushes;
-                if ($this->flushes >= 2) {
-                    throw new RuntimeException('forced rollback');
-                }
+                throw new RuntimeException('forced rollback');
             }
         });
 

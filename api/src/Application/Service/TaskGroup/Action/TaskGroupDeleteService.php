@@ -10,6 +10,7 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupDeleteService
 {
@@ -18,6 +19,7 @@ final readonly class TaskGroupDeleteService
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -32,6 +34,10 @@ final readonly class TaskGroupDeleteService
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
         $this->taskGroupAccessPolicy->assertContainsTaskIo($taskGroupId, $taskId);
 
-        $this->taskGroupRepository->delete($taskGroup);
+        $this->transactionManager->run(
+            function () use ($taskGroup): void {
+                $this->taskGroupRepository->delete($taskGroup);
+            },
+        );
     }
 }

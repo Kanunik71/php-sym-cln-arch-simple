@@ -16,7 +16,6 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 
 final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
 {
@@ -33,9 +32,9 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
 
         $entity = $this->taskMapper->toEntity($task, $entity, $users);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        return $this->findById($task->id) ?? throw new LogicException(sprintf('Task "%s" not found after save.', $task->id));
+        return $this->taskMapper->toModel($entity);
     }
 
     public function findById(string $id): ?TaskModel
@@ -138,6 +137,13 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 }

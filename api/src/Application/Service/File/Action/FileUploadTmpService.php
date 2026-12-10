@@ -10,6 +10,7 @@ use App\Application\Model\File\Read\FileViewModel;
 use App\Application\Policy\File\UploadFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
+use App\Application\Port\TransactionManagerInterface;
 use Throwable;
 
 final readonly class FileUploadTmpService
@@ -18,6 +19,7 @@ final readonly class FileUploadTmpService
         private UploadFilePolicy $uploadFilePolicy,
         private FileRepositoryInterface $fileRepository,
         private FileStorageInterface $fileStorage,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -38,12 +40,19 @@ final readonly class FileUploadTmpService
             sizeBytes: $sizeBytes,
         );
 
-        $file = $this->fileRepository->save($file);
+        $file = $this->transactionManager->run(
+            fn (): FileModel => $this->fileRepository->save($file),
+        );
 
         try {
             $this->fileStorage->write($file->storageKey, $contents);
         } catch (Throwable $exception) {
-            $this->fileRepository->delete($file);
+            // The row is committed: compensate it so a broken upload leaves no record.
+            $this->transactionManager->run(
+                function () use ($file): void {
+                    $this->fileRepository->delete($file);
+                },
+            );
 
             throw $exception;
         }

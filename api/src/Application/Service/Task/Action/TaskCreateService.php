@@ -9,6 +9,7 @@ use App\Application\Model\Task\Action\TaskCreateModel;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use LogicException;
 
@@ -17,6 +18,7 @@ final readonly class TaskCreateService
     public function __construct(
         private TaskRepositoryInterface $taskRepository,
         private TaskLifecycleService $taskLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -34,7 +36,9 @@ final readonly class TaskCreateService
             parentId: $model->parentId,
         );
 
-        $savedTask = $this->taskRepository->save($task, users: []);
+        $savedTask = $this->transactionManager->run(
+            fn (): TaskModel => $this->taskRepository->save($task, users: []),
+        );
 
         $this->taskLifecycleService->afterTaskPersisted(
             task: $savedTask,

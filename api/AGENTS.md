@@ -201,7 +201,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 1. Слой и **один** суффикс (кроме framework-coupled имён Infrastructure)
 2. `Presentation → Application → Port ← Infrastructure`: Application не импортирует Infrastructure
 3. Use case — `Action`/`Query`; `execute` наружу — **только** response Model \| void
-4. Граница входа: Controller → `Action`/`Query`, job → Service; Service не зовёт use case; транзакция — у входа
+4. Граница входа: Controller → `Action`/`Query`, job → Service; Service не зовёт use case; транзакция — у входа, `flush` — один в конце `TransactionManagerInterface::run`
 5. Persistence `*Model` отдельно от request (`Action/`) и response (`Read/`); Entity не выходит из Infrastructure
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр

@@ -18,7 +18,7 @@ final readonly class AssetLifecycleService
 
     public function delete(AssetModel $asset): void
     {
-        $this->fileLifecycleService->purgeStorage($this->deleteRecords($asset));
+        $this->purgeStorage($this->deleteRecords($asset));
     }
 
     /**
@@ -32,5 +32,11 @@ final readonly class AssetLifecycleService
         $this->assetRepository->delete($asset);
 
         return $this->fileLifecycleService->deleteRecords($fileIds);
+    }
+
+    /** @param list<string> $storageKeys */
+    public function purgeStorage(array $storageKeys): void
+    {
+        $this->fileLifecycleService->purgeStorage($storageKeys);
     }
 }

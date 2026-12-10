@@ -15,7 +15,6 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\TaskGroupMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\TaskGroup\TaskGroupEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryInterface
@@ -27,16 +26,15 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
     ) {
     }
 
-    public function save(TaskGroupModel $taskGroup): TaskGroupModel
+    public function save(TaskGroupModel $taskGroup, ?array $taskIds = null): TaskGroupModel
     {
         $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id);
 
-        $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity);
+        $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity, $taskIds);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        return $this->findById($taskGroup->id)
-            ?? throw new LogicException(sprintf('Task group "%s" not found after save.', $taskGroup->id));
+        return $this->taskGroupMapper->toModel($entity);
     }
 
     public function findById(string $id): ?TaskGroupModel
@@ -289,7 +287,7 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
     }
 
     public function deleteByOwnerId(string $ownerId): void
@@ -300,5 +298,12 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
             ->getQuery()
             ->execute();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 }

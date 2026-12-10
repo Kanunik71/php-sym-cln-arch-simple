@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Mapper;
 
 use App\Application\Model\TaskGroup\TaskGroupModel;
+use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
@@ -42,10 +43,26 @@ final readonly class TaskGroupMapper
         );
     }
 
-    public function toEntity(TaskGroupModel $taskGroup, ?TaskGroupEntity $entity = null): TaskGroupEntity
-    {
+    /**
+     * @param list<string>|null $taskIds null = leave existing links unchanged
+     */
+    public function toEntity(
+        TaskGroupModel $taskGroup,
+        ?TaskGroupEntity $entity = null,
+        ?array $taskIds = null,
+    ): TaskGroupEntity {
         $entity ??= new TaskGroupEntity();
         $entity->setId(Uuid::fromString($taskGroup->id));
+
+        if ($taskIds !== null) {
+            $entity->getTasks()->clear();
+
+            foreach ($taskIds as $taskId) {
+                $entity->getTasks()->add(
+                    $this->entityReference->getReference(TaskEntity::class, Uuid::fromString($taskId)),
+                );
+            }
+        }
 
         $entity
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($taskGroup->ownerId)))

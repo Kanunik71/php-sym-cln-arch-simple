@@ -29,8 +29,30 @@ final class ArchitectureTest extends TestCase
 
     private const SERVICE_NAMESPACE = 'App\\Application\\Service\\';
 
+    /**
+     * Services entered by a job (Console / MessageHandler) that process data in
+     * batches: the job unit opens one transaction per batch. A use case still
+     * owns a single transaction.
+     */
+    private const JOB_UNIT_SERVICES = [
+        'App\\Application\\Service\\File\\Lifecycle\\FileCleanupTmpService',
+        'App\\Application\\Service\\TaskGroup\\Lifecycle\\TaskGroupRecalculationService',
+    ];
+
+    /** Repository writes an entry point must wrap in a transaction. */
+    private const MUTATION_PATTERNS = [
+        '->save(',
+        '->delete(',
+        '->attachTask(',
+        '->detachTask(',
+        '->revoke',
+    ];
+
     /** @var array<string, list<string>>|null */
     private static ?array $imports = null;
+
+    /** @var array<string, string>|null */
+    private static ?array $sources = null;
 
     public function testScanClassifiesUseCasesAndServices(): void
     {
@@ -91,9 +113,10 @@ final class ArchitectureTest extends TestCase
     public function testServiceDoesNotOpenTransactions(): void
     {
         self::assertNoImports(
-            from: self::isService(...),
+            from: static fn (string $class): bool => self::isService($class)
+                && !in_array($class, self::JOB_UNIT_SERVICES, true),
             to: static fn (string $class): bool => $class === TransactionManagerInterface::class,
-            message: 'Transaction boundary belongs to the entry point: Service participates in a transaction, never opens one.',
+            message: 'Transaction boundary belongs to the entry point: Service participates in a transaction, never opens one. A job-unit Service opens one transaction per batch.',
         );
     }
 
@@ -104,6 +127,47 @@ final class ArchitectureTest extends TestCase
             to: self::isInfrastructure(...),
             message: 'Presentation must not import Infrastructure: identity arrives through the Symfony UserInterface contract.',
         );
+    }
+
+    public function testApplicationDoesNotDependOnDoctrine(): void
+    {
+        self::assertNoImports(
+            from: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\'),
+            to: static fn (string $class): bool => str_starts_with($class, 'Doctrine\\'),
+            message: 'Application must not import Doctrine: persistence stays behind Port/Infrastructure.',
+        );
+    }
+
+    public function testWriteUseCaseOwnsItsTransaction(): void
+    {
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if (!self::isUseCase($class) || !self::mutatesRepository($source)) {
+                continue;
+            }
+
+            if (!str_contains($source, 'TransactionManagerInterface')) {
+                $violations[] = $class;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'A use case that writes must own its transaction: inject TransactionManagerInterface and wrap the writes in run().',
+        );
+    }
+
+    private static function mutatesRepository(string $source): bool
+    {
+        foreach (self::MUTATION_PATTERNS as $pattern) {
+            if (str_contains($source, $pattern)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -188,6 +252,26 @@ final class ArchitectureTest extends TestCase
 
         $classes = [];
 
+        foreach (self::sources() as $class => $contents) {
+            $classes[$class] = self::importsOf($contents);
+        }
+
+        self::$imports = $classes;
+
+        return self::$imports;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function sources(): array
+    {
+        if (self::$sources !== null) {
+            return self::$sources;
+        }
+
+        $sources = [];
+
         foreach (self::phpFiles(self::SOURCE_ROOT) as $path) {
             $contents = file_get_contents($path);
 
@@ -195,12 +279,12 @@ final class ArchitectureTest extends TestCase
                 continue;
             }
 
-            $classes[self::classNameOf($path)] = self::importsOf($contents);
+            $sources[self::classNameOf($path)] = $contents;
         }
 
-        self::$imports = $classes;
+        self::$sources = $sources;
 
-        return self::$imports;
+        return self::$sources;
     }
 
     /**

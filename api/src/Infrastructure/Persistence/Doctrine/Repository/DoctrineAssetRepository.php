@@ -17,7 +17,6 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
@@ -39,9 +38,9 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
         $entity = $this->assetMapper->toEntity($asset, $entity, $taskIds, $imageFileIds);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        return $this->findById($asset->id) ?? throw new LogicException(sprintf('Asset "%s" not found after save.', $asset->id));
+        return $this->assetMapper->toModel($entity);
     }
 
     public function findById(string $id): ?AssetModel
@@ -237,7 +236,14 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 
     private function detachManagedAsset(string $assetId): void

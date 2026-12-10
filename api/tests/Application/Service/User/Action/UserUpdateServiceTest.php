@@ -142,25 +142,19 @@ final class UserUpdateServiceTest extends DatabaseTestCase
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class($userId) {
-            private int $flushes = 0;
-
             public function __construct(private string $userId)
             {
             }
 
             public function postFlush(PostFlushEventArgs $args): void
             {
-                ++$this->flushes;
-
-                if ($this->flushes >= 2) {
-                    throw new RuntimeException('forced rollback');
-                }
-
                 $entity = $args->getObjectManager()->find(UserEntity::class, Uuid::fromString($this->userId));
 
                 if ($entity instanceof UserEntity) {
                     $entity->setFname('rollback-marker');
                 }
+
+                throw new RuntimeException('forced rollback');
             }
         });
 

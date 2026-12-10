@@ -19,7 +19,6 @@ use App\Infrastructure\Persistence\Doctrine\Query\User\UserEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserListCriteriaApplier;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserSortFieldDoctrineMap;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 
 final readonly class DoctrineUserRepository implements UserRepositoryInterface
 {
@@ -38,9 +37,9 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
 
         $entity = $this->userMapper->toEntity($user, $entity);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        return $this->findById($user->id) ?? throw new LogicException(sprintf('User "%s" not found after save.', $user->id));
+        return $this->userMapper->toModel($entity);
     }
 
     public function findById(string $id): ?UserModel
@@ -113,6 +112,13 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 }

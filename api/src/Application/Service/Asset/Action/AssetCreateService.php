@@ -8,9 +8,12 @@ use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
+use App\Application\Model\File\FileStorageChangesModel;
+use App\Application\Model\File\FileStorageMoveModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
@@ -24,6 +27,7 @@ final readonly class AssetCreateService
         private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
         private FileLifecycleService $fileLifecycleService,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -78,9 +82,18 @@ final readonly class AssetCreateService
 
         $this->fileLifecycleService->assertFilesExist($imageFileIds);
 
-        $savedAsset = $this->assetRepository->save($asset, $taskIds, $imageFileIds);
+        /** @var array{0: AssetModel, 1: list<FileStorageMoveModel>} $result */
+        $result = $this->transactionManager->run(
+            function () use ($asset, $taskIds, $imageFileIds, $userId): array {
+                $saved = $this->assetRepository->save($asset, $taskIds, $imageFileIds);
+                $moves = $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
 
-        $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
+                return [$saved, $moves];
+            },
+        );
+        [$savedAsset, $moves] = $result;
+
+        $this->fileLifecycleService->applyChanges(new FileStorageChangesModel(moves: $moves));
 
         return $this->assetRepository->findView($savedAsset->id)
             ?? throw new LogicException(sprintf('Asset "%s" not found after save.', $savedAsset->id));

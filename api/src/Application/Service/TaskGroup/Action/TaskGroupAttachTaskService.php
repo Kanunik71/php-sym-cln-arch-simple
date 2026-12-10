@@ -14,6 +14,7 @@ use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupAttachTaskService
 {
@@ -23,6 +24,7 @@ final readonly class TaskGroupAttachTaskService
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private MessageBusInterface $messageBus,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -39,7 +41,12 @@ final readonly class TaskGroupAttachTaskService
             return TaskGroupViewModelMapper::fromModel($taskGroup);
         }
 
-        $this->taskGroupRepository->attachTask($taskGroupId, $taskId);
+        $this->transactionManager->run(
+            function () use ($taskGroupId, $taskId): void {
+                $this->taskGroupRepository->attachTask($taskGroupId, $taskId);
+            },
+        );
+
         $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
             taskGroupIds: [$taskGroupId],
         ));

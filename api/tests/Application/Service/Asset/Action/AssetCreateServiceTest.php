@@ -65,7 +65,7 @@ final class AssetCreateServiceTest extends DatabaseTestCase
         $this->assertSame([$task->getId()], $result->taskIds);
     }
 
-    public function testKeepsAssetSavedWhenFileAttachFails(): void
+    public function testRollsBackAssetWhenFileAttachFails(): void
     {
         $user = $this->bed->seedDefaultUser();
         $otherUser = $this->bed->createUser(email: 'other@example.com');
@@ -85,12 +85,11 @@ final class AssetCreateServiceTest extends DatabaseTestCase
             );
             self::fail('Attach of a foreign file must fail.');
         } catch (UnauthorizedFileAccessException) {
-            // the expected attach failure — the asset is already persisted by this point
+            // the expected attach failure — the asset and the attach share one transaction
         }
 
         $assets = $this->bed->assetRepository();
         $persisted = $assets->listByOwnerId($user->getId());
-        $this->assertCount(1, $persisted);
-        $this->assertSame('Laptop', $persisted[0]->name);
+        $this->assertCount(0, $persisted);
     }
 }

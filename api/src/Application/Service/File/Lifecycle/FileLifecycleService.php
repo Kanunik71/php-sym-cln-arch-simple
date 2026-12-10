@@ -6,6 +6,8 @@ namespace App\Application\Service\File\Lifecycle;
 
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\File\FileModel;
+use App\Application\Model\File\FileStorageChangesModel;
+use App\Application\Model\File\FileStorageMoveModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
@@ -19,36 +21,59 @@ final readonly class FileLifecycleService
     ) {
     }
 
-    /** @param list<string> $fileIds */
-    public function attachFiles(array $fileIds, string $ownerUserId): void
+    /**
+     * Promotes files inside the current DB transaction; returns the object-storage
+     * moves the caller performs after commit.
+     *
+     * @param list<string> $fileIds
+     *
+     * @return list<FileStorageMoveModel>
+     */
+    public function attachFiles(array $fileIds, string $ownerUserId): array
     {
+        $moves = [];
+
         foreach ($fileIds as $fileId) {
-            $this->promoteById($fileId, $ownerUserId);
+            $move = $this->promoteById($fileId, $ownerUserId);
+
+            if ($move !== null) {
+                $moves[] = $move;
+            }
         }
+
+        return $moves;
     }
 
     /**
+     * Updates the DB rows inside the current transaction; returns pending storage work.
+     *
      * @param list<string> $oldFileIds
      * @param list<string> $newFileIds
      */
-    public function syncFileIds(array $oldFileIds, array $newFileIds, string $ownerUserId): void
+    public function syncFileIds(array $oldFileIds, array $newFileIds, string $ownerUserId): FileStorageChangesModel
     {
         $toRemove = array_values(array_diff($oldFileIds, $newFileIds));
         $toAdd = array_values(array_diff($newFileIds, $oldFileIds));
 
-        foreach ($toAdd as $fileId) {
-            $this->promoteById($fileId, $ownerUserId);
-        }
+        $moves = $this->attachFiles($toAdd, $ownerUserId);
+
+        $deletions = [];
 
         foreach ($toRemove as $fileId) {
-            $this->deleteById($fileId);
+            $deletions = [...$deletions, ...$this->deleteRecords([$fileId])];
         }
+
+        return new FileStorageChangesModel(moves: $moves, deletions: $deletions);
     }
 
-    /** @param list<string> $fileIds */
-    public function detachFiles(array $fileIds): void
+    /** Applies pending storage work after the DB transaction commits. */
+    public function applyChanges(FileStorageChangesModel $changes): void
     {
-        $this->purgeStorage($this->deleteRecords($fileIds));
+        foreach ($changes->moves as $move) {
+            $this->fileStorage->move($move->fromKey, $move->toKey);
+        }
+
+        $this->purgeStorage($changes->deletions);
     }
 
     /**
@@ -68,8 +93,11 @@ final readonly class FileLifecycleService
     /**
      * Promotes a file referenced by the request payload: an unknown id is a broken
      * payload (400), unlike a file addressed by the route (404).
+     *
+     * The row becomes permanent inside the current transaction; the actual storage
+     * move is returned and must run after commit.
      */
-    public function promoteById(string $fileId, string $ownerUserId): FileModel
+    public function promoteById(string $fileId, string $ownerUserId): ?FileStorageMoveModel
     {
         $file = $this->requireFile($fileId);
 
@@ -123,21 +151,21 @@ final readonly class FileLifecycleService
     /** @param list<string> $storageKeys */
     public function purgeStorage(array $storageKeys): void
     {
-        foreach ($storageKeys as $storageKey) {
-            $this->fileStorage->delete($storageKey);
+        foreach ($storageKeys as $key) {
+            $this->fileStorage->delete($key);
         }
     }
 
-    private function promote(FileModel $file): FileModel
+    private function promote(FileModel $file): ?FileStorageMoveModel
     {
         if (!$file->isTemporary()) {
-            return $file;
+            return null;
         }
 
         $fromKey = $file->storageKey;
         $promoted = $file->promotedToPermanent();
-        $this->fileStorage->move($fromKey, $promoted->storageKey);
+        $this->fileRepository->save($promoted);
 
-        return $this->fileRepository->save($promoted);
+        return new FileStorageMoveModel(fromKey: $fromKey, toKey: $promoted->storageKey);
     }
 }

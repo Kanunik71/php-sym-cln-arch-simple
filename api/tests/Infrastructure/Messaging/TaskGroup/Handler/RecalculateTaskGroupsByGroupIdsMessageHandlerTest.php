@@ -10,6 +10,7 @@ use App\Application\Port\CacheInterface;
 use App\Application\Port\LockHandleInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
 use App\Infrastructure\Messaging\TaskGroup\Handler\RecalculateTaskGroupsByGroupIdsMessageHandler;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -103,10 +104,16 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
         TaskGroupRepositoryInterface $repository,
         TaskGroupLockInterface $lock,
     ): RecalculateTaskGroupsByGroupIdsMessageHandler {
+        $transactionManager = $this->createMock(TransactionManagerInterface::class);
+        $transactionManager
+            ->method('run')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
         return new RecalculateTaskGroupsByGroupIdsMessageHandler(
             recalculationService: new TaskGroupRecalculationService(
                 $repository,
                 new TaskGroupSummaryCache($this->createMock(CacheInterface::class)),
+                $transactionManager,
             ),
             taskGroupLock: $lock,
         );

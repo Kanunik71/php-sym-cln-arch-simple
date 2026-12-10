@@ -10,7 +10,6 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\FileMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileEntityFetcher;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 
 final readonly class DoctrineFileRepository implements FileRepositoryInterface
 {
@@ -27,9 +26,9 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
 
         $entity = $this->fileMapper->toEntity($file, $entity);
         $this->entityManager->persist($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
 
-        return $this->findById($file->id) ?? throw new LogicException(sprintf('File "%s" not found after save.', $file->id));
+        return $this->fileMapper->toModel($entity);
     }
 
     public function findById(string $id): ?FileModel
@@ -65,6 +64,13 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->entityManager->flush();
+        $this->flushIfNotInTransaction();
+    }
+
+    private function flushIfNotInTransaction(): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            $this->entityManager->flush();
+        }
     }
 }

@@ -10,7 +10,10 @@ use App\Application\Model\TaskGroup\TaskGroupModel;
 
 interface TaskGroupRepositoryInterface
 {
-    public function save(TaskGroupModel $taskGroup): TaskGroupModel;
+    /**
+     * @param list<string>|null $taskIds null = leave existing links unchanged
+     */
+    public function save(TaskGroupModel $taskGroup, ?array $taskIds = null): TaskGroupModel;
 
     public function findById(string $id): ?TaskGroupModel;
 

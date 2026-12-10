@@ -14,6 +14,7 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupCreateService
 {
@@ -22,6 +23,7 @@ final readonly class TaskGroupCreateService
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private MessageBusInterface $messageBus,
+        private TransactionManagerInterface $transactionManager,
     ) {
     }
 
@@ -41,11 +43,10 @@ final readonly class TaskGroupCreateService
         }
 
         $taskGroup = TaskGroupModel::create(name: $model->name, ownerId: $userId);
-        $savedTaskGroup = $this->taskGroupRepository->save($taskGroup);
 
-        foreach ($taskIds as $relatedTaskId) {
-            $this->taskGroupRepository->attachTask($savedTaskGroup->id, $relatedTaskId);
-        }
+        $savedTaskGroup = $this->transactionManager->run(
+            fn (): TaskGroupModel => $this->taskGroupRepository->save($taskGroup, $taskIds),
+        );
 
         if ($taskIds !== []) {
             $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
