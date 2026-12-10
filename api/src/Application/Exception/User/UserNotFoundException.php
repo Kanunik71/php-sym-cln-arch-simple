@@ -12,7 +12,7 @@ final class UserNotFoundException extends CodedException
 {
     public static function forResource(string $id): self
     {
-        return new self(sprintf('User with id "%s" not found.', $id), FailureRoleEnum::ResourceMissing);
+        return new self(sprintf('User with id "%s" not found.', $id), FailureRoleEnum::TargetResourceMissing);
     }
 
     public static function forPayload(string $id): self

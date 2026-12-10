@@ -12,7 +12,12 @@ final class AssetNotFoundException extends CodedException
 {
     public static function forResource(string $id): self
     {
-        return new self(sprintf('Asset with id "%s" not found.', $id), FailureRoleEnum::ResourceMissing);
+        return new self(sprintf('Asset with id "%s" not found.', $id), FailureRoleEnum::TargetResourceMissing);
+    }
+
+    public static function afterWrite(string $id): self
+    {
+        return new self(sprintf('Asset with id "%s" not found after write.', $id), FailureRoleEnum::InternalError);
     }
 
     public function getCodeId(): ErrorCodeEnum

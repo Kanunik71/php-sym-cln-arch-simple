@@ -61,4 +61,23 @@ final class AssetAttachToTaskServiceTest extends DatabaseTestCase
 
         $this->assertFalse($afterCancel->inProgress);
     }
+
+    public function testAttachAssetIsIdempotent(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $task = $this->bed->createActiveTask($user->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($task->getId(), $user->getId(), 'Laptop', 1000.0);
+
+        $attachAsset = $this->bed->get(AssetAttachToTaskService::class);
+
+        $attachAsset->execute(userId: $user->getId(), taskId: $task->getId(), assetId: $asset->id);
+        $second = $attachAsset->execute(userId: $user->getId(), taskId: $task->getId(), assetId: $asset->id);
+
+        $this->assertSame([$task->getId()], $second->taskIds);
+
+        $this->bed->clear();
+        $persisted = $this->bed->findAssetById($asset->id);
+        $this->assertNotNull($persisted);
+        $this->assertAssetModelMatches($persisted, $second);
+    }
 }

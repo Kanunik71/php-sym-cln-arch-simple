@@ -77,6 +77,21 @@ final class ApiExceptionSubscriberTest extends TestCase
         ], $this->body($response));
     }
 
+    public function testInternalErrorRoleBecomesServerError(): void
+    {
+        $event = $this->exceptionEvent('/api/tasks/1/assets', AssetNotFoundException::afterWrite('id'));
+
+        $this->subscriber(debug: false)->onException($event);
+
+        $response = $event->getResponse();
+        self::assertInstanceOf(JsonResponse::class, $response);
+        self::assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $response->getStatusCode());
+        self::assertSame([
+            'error' => 'Internal server error.',
+            'codeId' => ErrorCodeEnum::ValidationError->value,
+        ], $this->body($response));
+    }
+
     public function testInvalidUuidInPathBecomesUnprocessableEntity(): void
     {
         $event = $this->exceptionEvent('/api/users/not-a-uuid', new InvalidUidException('Invalid UUID.'));

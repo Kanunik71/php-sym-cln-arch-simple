@@ -89,10 +89,11 @@ keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в 
 |--------------------------|-------|--------|
 | `MalformedPayload` | запрос не разбирается: битый JSON, тип/обязательность поля, UUID-формат, `page`/`perPage`/`sort`/`filter`, multipart | 400 |
 | `UnprocessablePayload` | значение поля или ссылка из тела нарушает правило (`ValidationException`, `*NotFoundException::forPayload`) | 422 |
-| `ResourceMissing` | не найден ресурс, адресованный запросом (id из маршрута) | 404 |
+| `TargetResourceMissing` | не найден ресурс, на который направлен запрос (id из маршрута) | 404 |
 | `AccessDenied` | `Unauthorized*AccessException` | 403 |
 | `StateConflict` | `*AlreadyExistsException`, `InvalidTaskStatusTransitionException` | 409 |
 | `Unauthenticated` | `InvalidCredentialsException`, `InvalidRefreshTokenException` | 401 |
+| `InternalError` | нарушение инварианта после записи (`*NotFoundException::afterWrite`) | 500 |
 | path-id, не разбираемый как UUID | `Symfony\Uid` при обработке `{id}` | 422 |
 | дошло до ядра | `HttpExceptionInterface`, `AccessDeniedException`, прочее `InvalidArgumentException`/`LogicException` | из исключения / 403 / 500 (в prod текст маскируется) |
 

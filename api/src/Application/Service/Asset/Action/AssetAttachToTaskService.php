@@ -11,7 +11,6 @@ use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use LogicException;
 
 final readonly class AssetAttachToTaskService
 {
@@ -33,14 +32,9 @@ final readonly class AssetAttachToTaskService
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
-        if ($this->assetRepository->belongsToTask($asset->id, $taskId)) {
-            return $this->assetRepository->findView($asset->id)
-                ?? throw new LogicException(sprintf('Asset "%s" not found after attach.', $asset->id));
-        }
-
         $this->assetRepository->attachTask($asset->id, $taskId);
 
         return $this->assetRepository->findView($asset->id)
-            ?? throw new LogicException(sprintf('Asset "%s" not found after attach.', $asset->id));
+            ?? throw AssetNotFoundException::afterWrite($asset->id);
     }
 }

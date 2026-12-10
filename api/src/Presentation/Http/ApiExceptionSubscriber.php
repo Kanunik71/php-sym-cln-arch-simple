@@ -73,10 +73,11 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
             return match ($throwable->getRole()) {
                 FailureRoleEnum::MalformedPayload => Response::HTTP_BAD_REQUEST,
                 FailureRoleEnum::UnprocessablePayload => Response::HTTP_UNPROCESSABLE_ENTITY,
-                FailureRoleEnum::ResourceMissing => Response::HTTP_NOT_FOUND,
+                FailureRoleEnum::TargetResourceMissing => Response::HTTP_NOT_FOUND,
                 FailureRoleEnum::AccessDenied => Response::HTTP_FORBIDDEN,
                 FailureRoleEnum::StateConflict => Response::HTTP_CONFLICT,
                 FailureRoleEnum::Unauthenticated => Response::HTTP_UNAUTHORIZED,
+                FailureRoleEnum::InternalError => Response::HTTP_INTERNAL_SERVER_ERROR,
             };
         }
 

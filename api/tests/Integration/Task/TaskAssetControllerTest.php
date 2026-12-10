@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Task;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
+use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -75,6 +76,19 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request(
+            'POST',
+            '/api/tasks/'.$task->getId().'/assets/'.$asset->id.'/attach',
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertTrue($this->client->getResponse()->isSuccessful());
+
+        $view = $this->decodeModel($this->client, AssetViewModel::class);
+        self::assertCount(2, $view->taskIds);
+        self::assertContains($otherTask->getId(), $view->taskIds);
+        self::assertContains($task->getId(), $view->taskIds);
     }
 
     public function testDetachAssetReturnsNoContent(): void

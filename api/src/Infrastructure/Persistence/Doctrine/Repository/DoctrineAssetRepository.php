@@ -174,10 +174,6 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function attachTask(string $assetId, string $taskId): void
     {
-        if ($this->belongsToTask($assetId, $taskId)) {
-            return;
-        }
-
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
@@ -186,7 +182,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         $taskCol = AssetEntity::JOIN_COLUMN_TASK_ID;
 
         $sql = <<<SQL
-            INSERT INTO {$joinTable} ({$assetCol}, {$taskCol}) VALUES (:{$assetCol}, :{$taskCol}) ON CONFLICT DO NOTHING
+            INSERT INTO {$joinTable} ({$assetCol}, {$taskCol}) VALUES (:{$assetCol}, :{$taskCol}) ON CONFLICT ({$assetCol}, {$taskCol}) DO NOTHING
             SQL;
 
         $connection->executeStatement(

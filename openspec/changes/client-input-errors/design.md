@@ -35,12 +35,13 @@
 |---|---|
 | `MalformedPayload` (новая) | `400` |
 | `UnprocessablePayload` (переименование `PayloadInvalid`) | `422` |
-| `ResourceMissing` | `404` |
+| `TargetResourceMissing` (переименование `ResourceMissing`) | `404` |
 | `AccessDenied` | `403` |
 | `StateConflict` | `409` |
 | `Unauthenticated` | `401` |
+| `InternalError` | `500` |
 
-`PayloadInvalid` переименовывается в `UnprocessablePayload`: прежнее имя означало «ссылка из тела», теперь это «значение разобрано, но нарушает правило». Фабрики `forResource()`/`forPayload()` сохраняют имена; `forPayload` даёт `422`. Docblock `FailureRoleEnum` и таблица в `Presentation/AGENTS.md` переписываются.
+`PayloadInvalid` переименовывается в `UnprocessablePayload`: прежнее имя означало «ссылка из тела», теперь это «значение разобрано, но нарушает правило». `ResourceMissing` переименовывается в `TargetResourceMissing`: роль называет целевой ресурс запроса, а не любой упомянутый. Фабрики `forResource()`/`forPayload()` сохраняют имена; `forPayload` даёт `422`. Docblock `FailureRoleEnum` и таблица в `Presentation/AGENTS.md` переписываются.
 
 ### 2. Два исключения
 

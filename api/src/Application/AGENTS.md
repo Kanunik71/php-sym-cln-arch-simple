@@ -273,15 +273,18 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 - **Роль отказа — часть контракта use case.** `FailureRoleEnum` называет
   характер отказа: `MalformedPayload` — запрос не разбирается (`400`),
   `UnprocessablePayload` — запрос разобран, но нарушает правило (`422`),
-  `ResourceMissing` — ресурс, адресованный запросом (`404`). Фабрики
+  `TargetResourceMissing` — ресурс, на который направлен запрос (id из маршрута
+  или параметр `execute`, `404`), а не ссылка из тела: та — `UnprocessablePayload`
+  (`422`), `InternalError` — нарушение инварианта после записи (`500`). Фабрики
   `forResource()` / `forPayload()` выбирает тот, кто знает значение: use case
   (параметр `execute` vs поле request-Model), а не репозиторий. Проверка
   существования входного id — там же, одной строкой:
   `$repo->findById($id) ?? throw XNotFoundException::forPayload($id)`.
   HTTP-статус в Application не живёт: роль переводит в статус
   `Presentation/Http/ApiExceptionSubscriber`.
-- Значение, которого нет **после записи** (reload после `save`), — не клиентская
-  ошибка: use case бросает `LogicException`, subscriber отдаёт `500`. Поэтому
+- Значение, которого нет **после записи** (reload после `save`/`attach`), — не
+  клиентская ошибка: use case бросает coded-исключение с ролью `InternalError`,
+  subscriber отдаёт `500` (текст в prod маскируется). Поэтому
   read-методы портов (`findView`, `findDetail`) возвращают `?Model`, а не бросают
   `*NotFoundException`: смысл отказа выбирает вызывающий.
 - Значение из запроса, не прошедшее контракт поля (формат, диапазон, длина,

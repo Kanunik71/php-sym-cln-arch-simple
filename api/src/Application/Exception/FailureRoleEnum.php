@@ -9,16 +9,19 @@ namespace App\Application\Exception;
  *
  * The role is a property of the refusal, not of the exception class: a request
  * that cannot be parsed is `MalformedPayload`, a parsed request that violates a
- * rule is `UnprocessablePayload`, a resource addressed by the request is
- * `ResourceMissing`. HTTP statuses are derived from the role outside Application
+ * rule is `UnprocessablePayload`, a resource the request targets is
+ * `TargetResourceMissing` (a resource referenced from the payload is not: that
+ * is `UnprocessablePayload`), an invariant broken after write is
+ * `InternalError`. HTTP statuses are derived from the role outside Application
  * (`Presentation/Http/ApiExceptionSubscriber`).
  */
 enum FailureRoleEnum
 {
     case MalformedPayload;
     case UnprocessablePayload;
-    case ResourceMissing;
+    case TargetResourceMissing;
     case AccessDenied;
     case StateConflict;
     case Unauthenticated;
+    case InternalError;
 }
