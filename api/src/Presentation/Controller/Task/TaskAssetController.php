@@ -4,17 +4,12 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\Task;
 
-use App\Application\Exception\Asset\AssetNotFoundException;
-use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
-use App\Application\Exception\Task\TaskNotFoundException;
-use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Service\Asset\Action\AssetAttachToTaskService;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDetachFromTaskService;
 use App\Application\Service\Asset\Query\AssetListTaskQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,16 +31,10 @@ final class TaskAssetController extends BaseController
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(string $taskId): JsonResponse
     {
-        try {
-            $assets = $this->listTaskAssets->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $assets = $this->listTaskAssets->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+        );
 
         return $this->json($assets);
     }
@@ -53,19 +42,11 @@ final class TaskAssetController extends BaseController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(string $taskId, Request $request): JsonResponse
     {
-        try {
-            $asset = $this->createAsset->execute(
-                AssetCreateModel::fromArray($this->requestPayload($request)),
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $asset = $this->createAsset->execute(
+            $this->parse(fn () => AssetCreateModel::fromArray($this->requestPayload($request))),
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+        );
 
         return $this->json($asset, Response::HTTP_CREATED);
     }
@@ -73,19 +54,11 @@ final class TaskAssetController extends BaseController
     #[Route('/{id}/attach', name: 'attach', methods: ['POST'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function attach(string $taskId, string $id): JsonResponse
     {
-        try {
-            $asset = $this->attachAsset->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                assetId: $id,
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (AssetNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedAssetAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $asset = $this->attachAsset->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            assetId: $id,
+        );
 
         return $this->json($asset);
     }
@@ -93,19 +66,11 @@ final class TaskAssetController extends BaseController
     #[Route('/{id}', name: 'detach', methods: ['DELETE'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function detach(string $taskId, string $id): JsonResponse
     {
-        try {
-            $this->detachAsset->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                assetId: $id,
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (AssetNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedAssetAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $this->detachAsset->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            assetId: $id,
+        );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }

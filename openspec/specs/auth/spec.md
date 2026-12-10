@@ -43,7 +43,7 @@ The API SHALL выдавать refresh-токен в формате `rt_` + 32 �
 
 - Реализация: уникальность `email` обеспечивается проверкой `existsByEmail` в Policy и `UNIQUE`-constraint на колонке; при гонке между проверкой и записью возможен `500` вместо `409 USER_ALREADY_EXISTS`.
 - Firewall: публичный `api_auth` (`security: false`) — только `/api/auth/*`; на `/api` — JWT-аутентификация (см. `api/config/packages/security.yaml`). Тело ошибки и fallback `401 → INVALID_CREDENTIALS` — в [errors](../errors/spec.md).
-- Валидация полей: `email` — trim/lowercase/`FILTER_VALIDATE_EMAIL`/≤255; `fname`/`lname` — trim, пусто → `null`, ≤100; `phone` — E.164, ≤20. `codeId`: `VALIDATION_ERROR` (400), `USER_ALREADY_EXISTS` (409), `INVALID_CREDENTIALS` (401), `INVALID_REFRESH_TOKEN` (401).
+- Валидация полей: `email` — trim/lowercase/`FILTER_VALIDATE_EMAIL`/≤255; `fname`/`lname` — trim, пусто → `null`, ≤100; `phone` — E.164, ≤20. `codeId`: `VALIDATION_ERROR` (400 — разбор, 422 — нарушение правила), `USER_ALREADY_EXISTS` (409), `INVALID_CREDENTIALS` (401), `INVALID_REFRESH_TOKEN` (401).
 - Ротация токена — атомарный `UPDATE ... WHERE revoked_at IS NULL`.
 - Access-токен после logout остаётся валиден до истечения TTL (≤900 с).
 - Отзыв refresh-сессий при смене пароля — в [users/update](../users/update/spec.md).

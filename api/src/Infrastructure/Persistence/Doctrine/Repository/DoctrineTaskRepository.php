@@ -16,6 +16,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 
 final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
 {
@@ -34,7 +35,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
 
-        return $this->findOrFail($task->id);
+        return $this->findById($task->id) ?? throw new LogicException(sprintf('Task "%s" not found after save.', $task->id));
     }
 
     public function findById(string $id): ?TaskModel
@@ -44,17 +45,12 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         return $entity !== null ? $this->taskMapper->toModel($entity) : null;
     }
 
-    public function findOrFail(string $id): TaskModel
-    {
-        return $this->findById($id) ?? throw TaskNotFoundException::withId($id);
-    }
-
-    public function findViewOrFail(string $id): TaskViewModel
+    public function findView(string $id): ?TaskViewModel
     {
         $entity = $this->taskEntityFetcher->findViewById($id);
 
         if ($entity === null) {
-            throw TaskNotFoundException::withId($id);
+            return null;
         }
 
         return $this->taskMapper->toViewModel($entity);
@@ -92,7 +88,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         $entity = $this->taskEntityFetcher->findViewById($taskId);
 
         if ($entity === null) {
-            throw TaskNotFoundException::withId($taskId);
+            throw TaskNotFoundException::forResource($taskId);
         }
 
         return $this->taskMapper->extractUsers($entity);

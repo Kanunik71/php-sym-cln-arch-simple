@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\ValueObject\Common;
 
+use App\Application\Exception\ValidationException;
 use App\Application\ValueObject\Common\PhoneVo;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class PhoneVoTest extends TestCase
@@ -26,7 +26,7 @@ final class PhoneVoTest extends TestCase
 
     public function testRejectsInvalidPhone(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
 
         new PhoneVo('89001234567');
     }

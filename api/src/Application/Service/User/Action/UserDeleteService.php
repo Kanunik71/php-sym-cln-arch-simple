@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\User\Action;
 
+use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -39,7 +40,7 @@ final readonly class UserDeleteService
 
     public function execute(string $userId, string $currentUserId): void
     {
-        $user = $this->userRepository->findOrFail($userId);
+        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
 
         $this->userAccessPolicy->assertSelfAccess($userId, $currentUserId);
 

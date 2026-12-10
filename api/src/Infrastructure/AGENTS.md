@@ -211,6 +211,7 @@ Messaging/
 | `SymfonyPasswordHasher` | Хеш / проверка пароля (`PasswordHasherInterface`) |
 | `DoctrineUserProvider` | `UserProviderInterface`: грузит пользователя через `UserRepositoryInterface` |
 | `SecurityUser` | `UserInterface` Symfony из `id` / `email` / `passwordHash` |
+| `JwtAuthenticationFailureSubscriber` | 401 от JWT (нет/истёк/невалидный токен) в конверте приложения (`INVALID_CREDENTIALS`) |
 
 ### Storage
 

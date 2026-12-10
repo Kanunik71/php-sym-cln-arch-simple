@@ -10,6 +10,7 @@ use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
+use LogicException;
 
 trait AssetTestBedTrait
 {
@@ -71,7 +72,7 @@ trait AssetTestBedTrait
     {
         $this->assets->attachTask($asset->id, $taskId);
 
-        return $this->assets->findOrFail($asset->id);
+        return $this->assets->findById($asset->id) ?? throw new LogicException(sprintf('Asset "%s" not found.', $asset->id));
     }
 
     public function findAssetById(string $id): ?AssetModel

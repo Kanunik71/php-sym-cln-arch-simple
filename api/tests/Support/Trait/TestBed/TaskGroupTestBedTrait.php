@@ -10,6 +10,7 @@ use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
+use LogicException;
 
 trait TaskGroupTestBedTrait
 {
@@ -39,7 +40,7 @@ trait TaskGroupTestBedTrait
         string $ownerId,
         string $name = 'Task group',
     ): TaskGroupModel {
-        $task = $this->tasks->findOrFail($taskId);
+        $task = $this->tasks->findById($taskId) ?? throw new LogicException(sprintf('Task "%s" not found.', $taskId));
 
         $taskGroup = $this->createTaskGroup(
             ownerId: $ownerId,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Query;
 
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -21,7 +22,7 @@ final readonly class AssetListTaskQueryService
     /** @return list<AssetViewModel> */
     public function execute(string $userId, string $taskId): array
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 

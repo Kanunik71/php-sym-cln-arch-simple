@@ -7,6 +7,7 @@ namespace App\Tests\Support\Trait\TestBed;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Service\File\Action\FileUploadTmpService;
+use LogicException;
 
 trait FileTestBedTrait
 {
@@ -26,7 +27,7 @@ trait FileTestBedTrait
             contents: self::minimalJpegBytes(),
         );
 
-        return $this->files->findOrFail($dto->id);
+        return $this->files->findById($dto->id) ?? throw new LogicException(sprintf('File "%s" not found.', $dto->id));
     }
 
     public function findFileById(string $id): ?FileModel

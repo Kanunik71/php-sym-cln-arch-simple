@@ -21,6 +21,7 @@
         <testsuite name="Unit">
             <directory>tests/Application</directory>
             <directory>tests/Infrastructure</directory>
+            <directory>tests/Presentation</directory>
             <directory>tests/Utils</directory>
         </testsuite>
         <testsuite name="Integration">

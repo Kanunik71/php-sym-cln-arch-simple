@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание группы
-The API SHALL создавать группу через `POST /api/task-groups` (`name` обязателен, trim, непустой, ≤255; `taskIds[]` опционален) со статусом `Initial`; каждый `taskId` должен существовать (`404 TASK_NOT_FOUND`) и быть доступен пользователю (`403 UNAUTHORIZED_TASK_ACCESS`). При непустом `taskIds` запрашивается пересчёт статуса.
+The API SHALL создавать группу через `POST /api/task-groups` (`name` обязателен, trim, непустой, ≤255; `taskIds[]` опционален) со статусом `Initial`; каждый `taskId` должен существовать (`400 TASK_NOT_FOUND` — ссылка из тела) и быть доступен пользователю (`403 UNAUTHORIZED_TASK_ACCESS`). При непустом `taskIds` запрашивается пересчёт статуса.
 
 #### Scenario: Группа с задачами
 - **GIVEN** пользователь имеет доступ к задачам
@@ -18,8 +18,8 @@ The API SHALL создавать группу через `POST /api/task-groups`
 #### Scenario: Несуществующая задача в составе
 - **GIVEN** `taskIds` содержит несуществующую задачу
 - **WHEN** создание группы
-- **THEN** `404 TASK_NOT_FOUND`
-- **Covers:** `tests/Application/Service/TaskGroup/Action/TaskGroupCreateServiceTest::testThrowsWhenTaskUnknown`
+- **THEN** `400 TASK_NOT_FOUND`
+- **Covers:** `tests/Application/Service/TaskGroup/Action/TaskGroupCreateServiceTest::testThrowsWhenTaskUnknown`, `tests/Integration/TaskGroup/TaskGroupControllerTest::testCreateTaskGroupWithUnknownTaskReturnsBadRequest`
 
 #### Scenario: Задача без доступа
 - **GIVEN** `taskIds` содержит задачу с участниками, к которой у пользователя нет доступа
@@ -39,7 +39,14 @@ The API SHALL создавать группу через `POST /api/task-groups`
 - **THEN** `201`, группа привязана к задаче из пути; `taskIds` из body принимаются и проверяются на формат, но не используются — состав группы определяется задачей из пути
 - **Covers:** `TaskGroupCreateServiceTest`
 
+#### Scenario: Несуществующая задача в пути
+- **GIVEN** `taskId` из пути не существует
+- **WHEN** `POST /api/tasks/{taskId}/task-groups`
+- **THEN** `404 TASK_NOT_FOUND` — ресурс из маршрута
+- **Covers:** `tests/Integration/Task/TaskTaskGroupControllerTest::testCreateTaskGroupForUnknownTaskReturnsNotFound`
+
 ## Notes
 
 - Состав группы — в [task-groups](../spec.md); пересчёт статуса — в [status](../status/spec.md).
+- Роль идентификатора задаёт статус: `taskIds` из тела — `400` при несуществующей задаче, `taskId` из пути вложенного маршрута — `404`.
 - Источники: `api/src/Presentation/Controller/TaskGroup/TaskGroupController.php`, `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupCreateService.php`, `api/tests/Integration/TaskGroup/TaskGroupControllerTest.php`.

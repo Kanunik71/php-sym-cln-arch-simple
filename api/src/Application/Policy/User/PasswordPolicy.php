@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Policy\User;
 
-use InvalidArgumentException;
+use App\Application\Exception\ValidationException;
 
 final readonly class PasswordPolicy
 {
@@ -17,7 +17,7 @@ final readonly class PasswordPolicy
         $length = strlen($password);
 
         if ($length < self::MIN_LENGTH || $length > self::MAX_LENGTH) {
-            throw new InvalidArgumentException(sprintf('Password must be between %d and %d bytes.', self::MIN_LENGTH, self::MAX_LENGTH));
+            throw new ValidationException(sprintf('Password must be between %d and %d bytes.', self::MIN_LENGTH, self::MAX_LENGTH));
         }
     }
 }

@@ -14,8 +14,6 @@ interface TaskGroupRepositoryInterface
 
     public function findById(string $id): ?TaskGroupModel;
 
-    public function findOrFail(string $id): TaskGroupModel;
-
     /**
      * Batch of rows before the given cursor, ordered by id descending — for full-table scans.
      *

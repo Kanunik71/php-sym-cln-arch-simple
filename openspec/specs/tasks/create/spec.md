@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание задачи и подзадачи
-The API SHALL создавать задачу через `POST /api/tasks` (`name` обязателен, trim, непустой, ≤255; `estimateTime` ≥ 0; `parentId` — 36-символьный id, родитель должен существовать, иначе `404 TASK_NOT_FOUND`) всегда со статусом `Initial` и без участников; `status`, `users`, `cancelReason` при создании не принимаются. При указании `parentId` проверяется только существование родителя — принадлежность родителя пользователю, глубина вложенности и отсутствие циклов не проверяются.
+The API SHALL создавать задачу через `POST /api/tasks` (`name` обязателен, trim, непустой, ≤255; `estimateTime` ≥ 0; `parentId` — 36-символьный id, родитель должен существовать, иначе `400 TASK_NOT_FOUND`) всегда со статусом `Initial` и без участников; `status`, `users`, `cancelReason` при создании не принимаются. При указании `parentId` проверяется только существование родителя — принадлежность родителя пользователю, глубина вложенности и отсутствие циклов не проверяются.
 
 #### Scenario: Создание задачи
 - **GIVEN** аутентифицированный пользователь
@@ -24,8 +24,8 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 #### Scenario: Несуществующий родитель
 - **GIVEN** `parentId` указывает на несуществующую задачу
 - **WHEN** `POST /api/tasks`
-- **THEN** `404 TASK_NOT_FOUND`
-- **Covers:** `tests/Application/Service/Task/Action/TaskCreateServiceTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsNotFound`
+- **THEN** `400 TASK_NOT_FOUND` — ссылка из тела
+- **Covers:** `tests/Application/Service/Task/Action/TaskCreateServiceTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`
 
 #### Scenario: Родитель другого пользователя
 - **GIVEN** `parentId` указывает на задачу, принадлежащую другому пользователю
@@ -42,4 +42,4 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 ## Notes
 
 - Состав задачи в ответе — в [tasks](../spec.md); правила доступа — в [access](../access/spec.md).
-- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskCreateService.php`, `api/src/Application/Policy/Task/CreateTaskPolicy.php`, `api/tests/Integration/Task/TaskControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskCreateService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

@@ -35,5 +35,5 @@ The API SHALL возвращать задачу в JSON-объекте с пол
 
 - `TaskStatusEnum`: `Initial`→`Active`; `Active`→`Canceled|Finished`; `Canceled`/`Finished` — терминальные. `keepsAssetInProgress()` = `Initial`/`Active` (используется пересчётом групп и `inProgress` ассетов). `TaskUserStatusEnum`: `Initial→Active|Declined`; `Active→Declined|Finished`; `withForcedStatus()` переходы не проверяет.
 - Участники меняются только при переходе в `Active` с `userId` (существующий → принудительно `Active`, новый создаётся `Active`; `UNIQUE(task_id, user_id)`); создатель в участники не добавляется.
-- `codeId`: `VALIDATION_ERROR` (400), `UNAUTHORIZED_TASK_ACCESS` (403), `TASK_NOT_FOUND` (404), `INVALID_TASK_STATUS_TRANSITION` (409).
+- `codeId`: `VALIDATION_ERROR` (400 — разбор, 422 — нарушение правила), `TASK_NOT_FOUND` (404 — ресурс из маршрута; 422 — `parentId` из тела), `USER_NOT_FOUND` (422 — `userId` из тела статуса), `UNAUTHORIZED_TASK_ACCESS` (403), `INVALID_TASK_STATUS_TRANSITION` (409).
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/**`, `api/src/Application/Enum/Task/**`, `api/tests/Integration/Task/TaskControllerTest.php`.

@@ -13,8 +13,6 @@ interface FileRepositoryInterface
 
     public function findById(string $id): ?FileModel;
 
-    public function findOrFail(string $id): FileModel;
-
     /**
      * @param list<string> $ids
      *

@@ -6,11 +6,11 @@ namespace App\Application\Model\Task;
 
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
+use App\Application\Exception\ValidationException;
 use App\Application\Utils\Wire\NumberAssertUtils;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
-use InvalidArgumentException;
 
 /**
  * Persistence model — mirrors tasks table columns (scalars only).
@@ -50,7 +50,7 @@ final readonly class TaskModel implements \App\Application\Model\Common\Identifi
             : StringAssertUtils::notBlankMaxLength($cancelReason, self::CANCEL_REASON_MAX_LENGTH, 'Cancel reason');
 
         if ($this->parentId === $id) {
-            throw new InvalidArgumentException('Task cannot be its own parent.');
+            throw new ValidationException('Task cannot be its own parent.');
         }
     }
 

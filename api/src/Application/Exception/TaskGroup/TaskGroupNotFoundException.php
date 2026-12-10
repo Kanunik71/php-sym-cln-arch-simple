@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Application\Exception\TaskGroup;
 
-use App\Application\Exception\CodedExceptionInterface;
+use App\Application\Exception\CodedException;
 use App\Application\Exception\ErrorCodeEnum;
-use DomainException;
+use App\Application\Exception\FailureRoleEnum;
 
-final class TaskGroupNotFoundException extends DomainException implements CodedExceptionInterface
+final class TaskGroupNotFoundException extends CodedException
 {
-    public static function withId(string $id): self
+    public static function forResource(string $id): self
     {
-        return new self(sprintf('TaskGroup with id "%s" not found.', $id));
+        return new self(sprintf('TaskGroup with id "%s" not found.', $id), FailureRoleEnum::ResourceMissing);
     }
 
     public function getCodeId(): ErrorCodeEnum

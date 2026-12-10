@@ -135,6 +135,6 @@ services:
         arguments:
             $tmpTtlHours: '%app.file.tmp_ttl_hours%'
 
-    App\Infrastructure\Http\ApiExceptionSubscriber:
+    App\Presentation\Http\ApiExceptionSubscriber:
         arguments:
             $debug: '%kernel.debug%'

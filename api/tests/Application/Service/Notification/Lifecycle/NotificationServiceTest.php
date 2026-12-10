@@ -10,6 +10,7 @@ use App\Application\Port\Notification\MailerInterface;
 use App\Application\Port\Notification\NotificationTemplateRendererInterface;
 use App\Application\Port\Notification\SmsSenderInterface;
 use App\Application\Service\Notification\Lifecycle\NotificationService;
+use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use Psr\Log\LoggerInterface;
 use ReflectionClass;
@@ -86,6 +87,17 @@ final class NotificationServiceTest extends DatabaseTestCase
         $sms = new RecordingSmsSender();
 
         $this->createService($mailer, $sms)->notify($user->getId(), NotificationTypeEnum::UserUpdated);
+
+        $this->assertSame([], $mailer->sent);
+        $this->assertSame([], $sms->sent);
+    }
+
+    public function testUnknownUserSkipsNotification(): void
+    {
+        $mailer = new RecordingMailer();
+        $sms = new RecordingSmsSender();
+
+        $this->createService($mailer, $sms)->notify(UidUtils::nil(), NotificationTypeEnum::UserUpdated);
 
         $this->assertSame([], $mailer->sent);
         $this->assertSame([], $sms->sent);

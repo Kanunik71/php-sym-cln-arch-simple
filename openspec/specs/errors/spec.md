@@ -32,6 +32,30 @@ The API SHALL подставлять `codeId` для ошибок, которы�
 - **WHEN** запрос на защищённый `/api/*`
 - **THEN** `401` с `codeId = INVALID_CREDENTIALS`
 
+### Requirement: Роль отказа определяет статус
+
+The API SHALL отдавать доменную ошибку с HTTP-статусом, определяемым характером отказа: отсутствие ресурса, адресованного запросом, SHALL давать `404`; отсутствие сущности, на которую ссылается тело запроса, SHALL давать `400`; отсутствие доступа — `403`; конфликт состояния — `409`; отказ аутентификации — `401`. `codeId` SHALL браться из ошибки и не меняться вместе со статусом: одинаковый код у разных ролей допустим. Контроллер SHALL NOT переводить исключения в статусы; всё, что не является доменной ошибкой или ошибкой формы payload, SHALL давать `500` (в prod текст маскируется).
+
+#### Scenario: Ресурс маршрута не существует
+
+- **GIVEN** `{id}` маршрута не соответствует существующей сущности
+- **WHEN** клиент запрашивает ресурс
+- **THEN** `404` с `codeId` отсутствующей сущности (`ASSET_NOT_FOUND`, `TASK_NOT_FOUND`, …)
+- **Covers:** `tests/Integration/Asset/AssetControllerTest::testGetUnknownAssetReturnsNotFound`, `tests/Integration/Task/TaskControllerTest::testGetUnknownTaskReturnsNotFound`
+
+#### Scenario: Ссылка из тела на несуществующую сущность
+
+- **GIVEN** тело запроса ссылается на несуществующий идентификатор (`taskIds`, `imageFileIds`, `parentId`, `avatarFileId`)
+- **WHEN** запрос обрабатывается
+- **THEN** `400` с `codeId` отсутствующей сущности (`TASK_NOT_FOUND`, `FILE_NOT_FOUND`)
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`, `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithUnknownTaskReturnsBadRequest`
+
+#### Scenario: Сущность существует, но недоступна
+
+- **GIVEN** сущность существует, но не принадлежит пользователю
+- **WHEN** клиент выполняет операцию
+- **THEN** `403` с `codeId = UNAUTHORIZED_*`
+
 ### Requirement: Невалидный JSON
 
 The API SHALL возвращать `400` с `codeId = VALIDATION_ERROR`, если тело `POST`/`PUT`/`PATCH` не разбирается как JSON.
@@ -44,7 +68,7 @@ The API SHALL возвращать `400` с `codeId = VALIDATION_ERROR`, есл�
 
 ### Requirement: Идентификатор в пути
 
-The API SHALL принимать в path-параметре `{id}` 36-символьную строку из hex-символов и дефисов; строка, не удовлетворяющая этому виду, SHALL давать `404` (маршрут не совпадает); строка вида 36 hex-символов, не разбираемая как UUID, SHALL давать `400` с `codeId = VALIDATION_ERROR` и текстом `Invalid UUID.`.
+The API SHALL принимать в path-параметре `{id}` 36-символьную строку из hex-символов и дефисов; строка, не удовлетворяющая этому виду, SHALL давать `404` (маршрут не совпадает); строка вида 36 hex-символов, не разбираемая как UUID, SHALL давать `422` с `codeId = VALIDATION_ERROR` и текстом `Invalid UUID.`.
 
 #### Scenario: Идентификатор не по формату маршрута
 
@@ -57,11 +81,12 @@ The API SHALL принимать в path-параметре `{id}` 36-симво
 
 - **GIVEN** в `{id}` передана 36-символьная hex-строка без корректного расположения дефисов
 - **WHEN** клиент запрашивает ресурс по этому идентификатору
-- **THEN** `400` с `codeId = VALIDATION_ERROR` и текстом `Invalid UUID.`
+- **THEN** `422` с `codeId = VALIDATION_ERROR` и текстом `Invalid UUID.`
 - **Covers:** `tests/Integration/Platform/PathIdentifierTest::testRejectsIdentifierNotParsableAsUuid`
 
 ## Notes
 
-- Источники: `api/src/Presentation/Controller/BaseController.php`, `api/src/Infrastructure/Http/ApiExceptionSubscriber.php`, `api/src/Application/Model/Http/ErrorResponseModel.php`, `api/src/Application/Exception/**`.
+- Источники: `api/src/Presentation/Controller/BaseController.php`, `api/src/Presentation/Http/ApiExceptionSubscriber.php`, `api/src/Infrastructure/Security/JwtAuthenticationFailureSubscriber.php`, `api/src/Application/Model/Http/ErrorResponseModel.php`, `api/src/Application/Exception/**`, `api/tests/Presentation/Http/ApiExceptionSubscriberTest.php`, `api/tests/Infrastructure/Security/JwtAuthenticationFailureSubscriberTest.php`.
 - Перечень `codeId` намеренно не дублируется здесь: каждый домен перечисляет свои коды в `## Notes` своей спеки (например, [tasks](../tasks/spec.md), [files](../files/spec.md), [assets](../assets/spec.md)).
+- Статус различает разбор и валидацию: `400` — запрос не разбирается (JSON, тип/обязательность поля, формат UUID в теле, query-параметры), `422` — разобранный запрос нарушает правило (включая path-id, не разбираемый как UUID). `InvalidArgumentException` из wire нормализуется в `MalformedRequestException` на границе `BaseController::parse`; серверные `InvalidArgumentException`/`LogicException` дают `500`.
 - Доменная ошибка конкретного use case (например, недопустимый переход статуса задачи) описана в спеке этого use case, а не здесь.

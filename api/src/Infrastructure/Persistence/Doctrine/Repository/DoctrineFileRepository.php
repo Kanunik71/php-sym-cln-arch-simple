@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
-use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileEntityFetcher;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 
 final readonly class DoctrineFileRepository implements FileRepositoryInterface
 {
@@ -29,7 +29,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
 
-        return $this->findOrFail($file->id);
+        return $this->findById($file->id) ?? throw new LogicException(sprintf('File "%s" not found after save.', $file->id));
     }
 
     public function findById(string $id): ?FileModel
@@ -37,11 +37,6 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         $entity = $this->fileEntityFetcher->findById($id);
 
         return $entity !== null ? $this->fileMapper->toModel($entity) : null;
-    }
-
-    public function findOrFail(string $id): FileModel
-    {
-        return $this->findById($id) ?? throw FileNotFoundException::withId($id);
     }
 
     public function listByIds(array $ids): array

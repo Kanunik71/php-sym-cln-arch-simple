@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\ValueObject\Common;
 
+use App\Application\Exception\ValidationException;
 use App\Application\ValueObject\Common\MoneyVo;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class MoneyVoTest extends TestCase
@@ -19,8 +19,8 @@ final class MoneyVoTest extends TestCase
     public function testStringRoundTripMatchesDecimalColumn(): void
     {
         $this->assertSame('999.99', (new MoneyVo(999.99))->toString());
-        $this->assertSame('2500.00', MoneyVo::fromString('2500')->toString());
-        $this->assertSame(2500.0, MoneyVo::fromString('2500.00')->toFloat());
+        $this->assertSame('2500.00', MoneyVo::fromStorage('2500')->toString());
+        $this->assertSame(2500.0, MoneyVo::fromStorage('2500.00')->toFloat());
         $this->assertSame('999.99', (string) (new MoneyVo(999.99)));
     }
 
@@ -32,7 +32,7 @@ final class MoneyVoTest extends TestCase
 
     public function testRejectsNegativeAmount(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Price must be a non-negative number with up to 2 decimal places.');
 
         new MoneyVo(-0.01);
@@ -40,7 +40,7 @@ final class MoneyVoTest extends TestCase
 
     public function testRejectsAmountAboveMax(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Price must not exceed 99999999.99.');
 
         new MoneyVo(MoneyVo::MAX_AMOUNT + 0.01);

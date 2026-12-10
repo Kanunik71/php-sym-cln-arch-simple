@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\User\UserSortFieldEnum;
-use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Common\SortModel;
 use App\Application\Model\User\Read\UserPaginatedModel;
@@ -20,6 +19,7 @@ use App\Infrastructure\Persistence\Doctrine\Query\User\UserEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserListCriteriaApplier;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserSortFieldDoctrineMap;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 
 final readonly class DoctrineUserRepository implements UserRepositoryInterface
 {
@@ -40,7 +40,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
 
-        return $this->findOrFail($user->id);
+        return $this->findById($user->id) ?? throw new LogicException(sprintf('User "%s" not found after save.', $user->id));
     }
 
     public function findById(string $id): ?UserModel
@@ -48,11 +48,6 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         $entity = $this->userEntityFetcher->findById($id);
 
         return $entity !== null ? $this->userMapper->toModel($entity) : null;
-    }
-
-    public function findOrFail(string $id): UserModel
-    {
-        return $this->findById($id) ?? throw UserNotFoundException::withId($id);
     }
 
     public function findByEmail(EmailVo $email): ?UserModel

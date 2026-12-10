@@ -6,15 +6,19 @@ namespace App\Application\Service\Task\Action;
 
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\User\UserNotFoundException;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Policy\Task\ChangeTaskStatusPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
-use InvalidArgumentException;
+use LogicException;
 
 final readonly class TaskChangeStatusService
 {
@@ -22,6 +26,7 @@ final readonly class TaskChangeStatusService
         private ChangeTaskStatusPolicy $changeTaskStatusPolicy,
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
+        private UserRepositoryInterface $userRepository,
         private TaskLifecycleService $taskLifecycleService,
     ) {
     }
@@ -30,7 +35,7 @@ final readonly class TaskChangeStatusService
     {
         $status = $this->changeTaskStatusPolicy->resolveTargetStatus($model);
 
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
@@ -42,7 +47,8 @@ final readonly class TaskChangeStatusService
 
         $this->taskLifecycleService->afterTaskPersisted(task: $savedTask);
 
-        return $this->taskRepository->findViewOrFail($savedTask->id);
+        return $this->taskRepository->findView($savedTask->id)
+            ?? throw new LogicException(sprintf('Task "%s" not found after save.', $savedTask->id));
     }
 
     /**
@@ -63,7 +69,7 @@ final readonly class TaskChangeStatusService
                 $users,
             ],
             TaskStatusEnum::Finished => [$task->finished(), $users],
-            TaskStatusEnum::Initial => throw new InvalidArgumentException('Invalid status. Allowed values: Active, Canceled, Finished.'),
+            TaskStatusEnum::Initial => throw new ValidationException('Invalid status. Allowed values: Active, Canceled, Finished.'),
         };
     }
 
@@ -83,6 +89,8 @@ final readonly class TaskChangeStatusService
 
         $assignUserId = $model->assignUserId;
         if ($assignUserId !== null && $assignUserId !== '') {
+            $this->userRepository->findById($assignUserId) ?? throw UserNotFoundException::forPayload($assignUserId);
+
             $users = TaskUserListService::assign($users, $assignUserId, TaskUserStatusEnum::Active);
         }
 

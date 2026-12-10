@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Utils\Wire;
 
-use InvalidArgumentException;
+use App\Application\Exception\ValidationException;
 
 final class StringAssertUtils
 {
@@ -13,7 +13,7 @@ final class StringAssertUtils
         $trimmed = trim($value);
 
         if ($trimmed === '') {
-            throw new InvalidArgumentException(sprintf('%s must not be empty.', $field));
+            throw new ValidationException(sprintf('%s must not be empty.', $field));
         }
 
         return $trimmed;
@@ -22,7 +22,7 @@ final class StringAssertUtils
     public static function maxLength(string $value, int $maxLength, string $field = 'Value'): string
     {
         if (mb_strlen($value) > $maxLength) {
-            throw new InvalidArgumentException(sprintf('%s must not exceed %d characters.', $field, $maxLength));
+            throw new ValidationException(sprintf('%s must not exceed %d characters.', $field, $maxLength));
         }
 
         return $value;

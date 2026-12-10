@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\User;
 
-use App\Application\Exception\File\FileNotFoundException;
-use App\Application\Exception\File\UnauthorizedFileAccessException;
-use App\Application\Exception\User\UnauthorizedUserAccessException;
-use App\Application\Exception\User\UserAlreadyExistsException;
-use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\User\Action\UserSearchModel;
 use App\Application\Model\User\Action\UserUpdateModel;
@@ -19,7 +14,6 @@ use App\Application\Service\User\Query\UserQueryService;
 use App\Application\Service\User\Query\UserSearchMetaQueryService;
 use App\Application\Service\User\Query\UserSearchQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -43,11 +37,7 @@ final class UserController extends BaseController
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(Request $request): JsonResponse
     {
-        try {
-            $page = $this->listUsers->execute(PaginationModel::fromArray($request->query->all()));
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $page = $this->listUsers->execute($this->parse(fn () => PaginationModel::fromArray($request->query->all())));
 
         return $this->json($page);
     }
@@ -55,13 +45,9 @@ final class UserController extends BaseController
     #[Route('/query', name: 'query', methods: ['GET'])]
     public function query(Request $request): JsonResponse
     {
-        try {
-            $page = $this->searchUsers->execute(
-                UserSearchModel::fromArray($request->query->all()),
-            );
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $page = $this->searchUsers->execute(
+            $this->parse(fn () => UserSearchModel::fromArray($request->query->all())),
+        );
 
         return $this->json($page);
     }
@@ -77,11 +63,7 @@ final class UserController extends BaseController
     #[Route('/{id}', name: 'get', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['GET'])]
     public function get(string $id): JsonResponse
     {
-        try {
-            $user = $this->getUser->execute(userId: $id);
-        } catch (UserNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        }
+        $user = $this->getUser->execute(userId: $id);
 
         return $this->json($user);
     }
@@ -89,25 +71,11 @@ final class UserController extends BaseController
     #[Route('/{id}', name: 'update', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['PUT'])]
     public function update(string $id, Request $request): JsonResponse
     {
-        try {
-            $user = $this->updateUser->execute(
-                UserUpdateModel::fromArray($this->requestPayload($request)),
-                userId: $id,
-                currentUserId: $this->getCurrentUserId(),
-            );
-        } catch (UserNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedUserAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (UserAlreadyExistsException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_CONFLICT);
-        } catch (FileNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedFileAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $user = $this->updateUser->execute(
+            $this->parse(fn () => UserUpdateModel::fromArray($this->requestPayload($request))),
+            userId: $id,
+            currentUserId: $this->getCurrentUserId(),
+        );
 
         return $this->json($user);
     }
@@ -115,16 +83,10 @@ final class UserController extends BaseController
     #[Route('/{id}', name: 'delete', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['DELETE'])]
     public function delete(string $id): JsonResponse
     {
-        try {
-            $this->deleteUser->execute(
-                userId: $id,
-                currentUserId: $this->getCurrentUserId(),
-            );
-        } catch (UserNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedUserAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $this->deleteUser->execute(
+            userId: $id,
+            currentUserId: $this->getCurrentUserId(),
+        );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }

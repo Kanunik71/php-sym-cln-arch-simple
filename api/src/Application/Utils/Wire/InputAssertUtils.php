@@ -8,6 +8,7 @@ use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Collection\EnumUtils;
 use BackedEnum;
 use InvalidArgumentException;
+use Symfony\Component\Uid\Uuid;
 
 final class InputAssertUtils
 {
@@ -198,7 +199,7 @@ final class InputAssertUtils
 
     public static function requiredUuid(mixed $value, string $field): string
     {
-        if (!is_string($value) || preg_match('/^[0-9a-fA-F-]{36}$/', $value) !== 1) {
+        if (!is_string($value) || preg_match('/^[0-9a-fA-F-]{36}$/', $value) !== 1 || !Uuid::isValid($value)) {
             throw new InvalidArgumentException(sprintf('Field "%s" must be a valid UUID.', $field));
         }
 

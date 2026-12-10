@@ -8,10 +8,8 @@ use App\Application\Model\Notification\Action\UpdateNotificationPreferencesModel
 use App\Application\Service\Notification\Action\NotificationUpdateService;
 use App\Application\Service\Notification\Query\NotificationQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -38,14 +36,10 @@ final class NotificationPreferenceController extends BaseController
     #[Route('', name: 'update', methods: ['PUT'])]
     public function update(Request $request): JsonResponse
     {
-        try {
-            $preferences = $this->updateNotificationPreferences->execute(
-                model: UpdateNotificationPreferencesModel::fromArray($this->requestPayload($request)),
-                currentUserId: $this->getCurrentUserId(),
-            );
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $preferences = $this->updateNotificationPreferences->execute(
+            model: $this->parse(fn () => UpdateNotificationPreferencesModel::fromArray($this->requestPayload($request))),
+            currentUserId: $this->getCurrentUserId(),
+        );
 
         return $this->json($preferences);
     }

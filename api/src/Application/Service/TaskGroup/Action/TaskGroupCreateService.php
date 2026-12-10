@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Service\TaskGroup\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
@@ -24,26 +25,53 @@ final readonly class TaskGroupCreateService
     ) {
     }
 
-    public function execute(TaskGroupCreateModel $model, string $userId): TaskGroupViewModel
+    /**
+     * `$taskId` is the task addressed by the route (`POST /api/tasks/{taskId}/task-groups`):
+     * its absence is a missing request resource (404), not a broken payload.
+     * Without it the group is composed from `taskIds` of the payload (400 on an unknown id).
+     */
+    public function execute(TaskGroupCreateModel $model, string $userId, ?string $taskId = null): TaskGroupViewModel
     {
-        foreach ($model->taskIds as $relatedTaskId) {
-            $task = $this->taskRepository->findOrFail($relatedTaskId);
-            $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $taskIds = $taskId === null ? $model->taskIds : [$taskId];
+
+        if ($taskId === null) {
+            $this->assertRelatedTasksAccessible($model->taskIds, $userId);
+        } else {
+            $this->assertRouteTaskAccessible($taskId, $userId);
         }
 
         $taskGroup = TaskGroupModel::create(name: $model->name, ownerId: $userId);
         $savedTaskGroup = $this->taskGroupRepository->save($taskGroup);
 
-        foreach ($model->taskIds as $relatedTaskId) {
+        foreach ($taskIds as $relatedTaskId) {
             $this->taskGroupRepository->attachTask($savedTaskGroup->id, $relatedTaskId);
         }
 
-        if ($model->taskIds !== []) {
+        if ($taskIds !== []) {
             $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
                 taskGroupIds: [$savedTaskGroup->id],
             ));
         }
 
         return TaskGroupViewModelMapper::fromModel($savedTaskGroup);
+    }
+
+    private function assertRouteTaskAccessible(string $taskId, string $userId): void
+    {
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+
+        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+    }
+
+    /**
+     * @param list<string> $taskIds
+     */
+    private function assertRelatedTasksAccessible(array $taskIds, string $userId): void
+    {
+        foreach ($taskIds as $taskId) {
+            $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forPayload($taskId);
+
+            $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        }
     }
 }

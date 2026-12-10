@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Query;
 
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Mapper\File\FileViewModelMapper;
 use App\Application\Model\File\Read\FileViewModel;
 use App\Application\Policy\File\FileAccessPolicy;
@@ -19,7 +20,7 @@ final readonly class FileQueryService
 
     public function execute(string $userId, string $fileId): FileViewModel
     {
-        $file = $this->fileRepository->findOrFail($fileId);
+        $file = $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forResource($fileId);
         $this->fileAccessPolicy->assertUserCanAccess($file, $userId);
 
         return FileViewModelMapper::fromModel($file);

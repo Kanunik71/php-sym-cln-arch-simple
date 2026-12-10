@@ -19,7 +19,7 @@
 api/src/
 ├── Application/     # use case'ы: Service, Model, Policy, Port, Mapper, Cache, Event, Exception, Enum, ValueObject, Utils
 ├── Infrastructure/  # Doctrine, Redis, RabbitMQ, JWT, storage, адаптеры
-├── Presentation/    # HTTP-контроллеры и консольные команды
+├── Presentation/    # HTTP-контроллеры, консольные команды, HTTP-край (Http/)
 └── Shared/Utils/    # кросс-слойная техника: UidUtils, DateUtils, CacheKeyUtils, ContainerUtils
 ```
 
@@ -80,6 +80,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter`, `TaskGroupLock` |
 | **Provider** | Внешний ресурс | `LexikTokenProvider`, `SymfonyFileDownloadUrlProvider` |
 | **MessageHandler** | Асинхронный обработчик Event | `UserUpdatedMessageHandler` |
+| **Subscriber** | Слушатель событий библиотеки/фреймворка | `JwtAuthenticationFailureSubscriber` |
 | **Service** | Техническая реализация | `RedisCacheService` |
 
 ### Presentation / Shared
@@ -88,6 +89,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 |---------|-----------|--------|
 | **Controller** | HTTP | `UserController` |
 | **Console** | CLI | `RecalculateTaskGroupsConsole` |
+| **Subscriber** | Слушатель ядра: HTTP-край (`Presentation/Http`) | `ApiExceptionSubscriber` |
 | **Utils** | Статические хелперы (живут только в `Shared`) | `UidUtils`, `DateUtils` |
 
 ### Без суффикса

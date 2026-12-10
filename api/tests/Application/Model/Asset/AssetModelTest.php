@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Application\Model\Asset;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class AssetModelTest extends TestCase
 {
     public function testRejectsNegativePrice(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Price must be a non-negative number with up to 2 decimal places.');
 
         $this->newAsset(price: -1);
@@ -24,7 +24,7 @@ final class AssetModelTest extends TestCase
 
     public function testRejectsBlankName(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Asset name must not be empty.');
 
         $this->newAsset(name: '   ');
@@ -32,7 +32,7 @@ final class AssetModelTest extends TestCase
 
     public function testRejectsNameExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(sprintf(
             'Asset name must not exceed %d characters.',
             AssetModel::NAME_MAX_LENGTH,
@@ -43,7 +43,7 @@ final class AssetModelTest extends TestCase
 
     public function testRejectsPriceExceedingMaxAmount(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Price must not exceed 99999999.99.');
 
         $this->newAsset(price: 100_000_000);

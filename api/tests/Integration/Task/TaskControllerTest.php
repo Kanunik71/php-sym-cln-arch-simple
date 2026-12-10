@@ -82,6 +82,7 @@ final class TaskControllerTest extends AuthenticatedWebTestCase
         $client->request('GET', '/api/tasks');
 
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::InvalidCredentials, $this->decodeErrorModel($client)->codeId);
     }
 
     public function testCreateTaskReturnsCreated(): void
@@ -123,7 +124,7 @@ final class TaskControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
     }
 
-    public function testCreateChildTaskWithUnknownParentReturnsNotFound(): void
+    public function testCreateChildTaskWithUnknownParentReturnsUnprocessableEntity(): void
     {
         $this->createAuthenticatedClient();
 
@@ -135,7 +136,7 @@ final class TaskControllerTest extends AuthenticatedWebTestCase
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
@@ -175,8 +176,29 @@ final class TaskControllerTest extends AuthenticatedWebTestCase
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
         $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testChangeStatusWithUnknownAssigneeReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Learn Symfony');
+
+        $this->requestJson(
+            $this->client,
+            'PATCH',
+            '/api/tasks/'.$task->getId().'/status',
+            (new TaskChangeStatusModel(
+                status: TaskStatusEnum::Active,
+                assignUserId: UidUtils::nil(),
+                estimateTime: 120,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UserNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testInvalidStatusTransitionReturnsConflict(): void

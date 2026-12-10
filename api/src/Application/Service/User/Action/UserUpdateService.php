@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\User\Action;
 
+use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Mapper\User\UserViewModelMapper;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserViewModel;
@@ -37,7 +38,7 @@ final readonly class UserUpdateService
 
     public function execute(UserUpdateModel $model, string $userId, string $currentUserId): UserViewModel
     {
-        $user = $this->userRepository->findOrFail($userId);
+        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
 
         $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
 
@@ -52,6 +53,10 @@ final readonly class UserUpdateService
         $passwordHash = $model->password !== null
             ? $this->passwordHasher->hash($model->password)
             : $user->passwordHash;
+
+        if ($model->avatarFileId !== null) {
+            $this->fileLifecycleService->assertFilesExist([$model->avatarFileId]);
+        }
 
         $profile = $user->withProfile(
             fname: $model->fname,

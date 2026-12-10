@@ -28,12 +28,18 @@ The API SHALL допускать переходы `Initial→Active`, `Active→
 - **Covers:** `testCancelRequiresReasonAndSetsDates`
 
 ### Requirement: Участники задачи
-The API SHALL при переходе в `Active` с переданным `userId` добавлять пользователя в участники: новый участник создаётся со статусом `Active`, существующий переводится в `Active` принудительно; уникальность пары задача-пользователь соблюдается; создатель задачи в участники не добавляется.
+The API SHALL при переходе в `Active` с переданным `userId` добавлять пользователя в участники: новый участник создаётся со статусом `Active`, существующий переводится в `Active` принудительно; уникальность пары задача-пользователь соблюдается; создатель задачи в участники не добавляется. Несуществующий `userId` — `400 USER_NOT_FOUND` (ссылка из тела).
 
 #### Scenario: Добавление участника
 - **GIVEN** задача в `Initial`
 - **WHEN** `PATCH /api/tasks/{id}/status` с `status=Active` и `userId`
 - **THEN** пользователь добавлен в `users` со статусом `Active`
+
+#### Scenario: Несуществующий участник
+- **GIVEN** `userId` указывает на несуществующего пользователя
+- **WHEN** `PATCH /api/tasks/{id}/status` с `status=Active`
+- **THEN** `400 USER_NOT_FOUND`
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testChangeStatusWithUnknownAssigneeReturnsBadRequest`
 
 ## Notes
 

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Utils\Wire;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Utils\Wire\NumberAssertUtils;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class NumberAssertUtilsTest extends TestCase
@@ -18,7 +18,7 @@ final class NumberAssertUtilsTest extends TestCase
 
     public function testMinRejectsValueBelowBoundary(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Estimate time must be 0 or greater.');
 
         NumberAssertUtils::min(-1, 0, 'Estimate time');

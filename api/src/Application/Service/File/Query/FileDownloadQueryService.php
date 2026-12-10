@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Query;
 
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\Read\DownloadFileModel;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
@@ -25,7 +26,7 @@ final readonly class FileDownloadQueryService
             throw UnauthorizedFileAccessException::invalidSignature($fileId);
         }
 
-        $file = $this->fileRepository->findOrFail($fileId);
+        $file = $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forResource($fileId);
 
         return new DownloadFileModel(
             originalName: $file->originalName,

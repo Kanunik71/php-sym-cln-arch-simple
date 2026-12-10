@@ -6,8 +6,8 @@ namespace App\Application\Model\Notification;
 
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
+use App\Application\Exception\ValidationException;
 use App\Shared\Utils\UidUtils;
-use InvalidArgumentException;
 
 /**
  * Persistence model — mirrors user_notification_preferences columns (scalars only).
@@ -23,7 +23,7 @@ final readonly class NotificationPreferenceModel
         public bool $smsEnabled,
     ) {
         if ($type->isTransactional()) {
-            throw new InvalidArgumentException('Transactional notification types cannot have preferences.');
+            throw new ValidationException('Transactional notification types cannot have preferences.');
         }
     }
 
@@ -53,7 +53,7 @@ final readonly class NotificationPreferenceModel
             }
         }
 
-        throw new InvalidArgumentException(sprintf('Notification type "%s" is transactional and cannot be configured.', $type->value));
+        throw new ValidationException(sprintf('Notification type "%s" is transactional and cannot be configured.', $type->value));
     }
 
     /**

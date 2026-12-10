@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Model\User;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Model\User\UserModel;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
 use DateTimeImmutable;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class UserModelTest extends TestCase
@@ -43,7 +43,7 @@ final class UserModelTest extends TestCase
 
     public function testRejectsFirstNameExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(sprintf(
             'First name must not exceed %d characters.',
             UserModel::FNAME_MAX_LENGTH,

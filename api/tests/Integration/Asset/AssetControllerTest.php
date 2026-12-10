@@ -9,6 +9,7 @@ use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
+use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -59,6 +60,20 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testGetUnknownAssetReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->client->request(
+            'GET',
+            '/api/assets/'.UidUtils::nil(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::AssetNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testAssetsRequireAuthentication(): void
     {
         $client = $this->createClientAndResetDatabase();
@@ -104,6 +119,86 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCreateAssetWithUnknownTaskReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: 999.99,
+                type: AssetTypeEnum::Physical,
+                taskIds: [UidUtils::nil()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateAssetWithUnknownImageFileReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: 999.99,
+                type: AssetTypeEnum::Physical,
+                imageFileIds: [UidUtils::nil()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testUpdateUnknownAssetReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.UidUtils::nil(),
+            (new AssetUpdateModel(name: 'Desktop', price: 1299.99))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::AssetNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testUpdateAssetWithUnknownImageFileReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.$asset->id,
+            (new AssetUpdateModel(
+                name: 'Desktop',
+                price: 1299.99,
+                imageFileIds: [UidUtils::nil()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testDeleteAssetReturnsNoContent(): void

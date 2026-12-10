@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace App\Application\Exception\User;
 
-use App\Application\Exception\CodedExceptionInterface;
+use App\Application\Exception\CodedException;
 use App\Application\Exception\ErrorCodeEnum;
-use DomainException;
+use App\Application\Exception\FailureRoleEnum;
 
-final class UserNotFoundException extends DomainException implements CodedExceptionInterface
+final class UserNotFoundException extends CodedException
 {
-    public static function withEmail(string $email): self
+    public static function forResource(string $id): self
     {
-        return new self(sprintf('User with email "%s" not found.', $email));
+        return new self(sprintf('User with id "%s" not found.', $id), FailureRoleEnum::ResourceMissing);
     }
 
-    public static function withId(string $id): self
+    public static function forPayload(string $id): self
     {
-        return new self(sprintf('User with id "%s" not found.', $id));
+        return new self(sprintf('Referenced user with id "%s" not found.', $id), FailureRoleEnum::UnprocessablePayload);
     }
 
     public function getCodeId(): ErrorCodeEnum

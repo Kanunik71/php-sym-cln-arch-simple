@@ -54,7 +54,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
             'password' => '12345',
         ]);
 
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $client->getResponse()->getStatusCode());
 
         $error = $this->decodeErrorModel($client);
         $this->assertSame(ErrorCodeEnum::ValidationError, $error->codeId);

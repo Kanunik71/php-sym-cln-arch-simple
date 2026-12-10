@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\TaskGroup;
 
-use App\Application\Exception\Task\TaskNotFoundException;
-use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Service\TaskGroup\Action\TaskGroupCreateService;
 use App\Application\Service\TaskGroup\Query\TaskGroupSummarizeQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,18 +35,10 @@ final class TaskGroupController extends BaseController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request): JsonResponse
     {
-        try {
-            $taskGroup = $this->createTaskGroup->execute(
-                TaskGroupCreateModel::fromArray($this->requestPayload($request)),
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $taskGroup = $this->createTaskGroup->execute(
+            $this->parse(fn () => TaskGroupCreateModel::fromArray($this->requestPayload($request))),
+            userId: $this->getCurrentUserId(),
+        );
 
         return $this->json($taskGroup, Response::HTTP_CREATED);
     }

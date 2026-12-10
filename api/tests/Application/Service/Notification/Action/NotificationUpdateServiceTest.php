@@ -6,11 +6,11 @@ namespace App\Tests\Application\Service\Notification\Action;
 
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Notification\Action\UpdateNotificationPreferencesModel;
 use App\Application\Model\Notification\Read\NotificationPreferenceViewModel;
 use App\Application\Service\Notification\Action\NotificationUpdateService;
 use App\Tests\DatabaseTestCase;
-use InvalidArgumentException;
 
 final class NotificationUpdateServiceTest extends DatabaseTestCase
 {
@@ -76,7 +76,7 @@ final class NotificationUpdateServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $updateNotificationPreferences = $this->bed->get(NotificationUpdateService::class);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
 
         $updateNotificationPreferences->execute(
             model: new UpdateNotificationPreferencesModel([

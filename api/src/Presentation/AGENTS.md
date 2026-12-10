@@ -8,9 +8,10 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 
 ## Форма слоя и зависимости
 
-`Controller/{Entity}/*Controller` (HTTP) и `Console/{Entity}/*Console` (CLI).
-Общий код — только `Controller/BaseController`: идентичность (`getCurrentUserId`),
-разбор тела (`requestPayload`), оформление отказа (`errorResponse`). Второй общий
+`Controller/{Entity}/*Controller` (HTTP), `Console/{Entity}/*Console` (CLI) и
+`Http/` — HTTP-край приложения: `ApiExceptionSubscriber` превращает исключение
+в конверт ошибки и статус. Общий код — только `Controller/BaseController`: идентичность
+(`getCurrentUserId`), разбор тела (`requestPayload`). Второй общий
 класс означал бы, что логика уезжает из Presentation. Первый уровень —
 **сущность**, роль задаёт суффикс: в тонком слое «какой ресурс» важнее «какая
 роль» (в `Application` первый уровень — роль, в `Infrastructure` — технология).
@@ -22,7 +23,8 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 `Application/Model/**` (`fromArray` на входе, response Model на выходе),
 `Application/Exception/**`, `Application/Utils/Wire/**` (`InputAssertUtils`:
 разбор payload и CLI-аргументов), Symfony
-(`HttpFoundation`, `Route`, `IsGranted`, `Console\*`). Нельзя:
+(`HttpFoundation`, `Route`, `IsGranted`, `HttpKernel\Event\*`, `KernelEvents`,
+`Console\*`). Нельзя:
 `Application/Service/**` вне `Action`/`Query`, `Port/`, `Policy/`, `Cache/`,
 `TransactionManagerInterface`, Doctrine, `Infrastructure/**`,
 `Application/Utils/Collection/**` (это внутренность use case'ов). Проверки —
@@ -79,23 +81,47 @@ keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в 
 
 ## Ошибки → HTTP
 
-Контрактные статусы метода переводит контроллер, остальное — `ApiExceptionSubscriber`.
+Статус задаёт **роль отказа**, а не класс исключения и не эндпоинт. Контроллер
+исключения не ловит: `ApiExceptionSubscriber` превращает `CodedExceptionInterface`
+в ответ по роли; тело собирает `ErrorResponseModel::fromThrowable` (Application).
 
-| Кто | Что | Статусы |
-|-----|-----|---------|
-| Контроллер | доменные исключения use case из спеки метода | `*NotFound` → 404, `Unauthorized*` → 403, `*AlreadyExists` → 409, `InvalidCredentials`/`InvalidRefreshToken` → 401 |
-| Контроллер | нарушение формы payload (`InvalidArgumentException` из `fromArray` / `requestPayload`) | 400 |
-| Subscriber | что дошло до ядра: `HttpExceptionInterface`, security, непереведённое | 400/401/403, 500 (в prod текст маскируется) |
+| Роль (`FailureRoleEnum`) | Когда | Статус |
+|--------------------------|-------|--------|
+| `MalformedPayload` | запрос не разбирается: битый JSON, тип/обязательность поля, UUID-формат, `page`/`perPage`/`sort`/`filter`, multipart | 400 |
+| `UnprocessablePayload` | значение поля или ссылка из тела нарушает правило (`ValidationException`, `*NotFoundException::forPayload`) | 422 |
+| `ResourceMissing` | не найден ресурс, адресованный запросом (id из маршрута) | 404 |
+| `AccessDenied` | `Unauthorized*AccessException` | 403 |
+| `StateConflict` | `*AlreadyExistsException`, `InvalidTaskStatusTransitionException` | 409 |
+| `Unauthenticated` | `InvalidCredentialsException`, `InvalidRefreshTokenException` | 401 |
+| path-id, не разбираемый как UUID | `Symfony\Uid` при обработке `{id}` | 422 |
+| дошло до ядра | `HttpExceptionInterface`, `AccessDeniedException`, прочее `InvalidArgumentException`/`LogicException` | из исключения / 403 / 500 (в prod текст маскируется) |
 
-- Статус и `codeId` — из спеки эндпоинта, это один контракт. Тело отказа — только
-  `$this->errorResponse($exception, $status)`: это HTTP-обёртка над
-  `ErrorResponseModel::fromThrowable` (Application), ❌ собирать конверт в
-  контроллере вручную и ❌ `catch (Throwable)` (неизвестное обязано стать 500).
-  Одинаковый статус у нескольких исключений — один `catch` через `|`.
-  `ApiExceptionSubscriber` строит конверт сам и в Presentation не заходит.
-- Новое исключение ⇒ `catch` в затронутых контроллерах + запись в спеке +
-  интеграционный тест на `codeId`. 400 намеренно в двух местах: явный `catch`
-  держит контракт метода на месте, fallback страхует забытое исключение.
+- Роль — свойство **характера отказа**, а не имени класса: фабрики
+  `forResource()` / `forPayload()`. Значение называет тот, кто его знает: use case
+  (параметр `execute` vs поле request-Model).
+- Разбор request — `BaseController::parse`:
+  `InvalidArgumentException` из `fromArray`/`requestPayload` нормализуется в
+  `MalformedRequestException` (`400`). Контроллер пишет
+  `$this->parse(fn () => Model::fromArray($this->requestPayload($request)))`;
+  `execute` и `toArray` не оборачиваются.
+- UUID из тела (`avatarFileId`, `taskIds`) проверяется на разбираемость в
+  `fromArray` (`InputAssertUtils::requiredUuid`) → `400`. UUID в path в `fromArray`
+  не попадает: строка формата маршрута, но не UUID, падает в use case и даёт `422`.
+- `codeId` берётся из исключения (`ErrorCodeEnum`), статус — из роли: это две
+  независимые оси контракта. Один `codeId` может прийти с разным статусом
+  (`TASK_NOT_FOUND` — 404 для маршрута, 422 для тела) — их различает роль.
+- Контроллер не строит конверт ошибки и не выбирает статус: рендер — в
+  `Http/ApiExceptionSubscriber`. `catch` допустим для нормализации типа
+  исключения (как `BaseController::parse`); ❌ собирать конверт в контроллере
+  вручную, ❌ `catch (Throwable)`.
+- **401 от security рендерит не подписчик исключений**, а
+  `Infrastructure/Security/JwtAuthenticationFailureSubscriber`: он подписан на
+  события Lexik (`on_jwt_not_found`, `on_jwt_expired`, `on_authentication_failure`)
+  и отдаёт тот же конверт с `INVALID_CREDENTIALS`. Поэтому в `ApiExceptionSubscriber`
+  нет ни `RESPONSE`-листенера, ни разбора чужих JSON.
+- Новое исключение ⇒ спека эндпоинта + интеграционный тест (status + `codeId`).
+  Карту статусов вести не нужно: `match` по роли exhaustive (PHPStan), значения
+  закреплены `ApiExceptionSubscriberTest`.
 
 ## Чеклист
 
@@ -105,5 +131,5 @@ keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в 
 4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface`.
 5. Маршрут: `/api/{resource}`, `{resource}_{action}`, явные `methods`, UUID в `requirements`, `IsGranted` на классе.
 6. Команда: `app:{domain}:{action}`, `configure()` + `InputAssertUtils`, `SUCCESS`/`FAILURE`, без обходов.
-7. Ошибки: статус из спеки, тело только через `$this->errorResponse`, без `catch (Throwable)`.
+7. Ошибки: контроллер не строит конверт и не выбирает статус; статус — из `FailureRoleEnum`, `codeId` — из исключения.
 8. Каждый контракт ошибки покрыт интеграционным тестом (status + `codeId`).

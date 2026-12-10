@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Action;
 
+use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
+use LogicException;
 
 final readonly class AssetAttachToTaskService
 {
@@ -22,20 +25,22 @@ final readonly class AssetAttachToTaskService
 
     public function execute(string $userId, string $taskId, string $assetId): AssetViewModel
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
-        $asset = $this->assetRepository->findOrFail($assetId);
+        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
         if ($this->assetRepository->belongsToTask($asset->id, $taskId)) {
-            return $this->assetRepository->findViewOrFail($asset->id);
+            return $this->assetRepository->findView($asset->id)
+                ?? throw new LogicException(sprintf('Asset "%s" not found after attach.', $asset->id));
         }
 
         $this->assetRepository->attachTask($asset->id, $taskId);
 
-        return $this->assetRepository->findViewOrFail($asset->id);
+        return $this->assetRepository->findView($asset->id)
+            ?? throw new LogicException(sprintf('Asset "%s" not found after attach.', $asset->id));
     }
 }

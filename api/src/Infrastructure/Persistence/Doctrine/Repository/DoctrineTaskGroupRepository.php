@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\Task\TaskStatusEnum;
-use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
@@ -16,6 +15,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\TaskGroupMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\TaskGroup\TaskGroupEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryInterface
@@ -35,7 +35,8 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
 
-        return $this->findOrFail($taskGroup->id);
+        return $this->findById($taskGroup->id)
+            ?? throw new LogicException(sprintf('Task group "%s" not found after save.', $taskGroup->id));
     }
 
     public function findById(string $id): ?TaskGroupModel
@@ -43,11 +44,6 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         $entity = $this->taskGroupEntityFetcher->findById($id);
 
         return $entity !== null ? $this->taskGroupMapper->toModel($entity) : null;
-    }
-
-    public function findOrFail(string $id): TaskGroupModel
-    {
-        return $this->findById($id) ?? throw TaskGroupNotFoundException::withId($id);
     }
 
     public function listBatchBefore(string $beforeId, int $limit): array

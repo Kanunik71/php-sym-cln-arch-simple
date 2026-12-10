@@ -5,19 +5,18 @@ declare(strict_types=1);
 namespace App\Application\Exception\Task;
 
 use App\Application\Enum\Task\TaskStatusEnum;
-use App\Application\Exception\CodedExceptionInterface;
+use App\Application\Exception\CodedException;
 use App\Application\Exception\ErrorCodeEnum;
-use DomainException;
+use App\Application\Exception\FailureRoleEnum;
 
-final class InvalidTaskStatusTransitionException extends DomainException implements CodedExceptionInterface
+final class InvalidTaskStatusTransitionException extends CodedException
 {
     public static function fromTo(TaskStatusEnum $from, TaskStatusEnum $to): self
     {
-        return new self(sprintf(
-            'Cannot transition task status from "%s" to "%s".',
-            $from->value,
-            $to->value,
-        ));
+        return new self(
+            sprintf('Cannot transition task status from "%s" to "%s".', $from->value, $to->value),
+            FailureRoleEnum::StateConflict,
+        );
     }
 
     public function getCodeId(): ErrorCodeEnum

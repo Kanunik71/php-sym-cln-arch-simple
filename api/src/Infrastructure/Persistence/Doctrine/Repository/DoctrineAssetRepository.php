@@ -17,6 +17,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
@@ -40,7 +41,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
 
-        return $this->findOrFail($asset->id);
+        return $this->findById($asset->id) ?? throw new LogicException(sprintf('Asset "%s" not found after save.', $asset->id));
     }
 
     public function findById(string $id): ?AssetModel
@@ -50,28 +51,23 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         return $entity !== null ? $this->assetMapper->toModel($entity) : null;
     }
 
-    public function findOrFail(string $id): AssetModel
-    {
-        return $this->findById($id) ?? throw AssetNotFoundException::withId($id);
-    }
-
-    public function findViewOrFail(string $id): AssetViewModel
+    public function findView(string $id): ?AssetViewModel
     {
         $entity = $this->assetEntityFetcher->findViewById($id);
 
         if ($entity === null) {
-            throw AssetNotFoundException::withId($id);
+            return null;
         }
 
         return $this->assetMapper->toViewModel($entity, $this->fileDownloadUrlProvider);
     }
 
-    public function findDetailOrFail(string $id): AssetDetailModel
+    public function findDetail(string $id): ?AssetDetailModel
     {
         $entity = $this->assetEntityFetcher->findDetailById($id);
 
         if ($entity === null) {
-            throw AssetNotFoundException::withId($id);
+            return null;
         }
 
         return $this->assetMapper->toDetailModel($entity, $this->fileDownloadUrlProvider);
@@ -131,7 +127,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         $entity = $this->assetEntityFetcher->findViewById($assetId);
 
         if ($entity === null) {
-            throw AssetNotFoundException::withId($assetId);
+            throw AssetNotFoundException::forResource($assetId);
         }
 
         return $this->assetMapper->extractTaskIds($entity);
@@ -142,7 +138,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         $entity = $this->assetEntityFetcher->findViewById($assetId);
 
         if ($entity === null) {
-            throw AssetNotFoundException::withId($assetId);
+            throw AssetNotFoundException::forResource($assetId);
         }
 
         return $this->assetMapper->extractImageFileIds($entity);

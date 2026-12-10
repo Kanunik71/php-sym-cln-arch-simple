@@ -60,6 +60,14 @@ final class InputAssertUtilsTest extends TestCase
         InputAssertUtils::optionalUuid('not-a-uuid', 'parentId');
     }
 
+    public function testOptionalUuidRejectsShapeValidButUnparsableValue(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Field "parentId" must be a valid UUID.');
+
+        InputAssertUtils::optionalUuid('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'parentId');
+    }
+
     public function testOptionalFloatCastsNumericValue(): void
     {
         $this->assertNull(InputAssertUtils::optionalFloat(null, 'price'));

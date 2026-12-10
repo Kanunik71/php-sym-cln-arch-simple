@@ -17,8 +17,6 @@ interface UserRepositoryInterface
 
     public function findById(string $id): ?UserModel;
 
-    public function findOrFail(string $id): UserModel;
-
     public function findByEmail(EmailVo $email): ?UserModel;
 
     public function existsByEmail(EmailVo $email): bool;

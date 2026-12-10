@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace App\Application\Exception\File;
 
-use App\Application\Exception\CodedExceptionInterface;
+use App\Application\Exception\CodedException;
 use App\Application\Exception\ErrorCodeEnum;
-use DomainException;
+use App\Application\Exception\FailureRoleEnum;
 
-final class FileNotFoundException extends DomainException implements CodedExceptionInterface
+final class FileNotFoundException extends CodedException
 {
-    public static function withId(string $id): self
+    public static function forResource(string $id): self
     {
-        return new self(sprintf('File with id "%s" not found.', $id));
+        return new self(sprintf('File with id "%s" not found.', $id), FailureRoleEnum::ResourceMissing);
+    }
+
+    public static function forPayload(string $id): self
+    {
+        return new self(sprintf('Referenced file with id "%s" not found.', $id), FailureRoleEnum::UnprocessablePayload);
     }
 
     public function getCodeId(): ErrorCodeEnum

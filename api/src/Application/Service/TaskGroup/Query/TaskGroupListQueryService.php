@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\TaskGroup\Query;
 
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
@@ -22,7 +23,7 @@ final readonly class TaskGroupListQueryService
     /** @return list<TaskGroupViewModel> */
     public function execute(string $userId, string $taskId): array
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 

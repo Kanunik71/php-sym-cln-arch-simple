@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller;
 
-use App\Application\Model\Http\ErrorResponseModel;
+use App\Application\Exception\MalformedRequestException;
 use App\Application\Utils\Wire\InputAssertUtils;
 use InvalidArgumentException;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\User\UserInterface;
-use Throwable;
 
 abstract class BaseController extends AbstractController
 {
@@ -27,6 +25,24 @@ abstract class BaseController extends AbstractController
         return $user->getUserIdentifier();
     }
 
+    /**
+     * Runs a request deserializer, turning a parse failure into a `400`.
+     *
+     * @template T
+     *
+     * @param callable(): T $factory
+     *
+     * @return T
+     */
+    protected function parse(callable $factory): mixed
+    {
+        try {
+            return $factory();
+        } catch (InvalidArgumentException $exception) {
+            throw new MalformedRequestException($exception->getMessage(), $exception);
+        }
+    }
+
     /** @return array<string, mixed> */
     protected function requestPayload(Request $request): array
     {
@@ -37,14 +53,5 @@ abstract class BaseController extends AbstractController
         }
 
         return InputAssertUtils::stringKeyedArray($data, 'payload');
-    }
-
-    /**
-     * Endpoint failure: the body is built by `ErrorResponseModel::fromThrowable` (Application);
-     * here only the HTTP wrapper and the status from the method's spec.
-     */
-    protected function errorResponse(Throwable $exception, int $status): JsonResponse
-    {
-        return new JsonResponse(ErrorResponseModel::fromThrowable($exception)->toArray(), $status);
     }
 }

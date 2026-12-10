@@ -29,7 +29,18 @@ final readonly class NotificationService
 
     public function notify(string $userId, NotificationTypeEnum $type): void
     {
-        $user = $this->userRepository->findOrFail($userId);
+        $user = $this->userRepository->findById($userId);
+
+        if ($user === null) {
+            // Job path: the user was deleted between the event and the handler — nothing to send.
+            $this->logger->info('Skipping notification: user not found.', [
+                'userId' => $userId,
+                'type' => $type->value,
+            ]);
+
+            return;
+        }
+
         $channels = $this->resolveChannels($user, $type);
 
         if ($channels === []) {

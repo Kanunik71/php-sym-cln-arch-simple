@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Application\ValueObject\Common;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Utils\Wire\StringAssertUtils;
-use InvalidArgumentException;
+use LogicException;
 
 final class EmailVo
 {
@@ -19,10 +20,23 @@ final class EmailVo
         $normalized = strtolower(StringAssertUtils::notBlankMaxLength($value, self::MAX_LENGTH, 'Email'));
 
         if (filter_var($normalized, FILTER_VALIDATE_EMAIL) === false) {
-            throw new InvalidArgumentException('Email is invalid.');
+            throw new ValidationException('Email is invalid.');
         }
 
         $this->value = $normalized;
+    }
+
+    /**
+     * A trusted source (persistence): an invalid stored value is data corruption,
+     * not a client error.
+     */
+    public static function fromStorage(string $value): self
+    {
+        try {
+            return new self($value);
+        } catch (ValidationException $exception) {
+            throw new LogicException('Corrupt email in storage.', previous: $exception);
+        }
     }
 
     public function toString(): string

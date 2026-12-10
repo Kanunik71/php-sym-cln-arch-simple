@@ -69,7 +69,7 @@ final class NotificationPreferenceControllerTest extends AuthenticatedWebTestCas
             $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
     }
 
     public function testRequiresAuthentication(): void

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\ValueObject\Common;
 
+use App\Application\Exception\ValidationException;
 use App\Application\ValueObject\Common\EmailVo;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class EmailVoTest extends TestCase
@@ -28,7 +28,7 @@ final class EmailVoTest extends TestCase
 
     public function testRejectsBlankEmail(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Email must not be empty.');
 
         new EmailVo('   ');
@@ -36,7 +36,7 @@ final class EmailVoTest extends TestCase
 
     public function testRejectsInvalidEmail(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Email is invalid.');
 
         new EmailVo('not-an-email');
@@ -44,7 +44,7 @@ final class EmailVoTest extends TestCase
 
     public function testRejectsEmailExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(sprintf('Email must not exceed %d characters.', EmailVo::MAX_LENGTH));
 
         new EmailVo(str_repeat('a', EmailVo::MAX_LENGTH - 11).'@example.com');

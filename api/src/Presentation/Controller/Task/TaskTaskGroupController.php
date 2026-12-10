@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\Task;
 
-use App\Application\Exception\Task\TaskNotFoundException;
-use App\Application\Exception\Task\UnauthorizedTaskAccessException;
-use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
-use App\Application\Exception\TaskGroup\UnauthorizedTaskGroupAccessException;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Service\TaskGroup\Action\TaskGroupAttachTaskService;
 use App\Application\Service\TaskGroup\Action\TaskGroupCreateService;
@@ -16,7 +12,6 @@ use App\Application\Service\TaskGroup\Action\TaskGroupRemoveTaskService;
 use App\Application\Service\TaskGroup\Query\TaskGroupListQueryService;
 use App\Application\Service\TaskGroup\Query\TaskGroupQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,16 +35,10 @@ final class TaskTaskGroupController extends BaseController
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(string $taskId): JsonResponse
     {
-        try {
-            $taskGroups = $this->listTaskGroups->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $taskGroups = $this->listTaskGroups->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+        );
 
         return $this->json($taskGroups);
     }
@@ -57,19 +46,13 @@ final class TaskTaskGroupController extends BaseController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(string $taskId, Request $request): JsonResponse
     {
-        try {
-            $payload = TaskGroupCreateModel::fromArray($this->requestPayload($request));
-            $taskGroup = $this->createTaskGroup->execute(
-                new TaskGroupCreateModel(name: $payload->name, taskIds: [$taskId]),
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $payload = $this->parse(fn () => TaskGroupCreateModel::fromArray($this->requestPayload($request)));
+
+        $taskGroup = $this->createTaskGroup->execute(
+            $payload,
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+        );
 
         return $this->json($taskGroup, Response::HTTP_CREATED);
     }
@@ -77,17 +60,11 @@ final class TaskTaskGroupController extends BaseController
     #[Route('/{id}/attach', name: 'attach', methods: ['POST'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function attach(string $taskId, string $id): JsonResponse
     {
-        try {
-            $taskGroup = $this->attachTaskToTaskGroup->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                taskGroupId: $id,
-            );
-        } catch (TaskNotFoundException|TaskGroupNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedTaskGroupAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $taskGroup = $this->attachTaskToTaskGroup->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            taskGroupId: $id,
+        );
 
         return $this->json($taskGroup);
     }
@@ -95,17 +72,11 @@ final class TaskTaskGroupController extends BaseController
     #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function get(string $taskId, string $id): JsonResponse
     {
-        try {
-            $taskGroup = $this->getTaskGroup->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                taskGroupId: $id,
-            );
-        } catch (TaskNotFoundException|TaskGroupNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedTaskGroupAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $taskGroup = $this->getTaskGroup->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            taskGroupId: $id,
+        );
 
         return $this->json($taskGroup);
     }
@@ -113,17 +84,11 @@ final class TaskTaskGroupController extends BaseController
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function delete(string $taskId, string $id): JsonResponse
     {
-        try {
-            $this->deleteTaskGroup->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                taskGroupId: $id,
-            );
-        } catch (TaskNotFoundException|TaskGroupNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedTaskGroupAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $this->deleteTaskGroup->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            taskGroupId: $id,
+        );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
@@ -131,18 +96,12 @@ final class TaskTaskGroupController extends BaseController
     #[Route('/{id}/tasks/{removeTaskId}', name: 'remove_task', methods: ['DELETE'], requirements: ['id' => '[0-9a-fA-F-]{36}', 'removeTaskId' => '[0-9a-fA-F-]{36}'])]
     public function removeTask(string $taskId, string $id, string $removeTaskId): JsonResponse
     {
-        try {
-            $taskGroup = $this->removeTaskFromTaskGroup->execute(
-                userId: $this->getCurrentUserId(),
-                taskId: $taskId,
-                taskGroupId: $id,
-                removeTaskId: $removeTaskId,
-            );
-        } catch (TaskNotFoundException|TaskGroupNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException|UnauthorizedTaskGroupAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $taskGroup = $this->removeTaskFromTaskGroup->execute(
+            userId: $this->getCurrentUserId(),
+            taskId: $taskId,
+            taskGroupId: $id,
+            removeTaskId: $removeTaskId,
+        );
 
         return $this->json($taskGroup);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Lifecycle;
 
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\File\FileModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
@@ -50,12 +51,36 @@ final readonly class FileLifecycleService
         $this->purgeStorage($this->deleteRecords($fileIds));
     }
 
+    /**
+     * Payload file references must exist before they reach persistence: an unknown
+     * id is a broken payload (400), not an FK violation (500). Ownership is
+     * enforced later, when the file is actually attached.
+     *
+     * @param list<string> $fileIds
+     */
+    public function assertFilesExist(array $fileIds): void
+    {
+        foreach ($fileIds as $fileId) {
+            $this->requireFile($fileId);
+        }
+    }
+
+    /**
+     * Promotes a file referenced by the request payload: an unknown id is a broken
+     * payload (400), unlike a file addressed by the route (404).
+     */
     public function promoteById(string $fileId, string $ownerUserId): FileModel
     {
-        $file = $this->fileRepository->findOrFail($fileId);
+        $file = $this->requireFile($fileId);
+
         $this->attachFilePolicy->assertCanAttach($file, $ownerUserId);
 
         return $this->promote($file);
+    }
+
+    private function requireFile(string $fileId): FileModel
+    {
+        return $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forPayload($fileId);
     }
 
     public function deleteById(string $fileId): void

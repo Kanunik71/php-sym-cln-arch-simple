@@ -196,6 +196,10 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 
 - Контракт к внешнему миру — только `Application/Port/`, реализация — Infrastructure.
 - Один `*RepositoryInterface` на агрегат: persist, lookup, search.
+- Lookup по id — `findById(): ?Model`; read-модели — `findView()` / `findDetail()`
+  тоже nullable: «не найдено» — это `null`, а смысл отказа (404 для ресурса
+  маршрута, 400 для ссылки из тела, 500 для инварианта после записи) выбирает
+  use case, не порт.
 - Наружу из порта — Application Model или скаляр. Doctrine Entity и ORM-объекты
   границу не пересекают.
 - Возврат — по роли метода:
@@ -263,10 +267,28 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
   Обработчик очереди — Infrastructure `*MessageHandler`, не Action.
 - Нормализация payload — в конструкторе Event: одинаковый набор значений даёт
   одинаковое сообщение (`ArrayUtils::uniqueSorted`).
-- Исключение use case — `Exception/{Entity}/`, `DomainException` +
-  `codeId` из `ErrorCodeEnum`. Наружу это контракт: он описан в спеках.
-- Нарушение контракта payload (тип, whitelist) — `InvalidArgumentException` на
-  сборке входа; Presentation отображает его в 400. Это не use-case исключение.
+- Исключение use case — `Exception/{Entity}/`, наследник `CodedException`
+  (`DomainException` + `codeId` из `ErrorCodeEnum` + `FailureRoleEnum`). Наружу это
+  контракт: он описан в спеках.
+- **Роль отказа — часть контракта use case.** `FailureRoleEnum` называет
+  характер отказа: `MalformedPayload` — запрос не разбирается (`400`),
+  `UnprocessablePayload` — запрос разобран, но нарушает правило (`422`),
+  `ResourceMissing` — ресурс, адресованный запросом (`404`). Фабрики
+  `forResource()` / `forPayload()` выбирает тот, кто знает значение: use case
+  (параметр `execute` vs поле request-Model), а не репозиторий. Проверка
+  существования входного id — там же, одной строкой:
+  `$repo->findById($id) ?? throw XNotFoundException::forPayload($id)`.
+  HTTP-статус в Application не живёт: роль переводит в статус
+  `Presentation/Http/ApiExceptionSubscriber`.
+- Значение, которого нет **после записи** (reload после `save`), — не клиентская
+  ошибка: use case бросает `LogicException`, subscriber отдаёт `500`. Поэтому
+  read-методы портов (`findView`, `findDetail`) возвращают `?Model`, а не бросают
+  `*NotFoundException`: смысл отказа выбирает вызывающий.
+- Значение из запроса, не прошедшее контракт поля (формат, диапазон, длина,
+  cross-field), — `ValidationException` (`422`). Разбор wire (тип, обязательность,
+  whitelist, UUID-формат из тела) остаётся `InvalidArgumentException` и
+  нормализуется в `MalformedRequestException` (`400`) на HTTP-границе
+  (`BaseController::parse`).
 
 ---
 
@@ -371,8 +393,9 @@ BatchUtils::each($ids, fn (array $chunk) => $service->recalculate($repo->listByI
   зовёт `Wire/` — направление `Presentation → Application` этим не расширяется:
   это тот же слой, что и request Model.
 
-Тексты `InvalidArgumentException` из `Wire/` доезжают до клиента в `400`: менять
-их можно только вместе со спекой эндпоинта и интеграционным тестом.
+Тексты `InvalidArgumentException`/`ValidationException` из `Wire/` доезжают до
+клиента (`400`/`422`): менять их можно только вместе со спекой эндпоинта и
+интеграционным тестом.
 
 ---
 

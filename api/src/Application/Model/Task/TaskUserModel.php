@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Application\Model\Task;
 
 use App\Application\Enum\Task\TaskUserStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Utils\Wire\InputAssertUtils;
 use App\Application\Utils\Wire\StringAssertUtils;
-use InvalidArgumentException;
 
 /**
  * Junction model for task_users (user_id + status; task_id owned by parent save).
@@ -60,7 +60,7 @@ final readonly class TaskUserModel implements ArrayableModelInterface
     public function withStatus(TaskUserStatusEnum $status): self
     {
         if (!$this->status->canTransitionTo($status)) {
-            throw new InvalidArgumentException(sprintf('Cannot change task user status from "%s" to "%s".', $this->status->value, $status->value));
+            throw new ValidationException(sprintf('Cannot change task user status from "%s" to "%s".', $this->status->value, $status->value));
         }
 
         return new self($this->userId, $status);

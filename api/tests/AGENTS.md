@@ -3,6 +3,8 @@
 ```
 tests/
 ├── Application/    # Service / Model / ValueObject / Utils — зеркало src/Application/
+├── Presentation/   # зеркало src/Presentation/Http/: subscriber, контракт ошибок, карта ролей
+├── Infrastructure/ # зеркало src/Infrastructure/ (lock, messaging, security, routing)
 ├── Utils/          # зеркало src/Shared/Utils/
 ├── Integration/    # HTTP-контроллеры (Presentation; KernelBrowser + БД)
 ├── Support/        # TestBed, traits
@@ -25,7 +27,7 @@ tests/
 | Слой | Базовый класс | Что проверять |
 |------|----------------|---------------|
 | **`Application/Service/{Entity}/{Action,Query,Lifecycle}`** | `DatabaseTestCase`, если есть БД / cache / messenger; иначе `PHPUnit\Framework\TestCase` | один `*Service` через `$this->bed->get(…)`; ответ `*ViewModel` vs персистентная `*Model` (`Asserts*ModelTrait`); search filter/sort; `clear()` + `find*` |
-| **`Application/{Model,ValueObject,Utils}` и `Utils/` (Shared)** | `TestCase` | `fromArray` / whitelist, инварианты VO и утилит — без БД; HTTP-обёртку отказа (`BaseController::errorResponse`) юнит-тестом не покрываем: форма — в `Model/Http/ErrorResponseModelTest`, ответ — в Integration |
+| **`Application/{Model,ValueObject,Utils}` и `Utils/` (Shared)** | `TestCase` | `fromArray` / whitelist, инварианты VO и утилит — без БД; рендер ошибок проверяем в `Presentation/Http/ApiExceptionSubscriberTest` и `Infrastructure/Security/JwtAuthenticationFailureSubscriberTest`, форма конверта — в `Model/Http/ErrorResponseModelTest`, ответ — в Integration |
 | **`Application/Cache/{Entity}`** | `TestCase` | ключ и TTL, попадание / промах / инвалидация — порт подменяется double'ом |
 | **Integration `{Name}ControllerTest`** | `AuthenticatedWebTestCase` или `DatabaseWebTestCase` | HTTP status + error `codeId` |
 | **`Application/Mapper` отдельно** | — | не тестируем |
@@ -68,7 +70,7 @@ Integration/          # один тест на контроллер, зерка�
 
 - Транспорты `async` и `failed` — `in-memory://`; кэш — array (см. `config/packages/messenger.yaml`, `when@test`).
 - Password cost 4; схема БД пересоздаётся на `setUp` в `DatabaseTestCase`/`DatabaseWebTestCase`.
-- Suites: `Unit` (`tests/Application`, `tests/Infrastructure`, `tests/Utils`) и `Integration` (`tests/Integration`); интеграционные проверки — HTTP-статус **и** `codeId`.
+- Suites: `Unit` (`tests/Application`, `tests/Presentation`, `tests/Infrastructure`, `tests/Utils`) и `Integration` (`tests/Integration`); интеграционные проверки — HTTP-статус **и** `codeId`.
 - `tests/Application/ArchitectureTest.php` — единственное исключение из «зеркало `src/Application`»: сканирует `src/` целиком и проверяет границу входа (Controller → Action/Query, job → Service, Service не зовёт use case, Service не открывает транзакцию) и границу слоёв (Presentation не импортирует Infrastructure, идентичность — через `UserInterface`). Роль класса определяется по папке: `Action`/`Query` — use case, остальное в `Application/Service/**` — Service.
 
 ### Application Service

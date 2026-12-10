@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Policy\Task;
 
 use App\Application\Enum\Task\TaskStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
-use InvalidArgumentException;
 
 final readonly class ChangeTaskStatusPolicy
 {
@@ -14,7 +14,7 @@ final readonly class ChangeTaskStatusPolicy
     public function resolveTargetStatus(TaskChangeStatusModel $model): TaskStatusEnum
     {
         if ($model->status === TaskStatusEnum::Initial) {
-            throw new InvalidArgumentException('Invalid status. Allowed values: Active, Canceled, Finished.');
+            throw new ValidationException('Invalid status. Allowed values: Active, Canceled, Finished.');
         }
 
         return $model->status;
@@ -23,7 +23,7 @@ final readonly class ChangeTaskStatusPolicy
     public function requireEstimateTime(TaskChangeStatusModel $model): int
     {
         if ($model->estimateTime === null) {
-            throw new InvalidArgumentException('Field "estimateTime" is required for Active status.');
+            throw new ValidationException('Field "estimateTime" is required for Active status.');
         }
 
         return $model->estimateTime;
@@ -32,7 +32,7 @@ final readonly class ChangeTaskStatusPolicy
     public function requireCancelReason(TaskChangeStatusModel $model): string
     {
         if ($model->cancelReason === null) {
-            throw new InvalidArgumentException('Field "cancelReason" is required for Canceled status.');
+            throw new ValidationException('Field "cancelReason" is required for Canceled status.');
         }
 
         return $model->cancelReason;

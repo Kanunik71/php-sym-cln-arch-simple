@@ -42,7 +42,7 @@ final class PathIdentifierTest extends AuthenticatedWebTestCase
         );
 
         $response = $this->client->getResponse();
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
         $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
         $this->assertSame('Invalid UUID.', $this->decodeErrorModel($this->client)->error);
     }

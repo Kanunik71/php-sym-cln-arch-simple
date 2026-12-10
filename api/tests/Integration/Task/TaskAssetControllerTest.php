@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Task;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
@@ -42,6 +43,22 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCreateAssetForUnknownTaskReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/tasks/'.UidUtils::nil().'/assets',
+            (new AssetCreateModel(name: 'Laptop', price: 999.99, type: AssetTypeEnum::Physical))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testAttachAssetReturnsOk(): void

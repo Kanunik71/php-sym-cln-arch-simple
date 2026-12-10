@@ -68,6 +68,22 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testCreateTaskGroupForUnknownTaskReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/tasks/'.UidUtils::nil().'/task-groups',
+            (new TaskGroupCreateModel(name: 'Release 1.0'))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testAttachTaskGroupReturnsOk(): void
     {
         $this->createAuthenticatedClient();

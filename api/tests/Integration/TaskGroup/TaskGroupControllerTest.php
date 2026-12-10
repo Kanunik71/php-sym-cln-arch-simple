@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\TaskGroup;
 
+use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
+use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,6 +30,25 @@ final class TaskGroupControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCreateTaskGroupWithUnknownTaskReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/task-groups',
+            (new TaskGroupCreateModel(
+                name: 'Release 1.0',
+                taskIds: [UidUtils::nil()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testSummaryReturnsOk(): void

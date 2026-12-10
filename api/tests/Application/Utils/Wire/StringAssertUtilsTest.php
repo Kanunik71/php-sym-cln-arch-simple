@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Utils\Wire;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Utils\Wire\StringAssertUtils;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class StringAssertUtilsTest extends TestCase
@@ -17,7 +17,7 @@ final class StringAssertUtilsTest extends TestCase
 
     public function testNotBlankRejectsEmptyValue(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Asset name must not be empty.');
 
         StringAssertUtils::notBlank('   ', 'Asset name');
@@ -30,7 +30,7 @@ final class StringAssertUtilsTest extends TestCase
 
     public function testMaxLengthRejectsValueOverLimit(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Name must not exceed 3 characters.');
 
         StringAssertUtils::maxLength('abcd', 3, 'Name');

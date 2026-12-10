@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Application\Model\File;
 
 use App\Application\Enum\File\FileStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\File\FileModel;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class FileModelTest extends TestCase
@@ -42,7 +42,7 @@ final class FileModelTest extends TestCase
 
     public function testCreateTemporaryRejectsNonPositiveSize(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('File size must be positive.');
 
         FileModel::createTemporary(
@@ -55,7 +55,7 @@ final class FileModelTest extends TestCase
 
     public function testCreateTemporaryRejectsOriginalNameExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(sprintf(
             'File original name must not exceed %d characters.',
             FileModel::ORIGINAL_NAME_MAX_LENGTH,

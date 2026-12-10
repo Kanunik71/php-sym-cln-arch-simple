@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Service\Task\Lifecycle;
 
 use App\Application\Enum\Task\TaskUserStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Task\TaskUserModel;
-use InvalidArgumentException;
 
 final class TaskUserListService
 {
@@ -111,7 +111,7 @@ final class TaskUserListService
         }
 
         if (!$found) {
-            throw new InvalidArgumentException(sprintf('User "%s" is not assigned to this task.', $userId));
+            throw new ValidationException(sprintf('User "%s" is not assigned to this task.', $userId));
         }
 
         return $result;

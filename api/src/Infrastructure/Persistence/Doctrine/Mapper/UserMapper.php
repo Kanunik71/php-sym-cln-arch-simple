@@ -29,13 +29,13 @@ final class UserMapper
             id: UidUtils::toString($entity->getId()),
             fname: $entity->getFname(),
             lname: $entity->getLname(),
-            email: new EmailVo($entity->getEmail()),
+            email: EmailVo::fromStorage($entity->getEmail()),
             passwordHash: $entity->getPassword(),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
             city: $entity->getCity(),
             avatarFileId: $avatarFileId !== null ? UidUtils::toString($avatarFileId) : null,
-            phone: $phone !== null && $phone !== '' ? new PhoneVo($phone) : null,
+            phone: $phone !== null && $phone !== '' ? PhoneVo::fromStorage($phone) : null,
         );
     }
 

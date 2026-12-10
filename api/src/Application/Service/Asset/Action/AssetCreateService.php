@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Action;
 
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
@@ -14,6 +15,7 @@ use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
+use LogicException;
 
 final readonly class AssetCreateService
 {
@@ -37,7 +39,7 @@ final readonly class AssetCreateService
     private function createWithoutTask(AssetCreateModel $model, string $userId): AssetViewModel
     {
         foreach ($model->taskIds as $relatedTaskId) {
-            $task = $this->taskRepository->findOrFail($relatedTaskId);
+            $task = $this->taskRepository->findById($relatedTaskId) ?? throw TaskNotFoundException::forPayload($relatedTaskId);
             $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
         }
 
@@ -46,7 +48,7 @@ final readonly class AssetCreateService
 
     private function createForTask(AssetCreateModel $model, string $userId, string $taskId): AssetViewModel
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
@@ -74,10 +76,13 @@ final readonly class AssetCreateService
             updatedAt: $now,
         );
 
+        $this->fileLifecycleService->assertFilesExist($imageFileIds);
+
         $savedAsset = $this->assetRepository->save($asset, $taskIds, $imageFileIds);
 
         $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
 
-        return $this->assetRepository->findViewOrFail($savedAsset->id);
+        return $this->assetRepository->findView($savedAsset->id)
+            ?? throw new LogicException(sprintf('Asset "%s" not found after save.', $savedAsset->id));
     }
 }

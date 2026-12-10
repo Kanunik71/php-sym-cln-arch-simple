@@ -31,9 +31,15 @@ final class RecalculateTaskGroupsConsole extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->recalculateTaskGroups->execute(
+        $recalculated = $this->recalculateTaskGroups->execute(
             taskGroupId: InputAssertUtils::requiredString($input->getArgument('id'), 'id'),
         );
+
+        if (!$recalculated) {
+            $output->writeln('Task group not found.');
+
+            return Command::FAILURE;
+        }
 
         $output->writeln('Task group recalculated.');
 

@@ -25,7 +25,7 @@ final readonly class TaskGroupAccessPolicy
     public function assertContainsTaskIo(string $taskGroupId, string $taskId): void
     {
         if (!$this->taskGroupRepository->containsTask($taskGroupId, $taskId)) {
-            throw TaskGroupNotFoundException::withId($taskGroupId);
+            throw TaskGroupNotFoundException::forResource($taskGroupId);
         }
     }
 }

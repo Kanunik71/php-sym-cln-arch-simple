@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Application\Model\TaskGroup;
 
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Shared\Utils\UidUtils;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class TaskGroupModelTest extends TestCase
@@ -29,7 +29,7 @@ final class TaskGroupModelTest extends TestCase
 
     public function testRejectsNameExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         TaskGroupModel::create(str_repeat('a', TaskGroupModel::NAME_MAX_LENGTH + 1), UidUtils::generateString());
     }
 }

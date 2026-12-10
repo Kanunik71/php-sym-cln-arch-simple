@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Service\Task\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Messaging\MessageBusInterface;
@@ -27,7 +28,7 @@ final readonly class TaskDeleteService
 
     public function execute(string $taskId, string $userId): void
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);
 

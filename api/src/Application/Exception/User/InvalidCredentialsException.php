@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Application\Exception\User;
 
-use App\Application\Exception\CodedExceptionInterface;
+use App\Application\Exception\CodedException;
 use App\Application\Exception\ErrorCodeEnum;
-use DomainException;
+use App\Application\Exception\FailureRoleEnum;
 
-final class InvalidCredentialsException extends DomainException implements CodedExceptionInterface
+final class InvalidCredentialsException extends CodedException
 {
     public static function create(): self
     {
-        return new self('Invalid credentials.');
+        return new self('Invalid credentials.', FailureRoleEnum::Unauthenticated);
     }
 
     public function getCodeId(): ErrorCodeEnum

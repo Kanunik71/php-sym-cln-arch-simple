@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Task\Query;
 
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
@@ -18,10 +19,10 @@ final readonly class TaskQueryService
 
     public function execute(string $taskId, string $userId): TaskViewModel
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
-        return $this->taskRepository->findViewOrFail($taskId);
+        return $this->taskRepository->findView($taskId) ?? throw TaskNotFoundException::forResource($taskId);
     }
 }

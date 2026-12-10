@@ -20,9 +20,7 @@ interface TaskRepositoryInterface
 
     public function findById(string $id): ?TaskModel;
 
-    public function findOrFail(string $id): TaskModel;
-
-    public function findViewOrFail(string $id): TaskViewModel;
+    public function findView(string $id): ?TaskViewModel;
 
     /**
      * @param list<string> $ids

@@ -7,9 +7,9 @@ namespace App\Tests\Application\Model\Task;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Model\Task\TaskUserModel;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class TaskModelTest extends TestCase
@@ -47,19 +47,19 @@ final class TaskModelTest extends TestCase
 
     public function testRejectsBlankName(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         TaskModel::create('   ', self::OWNER_ID);
     }
 
     public function testRejectsNameExceedingMaxLength(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         TaskModel::create(str_repeat('a', TaskModel::NAME_MAX_LENGTH + 1), self::OWNER_ID);
     }
 
     public function testRejectsNegativeEstimateTime(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ValidationException::class);
         TaskModel::create('Draft task', self::OWNER_ID, estimateTime: -1);
     }
 

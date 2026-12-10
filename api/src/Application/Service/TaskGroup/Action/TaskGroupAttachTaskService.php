@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Service\TaskGroup\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
@@ -26,10 +28,10 @@ final readonly class TaskGroupAttachTaskService
 
     public function execute(string $userId, string $taskId, string $taskGroupId): TaskGroupViewModel
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
-        $taskGroup = $this->taskGroupRepository->findOrFail($taskGroupId);
+        $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Action;
 
+use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -23,11 +25,11 @@ final readonly class AssetDetachFromTaskService
 
     public function execute(string $userId, string $taskId, string $assetId): void
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
-        $asset = $this->assetRepository->findOrFail($assetId);
+        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 

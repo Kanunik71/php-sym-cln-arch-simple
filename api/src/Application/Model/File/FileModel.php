@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Application\Model\File;
 
 use App\Application\Enum\File\FileStatusEnum;
+use App\Application\Exception\ValidationException;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
-use InvalidArgumentException;
 
 /**
  * Persistence model — mirrors files table columns (scalars only).
@@ -117,7 +117,7 @@ final readonly class FileModel
     private static function assertPositiveSize(int $sizeBytes): int
     {
         if ($sizeBytes <= 0) {
-            throw new InvalidArgumentException('File size must be positive.');
+            throw new ValidationException('File size must be positive.');
         }
 
         return $sizeBytes;

@@ -79,7 +79,7 @@ The API SHALL при непустом `password` в `PUT /api/users/{id}` зам
 - **Covers:** `tests/Integration/User/UserControllerTest::testUpdateRejectsShortPassword`
 
 ### Requirement: Аватар только из своих файлов
-The API SHALL при установке `avatarFileId` требовать, чтобы файл принадлежал текущему пользователю (`403` с `codeId = UNAUTHORIZED_FILE_ACCESS` иначе) и существовал (`404` с `codeId = FILE_NOT_FOUND`); в ответе `avatarFileId` представлен полем `avatar` — объектом `{id, url}` (см. требование «Состав профиля в ответе» в [users](../spec.md)).
+The API SHALL при установке `avatarFileId` требовать, чтобы файл существовал (`400` с `codeId = FILE_NOT_FOUND` — ссылка из тела) и принадлежал текущему пользователю (`403` с `codeId = UNAUTHORIZED_FILE_ACCESS` иначе); в ответе `avatarFileId` представлен полем `avatar` — объектом `{id, url}` (см. требование «Состав профиля в ответе» в [users](../spec.md)).
 
 #### Scenario: Чужой файл
 - **GIVEN** `avatarFileId` — файл другого пользователя
@@ -89,7 +89,8 @@ The API SHALL при установке `avatarFileId` требовать, чт�
 #### Scenario: Несуществующий файл
 - **GIVEN** `avatarFileId` не существует
 - **WHEN** `PUT /api/users/{id}`
-- **THEN** `404` с `codeId = FILE_NOT_FOUND`
+- **THEN** `400` с `codeId = FILE_NOT_FOUND`
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateWithUnknownAvatarFileReturnsBadRequest`
 
 ## Notes
 

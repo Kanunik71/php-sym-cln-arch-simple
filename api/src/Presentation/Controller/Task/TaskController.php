@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\Task;
 
-use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
-use App\Application\Exception\Task\TaskNotFoundException;
-use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
 use App\Application\Model\Task\Action\TaskCreateModel;
@@ -16,7 +13,6 @@ use App\Application\Service\Task\Action\TaskDeleteService;
 use App\Application\Service\Task\Query\TaskListQueryService;
 use App\Application\Service\Task\Query\TaskQueryService;
 use App\Presentation\Controller\BaseController;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,14 +35,10 @@ final class TaskController extends BaseController
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(Request $request): JsonResponse
     {
-        try {
-            $page = $this->listTasks->execute(
-                userId: $this->getCurrentUserId(),
-                pagination: PaginationModel::fromArray($request->query->all()),
-            );
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $page = $this->listTasks->execute(
+            userId: $this->getCurrentUserId(),
+            pagination: $this->parse(fn () => PaginationModel::fromArray($request->query->all())),
+        );
 
         return $this->json($page);
     }
@@ -54,16 +46,10 @@ final class TaskController extends BaseController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request): JsonResponse
     {
-        try {
-            $task = $this->createTask->execute(
-                TaskCreateModel::fromArray($this->requestPayload($request)),
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $task = $this->createTask->execute(
+            $this->parse(fn () => TaskCreateModel::fromArray($this->requestPayload($request))),
+            userId: $this->getCurrentUserId(),
+        );
 
         return $this->json($task, Response::HTTP_CREATED);
     }
@@ -71,16 +57,10 @@ final class TaskController extends BaseController
     #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function get(string $id): JsonResponse
     {
-        try {
-            $task = $this->getTask->execute(
-                taskId: $id,
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $task = $this->getTask->execute(
+            taskId: $id,
+            userId: $this->getCurrentUserId(),
+        );
 
         return $this->json($task);
     }
@@ -88,21 +68,11 @@ final class TaskController extends BaseController
     #[Route('/{id}/status', name: 'change_status', methods: ['PATCH'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function changeStatus(string $id, Request $request): JsonResponse
     {
-        try {
-            $task = $this->changeTaskStatus->execute(
-                TaskChangeStatusModel::fromArray($this->requestPayload($request)),
-                taskId: $id,
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        } catch (InvalidTaskStatusTransitionException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_CONFLICT);
-        } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_BAD_REQUEST);
-        }
+        $task = $this->changeTaskStatus->execute(
+            $this->parse(fn () => TaskChangeStatusModel::fromArray($this->requestPayload($request))),
+            taskId: $id,
+            userId: $this->getCurrentUserId(),
+        );
 
         return $this->json($task);
     }
@@ -110,16 +80,10 @@ final class TaskController extends BaseController
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function delete(string $id): JsonResponse
     {
-        try {
-            $this->deleteTask->execute(
-                taskId: $id,
-                userId: $this->getCurrentUserId(),
-            );
-        } catch (TaskNotFoundException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_NOT_FOUND);
-        } catch (UnauthorizedTaskAccessException $exception) {
-            return $this->errorResponse($exception, Response::HTTP_FORBIDDEN);
-        }
+        $this->deleteTask->execute(
+            taskId: $id,
+            userId: $this->getCurrentUserId(),
+        );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }

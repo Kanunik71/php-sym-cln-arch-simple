@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Service\TaskGroup\Action;
 
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
@@ -21,11 +23,11 @@ final readonly class TaskGroupDeleteService
 
     public function execute(string $userId, string $taskId, string $taskGroupId): void
     {
-        $task = $this->taskRepository->findOrFail($taskId);
+        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
         $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
 
-        $taskGroup = $this->taskGroupRepository->findOrFail($taskGroupId);
+        $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
         $this->taskGroupAccessPolicy->assertContainsTaskIo($taskGroupId, $taskId);

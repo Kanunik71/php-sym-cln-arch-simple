@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\ValueObject\Common;
 
-use InvalidArgumentException;
+use App\Application\Exception\ValidationException;
+use LogicException;
 
 final class MoneyVo
 {
@@ -19,27 +20,35 @@ final class MoneyVo
     private readonly float $value;
 
     /**
-     * Exception texts are part of the `400` wire contract of the asset endpoints;
+     * Exception texts are part of the `422` wire contract of the asset endpoints;
      * change them only together with the spec and the tests.
      */
     public function __construct(float $value)
     {
         if (!is_finite($value) || $value < 0) {
-            throw new InvalidArgumentException('Price must be a non-negative number with up to 2 decimal places.');
+            throw new ValidationException('Price must be a non-negative number with up to 2 decimal places.');
         }
 
         $normalized = round($value, self::SCALE);
 
         if ($normalized > self::MAX_AMOUNT) {
-            throw new InvalidArgumentException(sprintf('Price must not exceed %s.', number_format(self::MAX_AMOUNT, self::SCALE, '.', '')));
+            throw new ValidationException(sprintf('Price must not exceed %s.', number_format(self::MAX_AMOUNT, self::SCALE, '.', '')));
         }
 
         $this->value = $normalized;
     }
 
-    public static function fromString(string $amount): self
+    /**
+     * A trusted source (persistence): an invalid stored value is data corruption,
+     * not a client error.
+     */
+    public static function fromStorage(string $amount): self
     {
-        return new self((float) $amount);
+        try {
+            return new self((float) $amount);
+        } catch (ValidationException $exception) {
+            throw new LogicException('Corrupt price in storage.', previous: $exception);
+        }
     }
 
     public function toFloat(): float

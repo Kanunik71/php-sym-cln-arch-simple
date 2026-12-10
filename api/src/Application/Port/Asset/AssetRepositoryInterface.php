@@ -28,12 +28,10 @@ interface AssetRepositoryInterface
 
     public function findById(string $id): ?AssetModel;
 
-    public function findOrFail(string $id): AssetModel;
-
-    public function findViewOrFail(string $id): AssetViewModel;
+    public function findView(string $id): ?AssetViewModel;
 
     /** Read model for GetAsset (tasks as TaskLightModel; one query). */
-    public function findDetailOrFail(string $id): AssetDetailModel;
+    public function findDetail(string $id): ?AssetDetailModel;
 
     public function listViewPageByOwnerId(string $ownerId, PaginationModel $pagination): AssetPageModel;
 
