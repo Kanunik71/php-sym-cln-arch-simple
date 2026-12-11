@@ -93,7 +93,7 @@ keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в 
 | `AccessDenied` | `Unauthorized*AccessException` | 403 |
 | `StateConflict` | `*AlreadyExistsException`, `InvalidTaskStatusTransitionException` | 409 |
 | `Unauthenticated` | `InvalidCredentialsException`, `InvalidRefreshTokenException` | 401 |
-| `InternalError` | нарушение инварианта после записи (`*NotFoundException::afterWrite`) | 500 |
+| `InternalError` | нарушение инварианта после записи/чтения (`*NotFoundException::afterGet`) | 500 |
 | path-id, не разбираемый как UUID | `Symfony\Uid` при обработке `{id}` | 422 |
 | дошло до ядра | `HttpExceptionInterface`, `AccessDeniedException`, прочее `InvalidArgumentException`/`LogicException` | из исключения / 403 / 500 (в prod текст маскируется) |
 

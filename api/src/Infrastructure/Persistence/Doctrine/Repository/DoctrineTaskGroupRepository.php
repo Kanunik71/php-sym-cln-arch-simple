@@ -165,57 +165,34 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
 
     public function attachTask(string $taskGroupId, string $taskId): void
     {
-        if ($this->containsTask($taskGroupId, $taskId)) {
-            return;
-        }
-
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $joinTable = TaskGroupEntity::JOIN_TABLE_TASK;
-        $groupCol = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $taskCol = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
+        $table = TaskGroupEntity::JOIN_TABLE_TASK;
+        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
+        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
 
         $sql = <<<SQL
-            INSERT INTO {$joinTable} ({$groupCol}, {$taskCol}) VALUES (:{$groupCol}, :{$taskCol}) ON CONFLICT DO NOTHING
+            INSERT INTO {$table} ({$group}, {$task})
+            VALUES (:{$group}, :{$task}) ON CONFLICT DO NOTHING
             SQL;
 
-        $connection->executeStatement(
+        $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [
-                $groupCol => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform),
-                $taskCol => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                $groupCol => DoctrineUuidUtils::bindingType(),
-                $taskCol => DoctrineUuidUtils::bindingType(),
-            ],
+            [$group => $taskGroupId, $task => $taskId],
         );
     }
 
     public function detachTask(string $taskGroupId, string $taskId): void
     {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $joinTable = TaskGroupEntity::JOIN_TABLE_TASK;
-        $groupCol = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $taskCol = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
+        $table = TaskGroupEntity::JOIN_TABLE_TASK;
+        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
+        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
 
         $sql = <<<SQL
-            DELETE FROM {$joinTable} WHERE {$groupCol} = :{$groupCol} AND {$taskCol} = :{$taskCol}
+            DELETE FROM {$table} WHERE {$group} = :{$group} AND {$task} = :{$task}
             SQL;
 
-        $connection->executeStatement(
+        $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [
-                $groupCol => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform),
-                $taskCol => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                $groupCol => DoctrineUuidUtils::bindingType(),
-                $taskCol => DoctrineUuidUtils::bindingType(),
-            ],
+            [$group => $taskGroupId, $task => $taskId],
         );
     }
 

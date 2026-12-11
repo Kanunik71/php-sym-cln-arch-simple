@@ -41,6 +41,6 @@ final readonly class AssetAttachToTaskService
         );
 
         return $this->assetRepository->findView($asset->id)
-            ?? throw AssetNotFoundException::afterWrite($asset->id);
+            ?? throw AssetNotFoundException::afterGet($asset->id);
     }
 }

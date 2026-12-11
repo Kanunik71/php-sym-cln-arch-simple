@@ -79,7 +79,7 @@ final class ApiExceptionSubscriberTest extends TestCase
 
     public function testInternalErrorRoleBecomesServerError(): void
     {
-        $event = $this->exceptionEvent('/api/tasks/1/assets', AssetNotFoundException::afterWrite('id'));
+        $event = $this->exceptionEvent('/api/tasks/1/assets', AssetNotFoundException::afterGet('id'));
 
         $this->subscriber(debug: false)->onException($event);
 

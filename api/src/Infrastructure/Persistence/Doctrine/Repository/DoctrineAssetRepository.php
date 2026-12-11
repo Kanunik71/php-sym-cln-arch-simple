@@ -12,12 +12,12 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
+use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 {
@@ -26,6 +26,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         private AssetMapper $assetMapper,
         private AssetEntityFetcher $assetEntityFetcher,
         private FileDownloadUrlProviderInterface $fileDownloadUrlProvider,
+        private DoctrineIdentityMap $identityMap,
     ) {
     }
 
@@ -173,58 +174,39 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function attachTask(string $assetId, string $taskId): void
     {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $joinTable = AssetEntity::JOIN_TABLE_TASK;
-        $assetCol = AssetEntity::JOIN_COLUMN_ASSET_ID;
-        $taskCol = AssetEntity::JOIN_COLUMN_TASK_ID;
+        $table = AssetEntity::JOIN_TABLE_TASK;
+        $asset = AssetEntity::JOIN_COLUMN_ASSET_ID;
+        $task = AssetEntity::JOIN_COLUMN_TASK_ID;
 
         $sql = <<<SQL
-            INSERT INTO {$joinTable} ({$assetCol}, {$taskCol}) VALUES (:{$assetCol}, :{$taskCol}) ON CONFLICT ({$assetCol}, {$taskCol}) DO NOTHING
+            INSERT INTO {$table} ({$asset}, {$task})
+            VALUES (:{$asset}, :{$task}) ON CONFLICT DO NOTHING
             SQL;
 
-        $connection->executeStatement(
+        $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [
-                $assetCol => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
-                $taskCol => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                $assetCol => DoctrineUuidUtils::bindingType(),
-                $taskCol => DoctrineUuidUtils::bindingType(),
-            ],
+            [$asset => $assetId, $task => $taskId],
         );
 
-        $this->detachManagedAsset($assetId);
+        $this->identityMap->forget(AssetEntity::class, $assetId);
     }
 
     public function detachTask(string $assetId, string $taskId): void
     {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $joinTable = AssetEntity::JOIN_TABLE_TASK;
-        $assetCol = AssetEntity::JOIN_COLUMN_ASSET_ID;
-        $taskCol = AssetEntity::JOIN_COLUMN_TASK_ID;
+        $table = AssetEntity::JOIN_TABLE_TASK;
+        $asset = AssetEntity::JOIN_COLUMN_ASSET_ID;
+        $task = AssetEntity::JOIN_COLUMN_TASK_ID;
 
         $sql = <<<SQL
-            DELETE FROM {$joinTable} WHERE {$assetCol} = :{$assetCol} AND {$taskCol} = :{$taskCol}
+            DELETE FROM {$table} WHERE {$asset} = :{$asset} AND {$task} = :{$task}
             SQL;
 
-        $connection->executeStatement(
+        $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [
-                $assetCol => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
-                $taskCol => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                $assetCol => DoctrineUuidUtils::bindingType(),
-                $taskCol => DoctrineUuidUtils::bindingType(),
-            ],
+            [$asset => $assetId, $task => $taskId],
         );
 
-        $this->detachManagedAsset($assetId);
+        $this->identityMap->forget(AssetEntity::class, $assetId);
     }
 
     public function delete(AssetModel $asset): void
@@ -243,15 +225,6 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
     {
         if (!$this->entityManager->getConnection()->isTransactionActive()) {
             $this->entityManager->flush();
-        }
-    }
-
-    private function detachManagedAsset(string $assetId): void
-    {
-        $entity = $this->entityManager->find(AssetEntity::class, Uuid::fromString($assetId));
-
-        if ($entity !== null) {
-            $this->entityManager->detach($entity);
         }
     }
 }
