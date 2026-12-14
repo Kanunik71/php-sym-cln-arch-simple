@@ -27,7 +27,7 @@ final class TaskGroupRemoveTaskServiceTest extends DatabaseTestCase
 
         $this->assertSame($group->getId(), $result->id);
         $this->assertFalse(
-            $this->bed->taskGroupRepository()->containsTask($group->getId(), $task->getId()),
+            $this->bed->taskGroupTaskLink()->contains($group->getId(), $task->getId()),
         );
     }
 

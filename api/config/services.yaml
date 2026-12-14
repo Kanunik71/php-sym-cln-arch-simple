@@ -35,6 +35,12 @@ services:
     App\Application\Port\Asset\AssetRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineAssetRepository
 
+    App\Application\Port\Asset\AssetTaskLinkInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineAssetTaskLink
+
+    App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineTaskGroupTaskLink
+
     App\Application\Port\TaskGroup\TaskGroupRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskGroupRepository
 

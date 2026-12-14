@@ -51,7 +51,7 @@ final class AssetDetachFromTaskServiceTest extends DatabaseTestCase
         $this->assertNotNull($persisted);
         $this->assertSame(
             [$secondTask->getId()],
-            $this->bed->assetRepository()->listTaskIds($persisted->id),
+            $this->bed->assetTaskLink()->listTaskIds($persisted->id),
         );
     }
 

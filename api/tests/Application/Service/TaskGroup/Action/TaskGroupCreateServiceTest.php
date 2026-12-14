@@ -39,10 +39,10 @@ final class TaskGroupCreateServiceTest extends DatabaseTestCase
         $this->assertSame($create->name, $result->name);
         $this->assertSame($user->getId(), $result->ownerId);
         $this->assertTrue(
-            $this->bed->taskGroupRepository()->containsTask($result->id, $task->getId()),
+            $this->bed->taskGroupTaskLink()->contains($result->id, $task->getId()),
         );
         $this->assertTrue(
-            $this->bed->taskGroupRepository()->containsTask($result->id, $otherTask->getId()),
+            $this->bed->taskGroupTaskLink()->contains($result->id, $otherTask->getId()),
         );
 
         $this->assertDispatched(

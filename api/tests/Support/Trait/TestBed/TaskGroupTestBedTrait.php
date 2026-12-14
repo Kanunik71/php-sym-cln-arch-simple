@@ -48,14 +48,14 @@ trait TaskGroupTestBedTrait
             status: TaskGroupRecalculationService::statusFromMembership(1, $task->status->keepsAssetInProgress()),
         );
 
-        $this->taskGroups->attachTask($taskGroup->id, $taskId);
+        $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
 
         return $taskGroup;
     }
 
     public function linkTaskGroupToTask(TaskGroupModel $taskGroup, string $taskId): TaskGroupModel
     {
-        $this->taskGroups->attachTask($taskGroup->id, $taskId);
+        $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
 
         return $taskGroup;
     }

@@ -105,7 +105,7 @@ final class TaskDeleteServiceTest extends DatabaseTestCase
 
         $this->bed->clear();
         $this->assertFalse(
-            $this->bed->taskGroupRepository()->containsTask($group->getId(), $task->getId()),
+            $this->bed->taskGroupTaskLink()->contains($group->getId(), $task->getId()),
         );
     }
 
@@ -122,7 +122,7 @@ final class TaskDeleteServiceTest extends DatabaseTestCase
 
         $this->bed->clear();
         $this->assertFalse(
-            $this->bed->assetRepository()->belongsToTask($asset->id, $task->getId()),
+            $this->bed->assetTaskLink()->belongsToTask($asset->id, $task->getId()),
         );
     }
 }

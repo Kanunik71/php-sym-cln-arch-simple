@@ -128,27 +128,15 @@ final readonly class AssetMapper
     }
 
     /**
-     * @param list<string>|null $taskIds
      * @param list<string>|null $imageFileIds
      */
     public function toEntity(
         AssetModel $asset,
         ?AssetEntity $entity = null,
-        ?array $taskIds = null,
         ?array $imageFileIds = null,
     ): AssetEntity {
         $entity ??= new AssetEntity();
         $entity->setId(Uuid::fromString($asset->id));
-
-        if ($taskIds !== null) {
-            $entity->getTasks()->clear();
-
-            foreach ($taskIds as $taskId) {
-                $entity->getTasks()->add(
-                    $this->entityReference->getReference(TaskEntity::class, Uuid::fromString($taskId)),
-                );
-            }
-        }
 
         if ($imageFileIds !== null) {
             $entity->getAssetFiles()->clear();

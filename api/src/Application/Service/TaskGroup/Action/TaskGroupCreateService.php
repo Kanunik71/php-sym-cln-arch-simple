@@ -14,6 +14,7 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupCreateService
@@ -22,6 +23,7 @@ final readonly class TaskGroupCreateService
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private MessageBusInterface $messageBus,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -45,7 +47,12 @@ final readonly class TaskGroupCreateService
         $taskGroup = TaskGroupModel::create(name: $model->name, ownerId: $userId);
 
         $savedTaskGroup = $this->transactionManager->run(
-            fn (): TaskGroupModel => $this->taskGroupRepository->save($taskGroup, $taskIds),
+            function () use ($taskGroup, $taskIds): TaskGroupModel {
+                $saved = $this->taskGroupRepository->save($taskGroup);
+                $this->taskGroupTaskLink->replace($saved->id, $taskIds);
+
+                return $saved;
+            },
         );
 
         if ($taskIds !== []) {

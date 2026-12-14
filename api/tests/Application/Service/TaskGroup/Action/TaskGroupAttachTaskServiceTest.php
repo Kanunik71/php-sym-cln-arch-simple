@@ -34,7 +34,7 @@ final class TaskGroupAttachTaskServiceTest extends DatabaseTestCase
 
         $this->assertSame($group->getId(), $result->id);
         $this->assertTrue(
-            $this->bed->taskGroupRepository()->containsTask($group->getId(), $task->getId()),
+            $this->bed->taskGroupTaskLink()->contains($group->getId(), $task->getId()),
         );
 
         $this->assertDispatched(

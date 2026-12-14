@@ -14,6 +14,7 @@ use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
 
 final readonly class TaskGroupAttachTaskService
@@ -23,6 +24,7 @@ final readonly class TaskGroupAttachTaskService
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private MessageBusInterface $messageBus,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -37,13 +39,13 @@ final readonly class TaskGroupAttachTaskService
 
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
 
-        if ($this->taskGroupRepository->containsTask($taskGroupId, $taskId)) {
+        if ($this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
             return TaskGroupViewModelMapper::fromModel($taskGroup);
         }
 
         $this->transactionManager->run(
             function () use ($taskGroupId, $taskId): void {
-                $this->taskGroupRepository->attachTask($taskGroupId, $taskId);
+                $this->taskGroupTaskLink->attach($taskGroupId, $taskId);
             },
         );
 

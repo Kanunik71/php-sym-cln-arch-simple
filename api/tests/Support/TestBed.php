@@ -6,11 +6,13 @@ namespace App\Tests\Support;
 
 use App\Application\Model\User\UserModel;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\ContainerUtils;
@@ -47,6 +49,10 @@ final class TestBed
 
     private TaskGroupRepositoryInterface $taskGroups;
 
+    private AssetTaskLinkInterface $assetTaskLinks;
+
+    private TaskGroupTaskLinkInterface $taskGroupTaskLinks;
+
     private PasswordHasherInterface $passwordHasher;
 
     private EntityManagerInterface $em;
@@ -61,6 +67,8 @@ final class TestBed
         $this->assets = ContainerUtils::get($container, AssetRepositoryInterface::class);
         $this->files = ContainerUtils::get($container, FileRepositoryInterface::class);
         $this->taskGroups = ContainerUtils::get($container, TaskGroupRepositoryInterface::class);
+        $this->assetTaskLinks = ContainerUtils::get($container, AssetTaskLinkInterface::class);
+        $this->taskGroupTaskLinks = ContainerUtils::get($container, TaskGroupTaskLinkInterface::class);
         $this->passwordHasher = ContainerUtils::get($container, PasswordHasherInterface::class);
     }
 
@@ -85,6 +93,16 @@ final class TestBed
     public function clear(): void
     {
         $this->em->clear();
+    }
+
+    public function assetTaskLink(): AssetTaskLinkInterface
+    {
+        return $this->assetTaskLinks;
+    }
+
+    public function taskGroupTaskLink(): TaskGroupTaskLinkInterface
+    {
+        return $this->taskGroupTaskLinks;
     }
 
     /**

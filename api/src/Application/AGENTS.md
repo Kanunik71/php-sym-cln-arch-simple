@@ -204,6 +204,9 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 
 - Контракт к внешнему миру — только `Application/Port/`, реализация — Infrastructure.
 - Один `*RepositoryInterface` на агрегат: persist, lookup, search.
+- Межагрегатные M2M-связи — отдельный порт (`*TaskLinkInterface`), а не `save` агрегата:
+  `replace(taskIds)` задаёт полный набор связей, `attach`/`detach` — идемпотентные
+  операции над одной связью.
 - Lookup по id — `findById(): ?Model`; read-модели — `findView()` / `findDetail()`
   тоже nullable: «не найдено» — это `null`, а смысл отказа (404 для ресурса
   маршрута, 400 для ссылки из тела, 500 для инварианта после записи) выбирает

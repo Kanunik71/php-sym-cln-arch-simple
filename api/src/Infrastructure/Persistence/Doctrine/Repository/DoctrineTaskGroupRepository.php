@@ -26,11 +26,11 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
     ) {
     }
 
-    public function save(TaskGroupModel $taskGroup, ?array $taskIds = null): TaskGroupModel
+    public function save(TaskGroupModel $taskGroup): TaskGroupModel
     {
         $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id);
 
-        $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity, $taskIds);
+        $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity);
         $this->entityManager->persist($entity);
         $this->flushIfNotInTransaction();
 
@@ -133,67 +133,6 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
     public function listByIds(array $ids): array
     {
         return $this->taskGroupMapper->toModelArray($this->taskGroupEntityFetcher->listByIds($ids));
-    }
-
-    public function containsTask(string $taskGroupId, string $taskId): bool
-    {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $joinTable = TaskGroupEntity::JOIN_TABLE_TASK;
-        $groupCol = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $taskCol = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            SELECT 1 FROM {$joinTable} WHERE {$groupCol} = :{$groupCol} AND {$taskCol} = :{$taskCol} LIMIT 1
-            SQL;
-
-        $exists = $connection->fetchOne(
-            $sql,
-            [
-                $groupCol => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform),
-                $taskCol => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                $groupCol => DoctrineUuidUtils::bindingType(),
-                $taskCol => DoctrineUuidUtils::bindingType(),
-            ],
-        );
-
-        return $exists !== false && $exists !== null;
-    }
-
-    public function attachTask(string $taskGroupId, string $taskId): void
-    {
-        $table = TaskGroupEntity::JOIN_TABLE_TASK;
-        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            INSERT INTO {$table} ({$group}, {$task})
-            VALUES (:{$group}, :{$task}) ON CONFLICT DO NOTHING
-            SQL;
-
-        $this->entityManager->getConnection()->executeStatement(
-            $sql,
-            [$group => $taskGroupId, $task => $taskId],
-        );
-    }
-
-    public function detachTask(string $taskGroupId, string $taskId): void
-    {
-        $table = TaskGroupEntity::JOIN_TABLE_TASK;
-        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            DELETE FROM {$table} WHERE {$group} = :{$group} AND {$task} = :{$task}
-            SQL;
-
-        $this->entityManager->getConnection()->executeStatement(
-            $sql,
-            [$group => $taskGroupId, $task => $taskId],
-        );
     }
 
     public function listMembershipFactsByIds(array $taskGroupIds): array

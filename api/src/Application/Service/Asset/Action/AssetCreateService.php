@@ -12,6 +12,7 @@ use App\Application\Model\File\FileStorageChangesModel;
 use App\Application\Model\File\FileStorageMoveModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
@@ -26,6 +27,7 @@ final readonly class AssetCreateService
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
+        private AssetTaskLinkInterface $assetTaskLink,
         private FileLifecycleService $fileLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -85,7 +87,8 @@ final readonly class AssetCreateService
         /** @var array{0: AssetModel, 1: list<FileStorageMoveModel>} $result */
         $result = $this->transactionManager->run(
             function () use ($asset, $taskIds, $imageFileIds, $userId): array {
-                $saved = $this->assetRepository->save($asset, $taskIds, $imageFileIds);
+                $saved = $this->assetRepository->save($asset, imageFileIds: $imageFileIds);
+                $this->assetTaskLink->replace($saved->id, $taskIds);
                 $moves = $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
 
                 return [$saved, $moves];

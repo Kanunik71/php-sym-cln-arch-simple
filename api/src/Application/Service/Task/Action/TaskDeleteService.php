@@ -7,10 +7,11 @@ namespace App\Application\Service\Task\Action;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Utils\Collection\ArrayUtils;
 
@@ -20,7 +21,8 @@ final readonly class TaskDeleteService
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
-        private AssetRepositoryInterface $assetRepository,
+        private TaskGroupTaskLinkInterface $taskGroupTaskLink,
+        private AssetTaskLinkInterface $assetTaskLink,
         private MessageBusInterface $messageBus,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -36,7 +38,7 @@ final readonly class TaskDeleteService
             $this->taskGroupRepository->listByTaskId($taskId),
         );
 
-        $affectedAssetIds = $this->assetRepository->listIdsByTaskId($taskId);
+        $affectedAssetIds = $this->assetTaskLink->listAssetIdsByTaskId($taskId);
 
         $this->transactionManager->run(
             function () use ($task, $taskId, $affectedGroupIds, $affectedAssetIds): void {
@@ -62,7 +64,7 @@ final readonly class TaskDeleteService
     private function detachFromGroups(string $taskId, array $taskGroupIds): void
     {
         foreach ($taskGroupIds as $taskGroupId) {
-            $this->taskGroupRepository->detachTask($taskGroupId, $taskId);
+            $this->taskGroupTaskLink->detach($taskGroupId, $taskId);
         }
     }
 
@@ -72,7 +74,7 @@ final readonly class TaskDeleteService
     private function detachFromAssets(string $taskId, array $assetIds): void
     {
         foreach ($assetIds as $assetId) {
-            $this->assetRepository->detachTask($assetId, $taskId);
+            $this->assetTaskLink->detach($assetId, $taskId);
         }
     }
 }

@@ -44,6 +44,7 @@ Persistence/Doctrine/
 ├── Entity/                          # модели таблиц
 ├── Mapper/                          # Application *Model ↔ Entity
 ├── Repository/                      # реализации Application *RepositoryInterface
+├── Link/                            # межагрегатные M2M-связи (upsert/delete)
 ├── Utils/                           # статические хелперы под Doctrine
 └── Query/
     ├── Common/                      # DoctrineFilterApplier, DoctrinePaginationApplier
@@ -56,6 +57,7 @@ Persistence/Doctrine/
 | `Entity/` | Doctrine-сущности таблиц | `TaskEntity`, `TaskUserEntity`, `UserEntity`, `AssetEntity`, `AssetFileEntity`, `FileEntity`, `TaskGroupEntity`, `UserNotificationPreferenceEntity` |
 | `Mapper/` | `*Model` ↔ Entity (`toModel` / `toEntity`, для read-связей — `toViewModel` / `toDetailModel`) | `TaskMapper`, `UserMapper`, `AssetMapper`, `FileMapper`, `TaskGroupMapper`, `NotificationPreferenceMapper` |
 | `Repository/` | Application Port (`*RepositoryInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository` |
+| `Link/` | Application Port (`*TaskLinkInterface`): межагрегатные M2M-связи | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink` |
 | `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineAssociationAssertUtils`, `DoctrineCollectionAssertUtils` |
 | `Query/Common/` | общий operator→DQL, pagination/sort | `DoctrineFilterApplier`, `DoctrinePaginationApplier` |
 | `Query/{Entity}/` | fetcher + field→DQL map + criteria applier | `UserEntityFetcher`, `UserListCriteriaApplier`, `UserFilterFieldDoctrineMap`, `AssetEntityFetcher`, `TaskEntityFetcher`, `FileEntityFetcher`, `TaskGroupEntityFetcher`, `NotificationPreferenceEntityFetcher` |
@@ -85,6 +87,8 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 Репозиторий снаружи отдаёт Application `*Model` / `*ViewModel` / скаляр, внутри работает с Entity. Mapper — единственное место, где Model встречается с Doctrine Entity. Связи на запись — через `EntityReferenceAdapter::getReference`, без lazy-load.
 
 **Транзакция и flush.** Репозиторий не владеет транзакцией: `save`/`delete` только `persist`/`remove`. Если транзакция активна, flush откладывается до `TransactionManagerInterface::run` — один flush на юнит работы, даже если в нём несколько `save`. Вне активной транзакции репозиторий флашит сам, чтобы прямой вызов (тесты, скрипты) не терял запись. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
+
+**Межагрегатные связи.** Owned-дети агрегата (`asset_files`, `task_users`) пишет `save` через ORM. Связи между корнями (`asset_task`, `task_group_task`) — отдельные адаптеры `Link/`, порт `*TaskLinkInterface`: `replace(taskIds)` задаёт полный набор через ORM-коллекцию (работает и для нового агрегата — перед этим адаптер флашит родителя), `attach`/`detach` — raw upsert/delete, идемпотентные при гонке. После raw-записи адаптер забывает затронутый корень через `DoctrineIdentityMap`: иначе следующий read в том же юните работы вернёт из identity map устаревшую коллекцию. Не смешивать raw-запись связи и `save` того же агрегата в одном юните работы.
 
 **Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
 

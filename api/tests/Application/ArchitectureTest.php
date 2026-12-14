@@ -43,8 +43,9 @@ final class ArchitectureTest extends TestCase
     private const MUTATION_PATTERNS = [
         '->save(',
         '->delete(',
-        '->attachTask(',
-        '->detachTask(',
+        '->attach(',
+        '->detach(',
+        '->replace(',
         '->revoke',
     ];
 

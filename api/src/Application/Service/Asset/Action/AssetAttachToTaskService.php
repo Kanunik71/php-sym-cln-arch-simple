@@ -10,6 +10,7 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 
@@ -20,6 +21,7 @@ final readonly class AssetAttachToTaskService
         private AssetAccessPolicy $assetAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
+        private AssetTaskLinkInterface $assetTaskLink,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -36,7 +38,7 @@ final readonly class AssetAttachToTaskService
 
         $this->transactionManager->run(
             function () use ($asset, $taskId): void {
-                $this->assetRepository->attachTask($asset->id, $taskId);
+                $this->assetTaskLink->attach($asset->id, $taskId);
             },
         );
 

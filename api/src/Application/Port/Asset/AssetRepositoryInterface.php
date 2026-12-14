@@ -11,20 +11,17 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Common\PaginationModel;
 
 /**
- * AssetModel mirrors assets row scalars only.
- * Task / file links are junction data — pass on save, or mutate via attachTask / detachTask / list*.
+ * Asset aggregate persistence.
+ *
+ * AssetModel mirrors assets row scalars only; image files are owned children
+ * passed on save. Task links are a separate association — see AssetTaskLinkInterface.
  */
 interface AssetRepositoryInterface
 {
     /**
-     * @param list<string>|null $taskIds      null = leave existing links unchanged
-     * @param list<string>|null $imageFileIds null = leave existing links unchanged
+     * @param list<string>|null $imageFileIds null = leave existing files unchanged
      */
-    public function save(
-        AssetModel $asset,
-        ?array $taskIds = null,
-        ?array $imageFileIds = null,
-    ): AssetModel;
+    public function save(AssetModel $asset, ?array $imageFileIds = null): AssetModel;
 
     public function findById(string $id): ?AssetModel;
 
@@ -38,23 +35,11 @@ interface AssetRepositoryInterface
     /** @return list<AssetViewModel> */
     public function listViewsByTaskId(string $taskId): array;
 
-    /** @return list<string> */
-    public function listIdsByTaskId(string $taskId): array;
-
     /** @return list<AssetModel> */
     public function listByOwnerId(string $ownerId): array;
 
     /** @return list<string> */
-    public function listTaskIds(string $assetId): array;
-
-    /** @return list<string> */
     public function listImageFileIds(string $assetId): array;
-
-    public function belongsToTask(string $assetId, string $taskId): bool;
-
-    public function attachTask(string $assetId, string $taskId): void;
-
-    public function detachTask(string $assetId, string $taskId): void;
 
     public function delete(AssetModel $asset): void;
 }

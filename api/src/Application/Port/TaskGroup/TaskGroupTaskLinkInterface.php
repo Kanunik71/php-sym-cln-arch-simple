@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Port\TaskGroup;
+
+/**
+ * Association between the TaskGroup and Task aggregates (task_group_task link table).
+ *
+ * It is not part of either aggregate's own persistence: replace() sets the full
+ * set of links, attach()/detach() mutate a single link idempotently.
+ */
+interface TaskGroupTaskLinkInterface
+{
+    /** @param list<string> $taskIds */
+    public function replace(string $taskGroupId, array $taskIds): void;
+
+    public function attach(string $taskGroupId, string $taskId): void;
+
+    public function detach(string $taskGroupId, string $taskId): void;
+
+    public function contains(string $taskGroupId, string $taskId): bool;
+}

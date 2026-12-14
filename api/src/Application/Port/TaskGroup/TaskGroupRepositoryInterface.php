@@ -8,12 +8,14 @@ use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 
+/**
+ * TaskGroup aggregate persistence.
+ *
+ * Task links are a separate association — see TaskGroupTaskLinkInterface.
+ */
 interface TaskGroupRepositoryInterface
 {
-    /**
-     * @param list<string>|null $taskIds null = leave existing links unchanged
-     */
-    public function save(TaskGroupModel $taskGroup, ?array $taskIds = null): TaskGroupModel;
+    public function save(TaskGroupModel $taskGroup): TaskGroupModel;
 
     public function findById(string $id): ?TaskGroupModel;
 
@@ -45,12 +47,6 @@ interface TaskGroupRepositoryInterface
      * @return list<TaskGroupModel>
      */
     public function listByIds(array $ids): array;
-
-    public function containsTask(string $taskGroupId, string $taskId): bool;
-
-    public function attachTask(string $taskGroupId, string $taskId): void;
-
-    public function detachTask(string $taskGroupId, string $taskId): void;
 
     /**
      * @param list<string> $taskGroupIds

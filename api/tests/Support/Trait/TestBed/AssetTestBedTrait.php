@@ -36,8 +36,7 @@ trait AssetTestBedTrait
         array $imageFileIds = [],
     ): AssetModel {
         $now = $createdAt ?? new DateTimeImmutable();
-
-        return $this->assets->save(
+        $saved = $this->assets->save(
             new AssetModel(
                 id: $id ?? UidUtils::generateString(),
                 name: $name,
@@ -47,9 +46,14 @@ trait AssetTestBedTrait
                 createdAt: $now,
                 updatedAt: $now,
             ),
-            taskIds: $taskIds,
             imageFileIds: $imageFileIds,
         );
+
+        if ($taskIds !== []) {
+            $this->assetTaskLink()->replace($saved->id, $taskIds);
+        }
+
+        return $saved;
     }
 
     public function createAssetForTask(
@@ -70,7 +74,7 @@ trait AssetTestBedTrait
 
     public function linkAssetToTask(AssetModel $asset, string $taskId): AssetModel
     {
-        $this->assets->attachTask($asset->id, $taskId);
+        $this->assetTaskLink()->attach($asset->id, $taskId);
 
         return $this->assets->findById($asset->id) ?? throw new LogicException(sprintf('Asset "%s" not found.', $asset->id));
     }
