@@ -37,7 +37,7 @@ trait TaskTestBedTrait
     ): TaskModel {
         $now = $createdAt ?? new DateTimeImmutable();
 
-        return $this->tasks->save(
+        return $this->run(fn (): TaskModel => $this->tasks->save(
             new TaskModel(
                 id: $id ?? UidUtils::generateString(),
                 ownerId: $ownerId,
@@ -52,7 +52,7 @@ trait TaskTestBedTrait
                 cancellationDate: $cancellationDate,
             ),
             users: $users,
-        );
+        ));
     }
 
     public function createActiveTask(

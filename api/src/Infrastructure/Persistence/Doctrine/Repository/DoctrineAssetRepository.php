@@ -32,7 +32,6 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
         $entity = $this->assetMapper->toEntity($asset, $entity, $imageFileIds);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->assetMapper->toModel($entity);
     }
@@ -112,13 +111,5 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

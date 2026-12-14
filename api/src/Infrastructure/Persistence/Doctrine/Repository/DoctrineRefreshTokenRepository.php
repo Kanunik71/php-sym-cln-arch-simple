@@ -29,7 +29,6 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
 
         $entity = $this->mapper->toEntity($token, $entity);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->mapper->toModel($entity);
     }
@@ -110,12 +109,5 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
             ->execute();
 
         return is_int($deleted) ? $deleted : 0;
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

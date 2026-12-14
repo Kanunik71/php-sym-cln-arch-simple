@@ -30,7 +30,7 @@ final readonly class AssetAttachToTaskService
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
 

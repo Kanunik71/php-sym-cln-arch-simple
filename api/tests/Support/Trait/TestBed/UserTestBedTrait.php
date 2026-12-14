@@ -52,12 +52,12 @@ trait UserTestBedTrait
             phone: $phone !== null ? new PhoneVo($phone) : null,
         );
 
-        $saved = $this->users->save($user);
+        $saved = $this->run(fn (): UserModel => $this->users->save($user));
 
         if ($withDefaultNotificationPreferences) {
-            $this->notificationPreferences->save(
+            $this->run(fn (): NotificationPreferenceModel => $this->notificationPreferences->save(
                 NotificationPreferenceModel::createDefaultUserUpdated($saved->getId()),
-            );
+            ));
         }
 
         return $saved;

@@ -13,6 +13,7 @@ use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
+use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\ContainerUtils;
@@ -57,10 +58,13 @@ final class TestBed
 
     private EntityManagerInterface $em;
 
+    private TransactionManagerInterface $transactionManager;
+
     private function __construct(
         private readonly ContainerInterface $container,
     ) {
         $this->em = ContainerUtils::get($container, EntityManagerInterface::class);
+        $this->transactionManager = ContainerUtils::get($container, TransactionManagerInterface::class);
         $this->users = ContainerUtils::get($container, UserRepositoryInterface::class);
         $this->notificationPreferences = ContainerUtils::get($container, NotificationPreferenceRepositoryInterface::class);
         $this->tasks = ContainerUtils::get($container, TaskRepositoryInterface::class);
@@ -93,6 +97,21 @@ final class TestBed
     public function clear(): void
     {
         $this->em->clear();
+    }
+
+    /**
+     * Runs a write as one unit of work — the same boundary a use case uses.
+     * Repositories never flush, so a write outside run() is not persisted.
+     *
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    public function run(callable $operation): mixed
+    {
+        return $this->transactionManager->run($operation);
     }
 
     public function assetTaskLink(): AssetTaskLinkInterface

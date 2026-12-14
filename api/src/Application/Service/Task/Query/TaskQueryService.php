@@ -21,7 +21,7 @@ final readonly class TaskQueryService
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         return $this->taskRepository->findView($taskId) ?? throw TaskNotFoundException::forResource($taskId);
     }

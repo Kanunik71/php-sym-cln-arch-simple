@@ -26,13 +26,13 @@ trait TaskGroupTestBedTrait
         ?string $id = null,
         ?DateTimeImmutable $createdAt = null,
     ): TaskGroupModel {
-        return $this->taskGroups->save(new TaskGroupModel(
+        return $this->run(fn (): TaskGroupModel => $this->taskGroups->save(new TaskGroupModel(
             id: $id ?? UidUtils::generateString(),
             ownerId: $ownerId,
             name: $name,
             status: $status,
             createdAt: $createdAt ?? new DateTimeImmutable(),
-        ));
+        )));
     }
 
     public function createTaskGroupForTask(
@@ -48,14 +48,18 @@ trait TaskGroupTestBedTrait
             status: TaskGroupRecalculationService::statusFromMembership(1, $task->status->keepsAssetInProgress()),
         );
 
-        $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
+        $this->run(function () use ($taskGroup, $taskId): void {
+            $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
+        });
 
         return $taskGroup;
     }
 
     public function linkTaskGroupToTask(TaskGroupModel $taskGroup, string $taskId): TaskGroupModel
     {
-        $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
+        $this->run(function () use ($taskGroup, $taskId): void {
+            $this->taskGroupTaskLink()->attach($taskGroup->id, $taskId);
+        });
 
         return $taskGroup;
     }

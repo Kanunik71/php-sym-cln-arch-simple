@@ -12,7 +12,7 @@
 
 Примеры построены на плейсхолдерах (`{Entity}`, `Foo`, `Bar`): документ
 описывает правило, а не текущий набор классов. Конкретные имена появляются
-только там, где имя и есть правило (суффиксы `Io`, `Mapper`, роли Model).
+только там, где имя и есть правило (суффиксы `Mapper`, роли Model).
 
 ---
 
@@ -80,7 +80,8 @@ Application/
 - `TransactionManagerInterface::run` — единственное место flush и commit:
   внешний вызов выполняет операцию, затем один `flush` и `commit`; вложенный
   вызов присоединяется к активной транзакции и не открывает новую. Репозитории
-  внутри транзакции только `persist`/`remove` — flush принадлежит юниту работы.
+  и link-адаптеры только `persist`/`remove` и не флашат никогда — вне `run`
+  запись не сохраняется.
 - Единственное исключение из «Service не открывает транзакцию» — job-юнит,
   который обрабатывает данные батчами: Console/MessageHandler входит в Service,
   а Service открывает по одной транзакции на батч (`TaskGroupRecalculationService`,
@@ -156,9 +157,9 @@ $repo->save($model);
   (см. «Границы типизации»).
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
-- Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила
-  с I/O — в Policy, инварианты поля — в VO/persistence Model, а не в
-  `fromArray`.
+- Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —
+  в Policy (факты передаёт use case), инварианты поля — в VO/persistence Model, а
+  не в `fromArray`.
 
 ```php
 // ✅ разные роли — разные классы
@@ -248,7 +249,7 @@ public function findBy(array $criteria): array;   // и внутри Entity
 | Роль | Ответственность | Не делает |
 |------|-----------------|-----------|
 | `*Mapper` (App) | persistence Model → response Model; собирает URL | не ходит в БД |
-| `*Policy` | предусловия use case: auth, uniqueness, exists, контракт | не персистит, не возвращает response Model |
+| `*Policy` | предусловия use case: auth, uniqueness, exists, контракт | не читает данные, не персистит, не возвращает response Model |
 | `*Cache` | ключ, TTL и инвалидация кеша | не ходит в БД, не вызывает use case |
 | `*MessageHandler` (Infra) | реакция на Event | не use case |
 
@@ -258,17 +259,19 @@ public function findBy(array $criteria): array;   // и внутри Entity
 не суффикс: `Application/Mapper/` против Infrastructure `Mapper/`.
 
 **Policy.** Именование: per use case — `{Operation}{Entity}Policy`,
-общее правило доступа — `{Entity}AccessPolicy`. Публичный метод, который
-обращается к Repository, Port, filesystem, HTTP или cache, получает суффикс
-**`Io`**; метод без внешних вызовов — без суффикса. По суффиксу видно, можно ли
-звать метод в чистой проверке.
+общее правило доступа — `{Entity}AccessPolicy`. Политика не запрашивает
+данные: ни Repository, ни link-порт, ни cache, ни filesystem, ни HTTP. Всё, что
+нужно для проверки, загружает use case и передаёт фактом (модель, список,
+`bool`); в конструкторе допустим только конфиг (`UploadFilePolicy`). Поэтому
+политику можно звать и внутри транзакции, и в чистой проверке — суффикса `Io`
+в политиках нет.
 
 ```php
-// ✅ по имени понятно, что будет I/O
-$policy->assertCodeAvailableIo($code);
-$policy->assertSelfAccess($actor, $ownerId);
+// ✅ данные загружены use case'ом, Policy проверяет факт
+$policy->assertEmailAvailable($email, $this->userRepository->existsByEmail($email));
+$policy->assertContainsTask($taskGroupId, $taskGroupTaskLink->contains($taskGroupId, $taskId));
 
-// ❌ I/O спрятан за «чистым» именем
+// ❌ Policy сама читает данные
 $policy->assertCodeAvailable($code);   // внутри репозиторий
 ```
 
@@ -395,8 +398,9 @@ BatchUtils::each($ids, fn (array $chunk) => $service->recalculate($repo->listByI
 
 - Инвариант **поля** — VO, а не функция проверки: ✅ `new EmailVo($raw)`,
   ❌ `EmailAssertUtils::assertValid($raw)`.
-- Предусловие с I/O — `Policy`; шаг с репозиторием, шиной или файлами —
-  `Service`. В `Utils` их быть не может: нет зависимостей.
+- Предусловие над фактами — `Policy` (данные приносит вызывающий); шаг с
+  репозиторием, шиной или файлами — `Service`. В `Utils` их быть не может: нет
+  зависимостей.
 - Вызывается одним классом — приватный метод в этом классе, ❌ `Utils`.
 - Знает имена полей конкретного домена — в request Model домена; `Wire/`
   получает whitelist аргументом
@@ -442,10 +446,10 @@ $service->execute($request->getPayload());
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант
 7. Port — контракт; наружу Model или скаляр, Entity не выходит
-8. Policy с I/O — суффикс `Io`; Policy не персистит
+8. Policy не читает данные (Repository/Port/cache/filesystem/HTTP) — факты передаёт use case; Policy не персистит
 9. Delete — явные дети и side effects; cascade только внутри агрегата
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
 11. Async ставит Application-событие через `Port\Messaging\MessageBusInterface`, выполняет Service или `*MessageHandler`
 12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
-13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие с I/O — Policy, шаг с репозиторием — Service
+13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
 

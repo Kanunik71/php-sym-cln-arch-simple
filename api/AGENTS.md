@@ -65,7 +65,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **RepositoryInterface** | Контракт репозитория (Port) | `UserRepositoryInterface` |
 | **Interface** | Прочий контракт | `CacheInterface`, `ArrayableModelInterface` |
 | **Service** | `Action`/`Query` — use case, оркестрация; прочие подпапки — переиспользуемый шаг | `UserUpdateService`, `RefreshTokenService` |
-| **Policy** | Предусловия use case (auth, uniqueness, exists) | `UpdateUserPolicy`, `TaskAccessPolicy` |
+| **Policy** | Предусловия use case (auth, uniqueness, exists) без I/O — факты передаёт вызывающий | `UpdateUserPolicy`, `TaskAccessPolicy` |
 | **Cache** | Политика ключей и TTL | `TaskGroupSummaryCache` |
 | **Mapper** | Application `*Model` → response `*Model` | `UserViewModelMapper`, `FileItemModelMapper` |
 | **Utils** | Чистые функции: `Utils/Wire` — разбор wire-значений и whitelist, `Utils/Collection` — массивы, батчи, enum | `InputAssertUtils`, `ArrayUtils` |
@@ -119,7 +119,7 @@ CLI / worker → аргументы/handler  → Service-метод(...)        
 | **Enum** | закрытое множество | только как поле Model |
 | **Action** / **Query** | use case (вход из Controller или другого use case) | **только** response Model \| void |
 | **Service** | переиспользуемый шаг (вход из use case, Console, MessageHandler) | Model \| скаляр \| void |
-| **Policy** | предусловия (auth, uniqueness, exists) | ничего (бросает исключение) |
+| **Policy** | предусловия по переданным фактам (auth, uniqueness, exists) | ничего (бросает исключение) |
 | **Port** | контракт к Infrastructure | — |
 
 **Use case — это `Action` и `Query`.** Других ролей входа нет; всё остальное в

@@ -6,15 +6,9 @@ namespace App\Application\Policy\TaskGroup;
 
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Exception\TaskGroup\UnauthorizedTaskGroupAccessException;
-use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 
 final readonly class TaskGroupAccessPolicy
 {
-    public function __construct(
-        private TaskGroupTaskLinkInterface $taskGroupTaskLink,
-    ) {
-    }
-
     public function assertOwner(string $ownerId, string $userId): void
     {
         if ($ownerId !== $userId) {
@@ -22,9 +16,9 @@ final readonly class TaskGroupAccessPolicy
         }
     }
 
-    public function assertContainsTaskIo(string $taskGroupId, string $taskId): void
+    public function assertContainsTask(string $taskGroupId, bool $contains): void
     {
-        if (!$this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
+        if (!$contains) {
             throw TaskGroupNotFoundException::forResource($taskGroupId);
         }
     }

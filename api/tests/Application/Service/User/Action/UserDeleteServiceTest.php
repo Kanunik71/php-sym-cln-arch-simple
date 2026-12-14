@@ -110,8 +110,8 @@ final class UserDeleteServiceTest extends DatabaseTestCase
         $refreshTokens = $this->bed->get(RefreshTokenService::class);
         $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
 
-        $own = $refreshTokens->issue($user->getId());
-        $foreign = $refreshTokens->issue($other->getId());
+        $own = $this->bed->run(fn () => $refreshTokens->issue($user->getId()));
+        $foreign = $this->bed->run(fn () => $refreshTokens->issue($other->getId()));
 
         $this->bed->get(UserDeleteService::class)->execute(
             userId: $user->getId(),

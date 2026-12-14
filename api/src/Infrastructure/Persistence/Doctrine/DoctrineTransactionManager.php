@@ -12,8 +12,9 @@ use Throwable;
  * Owns the unit of work: the outermost run() flushes and commits, an inner one
  * joins the active transaction.
  *
- * Repositories persist without flushing inside a transaction (see Doctrine*Repository),
- * so a use case makes exactly one flush — at the end of its transaction.
+ * Repositories and link adapters only persist/remove and never flush (see
+ * Doctrine*Repository, Doctrine*Link), so this is the single flush of a unit
+ * of work — a write made outside run() is not persisted.
  */
 final readonly class DoctrineTransactionManager implements TransactionManagerInterface
 {

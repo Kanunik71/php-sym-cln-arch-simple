@@ -68,7 +68,7 @@ final readonly class TaskGroupCreateService
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
     }
 
     /**
@@ -79,7 +79,7 @@ final readonly class TaskGroupCreateService
         foreach ($taskIds as $taskId) {
             $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forPayload($taskId);
 
-            $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+            $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
         }
     }
 }

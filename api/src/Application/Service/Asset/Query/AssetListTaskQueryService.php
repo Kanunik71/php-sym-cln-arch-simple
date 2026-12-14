@@ -24,7 +24,7 @@ final readonly class AssetListTaskQueryService
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         return $this->assetRepository->listViewsByTaskId($taskId);
     }

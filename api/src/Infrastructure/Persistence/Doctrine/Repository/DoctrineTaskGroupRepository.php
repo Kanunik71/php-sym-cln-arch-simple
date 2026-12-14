@@ -32,7 +32,6 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
 
         $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->taskGroupMapper->toModel($entity);
     }
@@ -203,7 +202,6 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
     }
 
     public function deleteByOwnerId(string $ownerId): void
@@ -214,12 +212,5 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
             ->getQuery()
             ->execute();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

@@ -45,7 +45,10 @@ final readonly class UserUpdateService
 
         $email = new EmailVo($model->email);
 
-        $this->updateUserPolicy->assertEmailAvailableIo($email, $user);
+        $this->updateUserPolicy->assertEmailAvailable(
+            $email,
+            !$email->equals($user->email) && $this->userRepository->existsByEmail($email),
+        );
 
         if ($model->password !== null) {
             $this->passwordPolicy->assertValid($model->password);

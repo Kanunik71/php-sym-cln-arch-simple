@@ -20,8 +20,13 @@ use PHPUnit\Framework\TestCase;
  * Jobs (Console, MessageHandler) enter a Service directly: they have no actor,
  * Policy, or response Model.
  *
+ * A Policy reads no data: a use case loads it and passes facts to the Policy.
+ *
  * `Presentation` does not import `Infrastructure`: identity arrives through
  * the Symfony `UserInterface` contract, not through `SecurityUser`.
+ *
+ * The single `flush` lives in `TransactionManagerInterface::run`: repositories
+ * and link adapters only persist/remove.
  */
 final class ArchitectureTest extends TestCase
 {
@@ -102,6 +107,16 @@ final class ArchitectureTest extends TestCase
         );
     }
 
+    public function testPolicyDoesNotReadData(): void
+    {
+        self::assertNoImports(
+            from: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\Policy\\'),
+            to: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\Port\\')
+                || str_starts_with($class, 'App\\Application\\Cache\\'),
+            message: 'Policy must not read data: a use case loads it and passes facts to the Policy.',
+        );
+    }
+
     public function testApplicationDoesNotDependOnSymfonyMessenger(): void
     {
         self::assertNoImports(
@@ -157,6 +172,24 @@ final class ArchitectureTest extends TestCase
             [],
             $violations,
             'A use case that writes must own its transaction: inject TransactionManagerInterface and wrap the writes in run().',
+        );
+    }
+
+    public function testOnlyTransactionManagerFlushes(): void
+    {
+        $allowed = 'App\\Infrastructure\\Persistence\\Doctrine\\DoctrineTransactionManager';
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if ($class !== $allowed && str_contains($source, '->flush(')) {
+                $violations[] = $class;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'Only TransactionManagerInterface::run may flush: repositories and link adapters persist/remove and never flush.',
         );
     }
 

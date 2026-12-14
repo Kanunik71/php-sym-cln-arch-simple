@@ -39,9 +39,9 @@ final readonly class TaskChangeStatusService
 
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
-
         $users = $this->taskRepository->listUsers($task->id);
+
+        $this->taskAccessPolicy->assertUserCanAccess($users, $userId);
 
         [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
 

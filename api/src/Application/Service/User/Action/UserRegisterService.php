@@ -33,7 +33,7 @@ final readonly class UserRegisterService
     {
         $email = new EmailVo($model->email);
 
-        $this->registerUserPolicy->assertEmailAvailableIo($email);
+        $this->registerUserPolicy->assertEmailAvailable($email, $this->userRepository->existsByEmail($email));
         $this->passwordPolicy->assertValid($model->password);
 
         $user = UserModel::create(

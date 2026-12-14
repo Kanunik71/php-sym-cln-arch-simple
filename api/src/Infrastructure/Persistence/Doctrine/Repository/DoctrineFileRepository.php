@@ -26,7 +26,6 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
 
         $entity = $this->fileMapper->toEntity($file, $entity);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->fileMapper->toModel($entity);
     }
@@ -64,13 +63,5 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

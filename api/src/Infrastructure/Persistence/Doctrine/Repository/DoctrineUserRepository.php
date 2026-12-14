@@ -37,7 +37,6 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
 
         $entity = $this->userMapper->toEntity($user, $entity);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->userMapper->toModel($entity);
     }
@@ -112,13 +111,5 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

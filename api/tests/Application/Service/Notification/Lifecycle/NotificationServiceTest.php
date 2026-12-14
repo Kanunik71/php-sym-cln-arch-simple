@@ -78,10 +78,10 @@ final class NotificationServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com', phone: '+79001234567');
         $preference = $this->bed->findNotificationPreference($user->getId(), NotificationTypeEnum::UserUpdated);
         $this->assertNotNull($preference);
-        $this->bed->notificationPreferenceRepository()->save($preference->update(
+        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->save($preference->update(
             enabled: false,
             channels: [NotificationChannelEnum::Email, NotificationChannelEnum::Sms],
-        ));
+        )));
 
         $mailer = new RecordingMailer();
         $sms = new RecordingSmsSender();

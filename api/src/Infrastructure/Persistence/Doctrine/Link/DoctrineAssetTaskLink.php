@@ -25,9 +25,6 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
 
     public function replace(string $assetId, array $taskIds): void
     {
-        // The parent row must exist before its links are mapped.
-        $this->entityManager->flush();
-
         $asset = $this->entityManager->find(AssetEntity::class, Uuid::fromString($assetId));
 
         if ($asset === null) {
@@ -41,8 +38,6 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
                 $this->entityReference->getReference(TaskEntity::class, Uuid::fromString($taskId)),
             );
         }
-
-        $this->flushIfNotInTransaction();
     }
 
     public function attach(string $assetId, string $taskId): void
@@ -153,12 +148,5 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
         );
 
         return $exists !== false && $exists !== null;
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

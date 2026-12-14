@@ -32,7 +32,6 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
 
         $entity = $this->taskMapper->toEntity($task, $entity, $users);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->taskMapper->toModel($entity);
     }
@@ -137,13 +136,5 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

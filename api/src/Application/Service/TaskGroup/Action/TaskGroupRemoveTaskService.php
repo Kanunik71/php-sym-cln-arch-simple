@@ -38,12 +38,15 @@ final readonly class TaskGroupRemoveTaskService
     ): TaskGroupViewModel {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
-        $this->taskGroupAccessPolicy->assertContainsTaskIo($taskGroupId, $taskId);
+        $this->taskGroupAccessPolicy->assertContainsTask(
+            $taskGroupId,
+            $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
+        );
 
         if (!$this->taskGroupTaskLink->contains($taskGroupId, $removeTaskId)) {
             return TaskGroupViewModelMapper::fromModel($taskGroup);

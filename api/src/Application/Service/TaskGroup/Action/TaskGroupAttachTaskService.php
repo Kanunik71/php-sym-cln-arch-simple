@@ -33,13 +33,15 @@ final readonly class TaskGroupAttachTaskService
     public function execute(string $userId, string $taskId, string $taskGroupId): TaskGroupViewModel
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
         $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
 
-        if ($this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
+        $contains = $this->taskGroupTaskLink->contains($taskGroupId, $taskId);
+
+        if ($contains) {
             return TaskGroupViewModelMapper::fromModel($taskGroup);
         }
 

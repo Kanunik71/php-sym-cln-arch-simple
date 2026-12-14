@@ -31,7 +31,6 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
 
         $entity = $this->mapper->toEntity($preference, $entity);
         $this->entityManager->persist($entity);
-        $this->flushIfNotInTransaction();
 
         return $this->mapper->toModel($entity);
     }
@@ -60,13 +59,5 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
         }
 
         $this->entityManager->remove($entity);
-        $this->flushIfNotInTransaction();
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }

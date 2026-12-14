@@ -138,7 +138,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $userId = $user->getId();
         $originalHash = $user->getPasswordHash();
-        $issued = $this->bed->get(RefreshTokenService::class)->issue($userId);
+        $issued = $this->bed->run(fn () => $this->bed->get(RefreshTokenService::class)->issue($userId));
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class($userId) {

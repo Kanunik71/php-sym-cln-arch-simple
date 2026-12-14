@@ -18,10 +18,10 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'refresh@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $service->issue($user->id);
+        $issued = $this->bed->run(fn () => $service->issue($user->id));
         $this->assertStringStartsWith('rt_', $issued->token);
 
-        $rotated = $service->rotate($issued->token);
+        $rotated = $this->bed->run(fn () => $service->rotate($issued->token));
         $this->assertNotNull($rotated);
         $this->assertNotSame($issued->token, $rotated->token);
         $this->assertSame($user->id, $rotated->userId);
@@ -32,12 +32,18 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'reuse@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $service->issue($user->id);
-        $rotated = $service->rotate($issued->token);
+        $issued = $this->bed->run(fn () => $service->issue($user->id));
+        $rotated = $this->bed->run(fn () => $service->rotate($issued->token));
         $this->assertNotNull($rotated);
 
-        $this->assertNull($service->rotate($issued->token), 'Reused token must be rejected.');
-        $this->assertNull($service->rotate($rotated->token), 'Family must be revoked after reuse.');
+        $this->assertNull(
+            $this->bed->run(fn () => $service->rotate($issued->token)),
+            'Reused token must be rejected.',
+        );
+        $this->assertNull(
+            $this->bed->run(fn () => $service->rotate($rotated->token)),
+            'Family must be revoked after reuse.',
+        );
     }
 
     public function testExpiredTokenIsRejected(): void
@@ -47,14 +53,14 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $service = $this->bed->get(RefreshTokenService::class);
 
         $plainToken = 'rt_expired-token';
-        $repository->save(RefreshTokenModel::create(
+        $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
             userId: $user->id,
             tokenHash: RefreshTokenService::hash($plainToken),
             familyId: UidUtils::generateString(),
             expiresAt: new DateTimeImmutable('-1 minute'),
-        ));
+        )));
 
-        $this->assertNull($service->rotate($plainToken));
+        $this->assertNull($this->bed->run(fn () => $service->rotate($plainToken)));
     }
 
     public function testRevokeInvalidatesFamily(): void
@@ -62,10 +68,10 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'logout@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $service->issue($user->id);
-        $service->revoke($issued->token);
+        $issued = $this->bed->run(fn () => $service->issue($user->id));
+        $this->bed->run(fn () => $service->revoke($issued->token));
 
-        $this->assertNull($service->rotate($issued->token));
+        $this->assertNull($this->bed->run(fn () => $service->rotate($issued->token)));
     }
 
     public function testRevokeAllForUser(): void
@@ -73,12 +79,12 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'password-change@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $first = $service->issue($user->id);
-        $second = $service->issue($user->id);
-        $service->revokeAllForUser($user->id);
+        $first = $this->bed->run(fn () => $service->issue($user->id));
+        $second = $this->bed->run(fn () => $service->issue($user->id));
+        $this->bed->run(fn () => $service->revokeAllForUser($user->id));
 
         foreach ([$first, $second] as $issued) {
-            $this->assertNull($service->rotate($issued->token));
+            $this->assertNull($this->bed->run(fn () => $service->rotate($issued->token)));
         }
     }
 
@@ -89,14 +95,14 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $service = $this->bed->get(RefreshTokenService::class);
 
         $plainToken = 'rt_cleanup-token';
-        $repository->save(RefreshTokenModel::create(
+        $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
             userId: $user->id,
             tokenHash: RefreshTokenService::hash($plainToken),
             familyId: UidUtils::generateString(),
             expiresAt: new DateTimeImmutable('-8 days'),
-        ));
+        )));
 
-        $this->assertGreaterThanOrEqual(1, $service->cleanup());
+        $this->assertGreaterThanOrEqual(1, $this->bed->run(fn () => $service->cleanup()));
         $this->assertNull($repository->findByHash(RefreshTokenService::hash($plainToken)));
     }
 }

@@ -75,10 +75,10 @@ final class UserMessageHandlerTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $preference = $this->bed->findNotificationPreference($user->getId(), NotificationTypeEnum::UserUpdated);
         $this->assertNotNull($preference);
-        $this->bed->notificationPreferenceRepository()->save($preference->update(
+        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->save($preference->update(
             enabled: false,
             channels: [NotificationChannelEnum::Email],
-        ));
+        )));
         $mailer = new RecordingMailer();
 
         $this->createHandler(UserUpdatedMessageHandler::class, $mailer)->__invoke(

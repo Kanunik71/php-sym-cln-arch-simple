@@ -46,7 +46,7 @@ final readonly class AssetCreateService
     {
         foreach ($model->taskIds as $relatedTaskId) {
             $task = $this->taskRepository->findById($relatedTaskId) ?? throw TaskNotFoundException::forPayload($relatedTaskId);
-            $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+            $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
         }
 
         return $this->process($model, $model->taskIds, $model->imageFileIds, $userId);
@@ -56,7 +56,7 @@ final readonly class AssetCreateService
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccessIo($task, $userId);
+        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
 
         return $this->process($model, [$taskId], $model->imageFileIds, $userId);
     }

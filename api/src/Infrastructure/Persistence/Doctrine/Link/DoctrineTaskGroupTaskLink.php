@@ -25,9 +25,6 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
 
     public function replace(string $taskGroupId, array $taskIds): void
     {
-        // The parent row must exist before its links are mapped.
-        $this->entityManager->flush();
-
         $taskGroup = $this->entityManager->find(TaskGroupEntity::class, Uuid::fromString($taskGroupId));
 
         if ($taskGroup === null) {
@@ -41,8 +38,6 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
                 $this->entityReference->getReference(TaskEntity::class, Uuid::fromString($taskId)),
             );
         }
-
-        $this->flushIfNotInTransaction();
     }
 
     public function attach(string $taskGroupId, string $taskId): void
@@ -109,12 +104,5 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
         );
 
         return $exists !== false && $exists !== null;
-    }
-
-    private function flushIfNotInTransaction(): void
-    {
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $this->entityManager->flush();
-        }
     }
 }
