@@ -43,6 +43,7 @@ final class TaskChangeStatusServiceTest extends DatabaseTestCase
         $this->assertCount(1, $active->users);
         $this->assertSame($activate->assignUserId, $active->users[0]->userId);
         $this->assertSame(TaskUserStatusEnum::Active, $active->users[0]->status);
+        $this->bed->relayOutbox();
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,
             predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId(),
@@ -58,6 +59,7 @@ final class TaskChangeStatusServiceTest extends DatabaseTestCase
 
         $this->assertSame($finish->status, $finished->status);
         $this->assertNotNull($finished->finishedDate);
+        $this->bed->relayOutbox();
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,
             predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId(),

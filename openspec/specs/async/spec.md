@@ -26,9 +26,25 @@ The API SHALL повторять неудачную обработку `async`-�
 - **WHEN** 3 попытки исчерпаны
 - **THEN** сообщение уходит в `failed` и далее не автоповторяется
 
+### Requirement: Transactional outbox
+
+The API SHALL записывать побочные эффекты после commit — доменные события и операции storage (`storage_purge`) — в таблицу `outbox_messages` в той же транзакции, что и изменение агрегата. Producer доставку не вызывает: таблицу читает только воркер-джоб `app:outbox:relay` (запускается планировщиком каждую секунду), который доставляет батч (`FOR UPDATE SKIP LOCKED`) и помечает строку обработанной. Доставка at-least-once; неудачная попытка остаётся в outbox с `attempts`/`last_error` и повторяется после задержки, после исчерпания попыток больше не выбирается. Обработанные строки старше retention (`app.outbox.retention_hours`) удаляются.
+
+#### Scenario: Сбой доставки после commit
+
+- **GIVEN** агрегат сохранён и интент записан в outbox
+- **WHEN** доставка (broker или storage) падает
+- **THEN** изменение агрегата остаётся в БД; интент помечается ошибкой и доставляется повтором воркера
+
+#### Scenario: Откат транзакции
+
+- **GIVEN** интент записан внутри транзакции
+- **WHEN** транзакция откатывается
+- **THEN** интент не сохраняется и не доставляется
+
 ### Requirement: Планировщик
 
-The API SHALL по расписанию `scheduler_default` выполнять только `app:files:cleanup-tmp` (cron из `SCHEDULER_FILE_CLEANUP_CRON`, по умолчанию `0 3 * * *`) и `app:auth:cleanup-refresh-tokens` (cron из `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, по умолчанию `30 3 * * *`), с политикой `processOnlyLastMissedRun`. Другие консольные команды в планировщик не регистрируются.
+The API SHALL по расписанию `scheduler_default` выполнять `app:files:cleanup-tmp` (cron из `SCHEDULER_FILE_CLEANUP_CRON`, по умолчанию `0 3 * * *`), `app:auth:cleanup-refresh-tokens` (cron из `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, по умолчанию `30 3 * * *`) и `app:outbox:relay` (каждую секунду, `RecurringMessage::every('1 second')`), с политикой `processOnlyLastMissedRun`. Другие консольные команды в планировщик не регистрируются.
 
 #### Scenario: Пропущенный запуск
 
@@ -39,7 +55,8 @@ The API SHALL по расписанию `scheduler_default` выполнять �
 ## Notes
 
 - Env: `MESSENGER_TRANSPORT_DSN`, `MESSENGER_FAILURE_TRANSPORT_DSN`, `SCHEDULER_FILE_CLEANUP_CRON`, `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`.
+- Outbox: таблица `outbox_messages` (`kind`: `dispatch_message`, `storage_purge`; payload — JSON); `payload` сообщений кодирует/декодирует `OutboxMessageMapper` по whitelist классов событий. `relay()` внутри активной транзакции ничего не доставляет — доставка принадлежит воркеру; параметры `app.outbox.batch_size`, `app.outbox.max_attempts`, `app.outbox.retry_delay_seconds`, `app.outbox.retention_hours`. Повтор события возможен (at-least-once); обработчики должны быть идемпотентны.
 - Очереди: `async` (рабочая), `failed` (dead-letter, не читается worker-ом), `sync` (`sync://`).
 - Worker `messenger-worker` в docker-compose — профиль `workers`.
 - Исполнение cron-задач: [files/cleanup](../files/cleanup/spec.md), [auth/cleanup](../auth/cleanup/spec.md); `app:task-groups:recalculate` в планировщике не зарегистрирована — [task-groups/recalculate](../task-groups/recalculate/spec.md).
-- Источники: `api/config/packages/messenger.yaml`, `api/src/Infrastructure/Messaging/**`, `api/config/services.yaml`, `docker/**`.
+- Источники: `api/config/packages/messenger.yaml`, `api/config/services.yaml`, `api/src/Infrastructure/Messaging/**`, `api/src/Infrastructure/Persistence/Doctrine/Repository/DoctrineOutboxRepository.php`, `api/src/Application/Service/Outbox/OutboxRelayService.php`, `api/src/Presentation/Console/Outbox/RelayOutboxConsole.php`, `api/src/Infrastructure/Scheduler/AppScheduleProvider.php`, `docker/**`.

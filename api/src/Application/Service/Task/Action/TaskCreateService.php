@@ -11,7 +11,6 @@ use App\Application\Model\Task\TaskModel;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
-use LogicException;
 
 final readonly class TaskCreateService
 {
@@ -37,15 +36,18 @@ final readonly class TaskCreateService
         );
 
         $savedTask = $this->transactionManager->run(
-            fn (): TaskModel => $this->taskRepository->save($task, users: []),
-        );
+            function () use ($task): TaskModel {
+                $saved = $this->taskRepository->save($task, users: []);
+                $this->taskLifecycleService->afterTaskPersisted(
+                    task: $saved,
+                    created: true,
+                );
 
-        $this->taskLifecycleService->afterTaskPersisted(
-            task: $savedTask,
-            created: true,
+                return $saved;
+            },
         );
 
         return $this->taskRepository->findView($savedTask->id)
-            ?? throw new LogicException(sprintf('Task "%s" not found after save.', $savedTask->id));
+            ?? throw TaskNotFoundException::afterGet($savedTask->id);
     }
 }

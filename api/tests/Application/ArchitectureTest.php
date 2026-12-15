@@ -26,7 +26,8 @@ use PHPUnit\Framework\TestCase;
  * the Symfony `UserInterface` contract, not through `SecurityUser`.
  *
  * The single `flush` lives in `TransactionManagerInterface::run`: repositories
- * and link adapters only persist/remove.
+ * and link adapters only persist/remove. Outbox intents are written by use cases
+ * and delivered only by the relay worker job (`app:outbox:relay`).
  */
 final class ArchitectureTest extends TestCase
 {
@@ -41,6 +42,7 @@ final class ArchitectureTest extends TestCase
      */
     private const JOB_UNIT_SERVICES = [
         'App\\Application\\Service\\File\\Lifecycle\\FileCleanupTmpService',
+        'App\\Application\\Service\\Outbox\\OutboxRelayService',
         'App\\Application\\Service\\TaskGroup\\Lifecycle\\TaskGroupRecalculationService',
     ];
 
@@ -172,6 +174,45 @@ final class ArchitectureTest extends TestCase
             [],
             $violations,
             'A use case that writes must own its transaction: inject TransactionManagerInterface and wrap the writes in run().',
+        );
+    }
+
+    public function testOnlyOutboxRelayDispatchesMessages(): void
+    {
+        $allowed = [
+            'App\\Application\\Service\\Outbox\\OutboxRelayService',
+            'App\\Infrastructure\\Messaging\\MessengerMessageBus',
+        ];
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if (!in_array($class, $allowed, true) && str_contains($source, '->dispatch(')) {
+                $violations[] = $class;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'Messages must be recorded in the outbox inside the transaction; only OutboxRelayService dispatches them.',
+        );
+    }
+
+    public function testOnlyConsoleRelaysOutbox(): void
+    {
+        $allowed = 'App\\Presentation\\Console\\Outbox\\RelayOutboxConsole';
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if ($class !== $allowed && str_contains($source, '->relay(')) {
+                $violations[] = $class;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'Use cases only write intents to the outbox; delivery belongs to the relay worker job.',
         );
     }
 

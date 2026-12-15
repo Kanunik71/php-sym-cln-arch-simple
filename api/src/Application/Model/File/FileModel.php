@@ -73,21 +73,20 @@ final readonly class FileModel
             originalName: $originalName,
             mimeType: $mimeType,
             sizeBytes: $sizeBytes,
-            storageKey: self::temporaryStorageKey($id),
+            storageKey: self::storageKey($id),
             status: FileStatusEnum::Temporary,
             createdAt: $now,
             updatedAt: $now,
         );
     }
 
-    public static function temporaryStorageKey(string $id): string
+    /**
+     * Storage key is immutable: promotion changes only the DB status, the object
+     * never moves between prefixes.
+     */
+    public static function storageKey(string $id): string
     {
-        return 'tmp/'.$id;
-    }
-
-    public static function permanentStorageKey(string $id): string
-    {
-        return 'permanent/'.$id;
+        return 'files/'.$id;
     }
 
     public function isTemporary(): bool
@@ -107,7 +106,7 @@ final readonly class FileModel
             originalName: $this->originalName,
             mimeType: $this->mimeType,
             sizeBytes: $this->sizeBytes,
-            storageKey: self::permanentStorageKey($this->id),
+            storageKey: $this->storageKey,
             status: FileStatusEnum::Permanent,
             createdAt: $this->createdAt,
             updatedAt: new DateTimeImmutable(),

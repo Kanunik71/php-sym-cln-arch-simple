@@ -40,6 +40,12 @@ final class AppScheduleProvider implements ScheduleProviderInterface
                     $this->refreshTokenCleanupCron,
                     new RunCommandMessage('app:auth:cleanup-refresh-tokens'),
                 ),
+            )
+            ->add(
+                RecurringMessage::every(
+                    '1 second',
+                    new RunCommandMessage('app:outbox:relay'),
+                ),
             );
     }
 }

@@ -17,7 +17,7 @@ final class FileUploadTmpServiceTest extends DatabaseTestCase
         $file = $this->bed->uploadTmpImage($user->getId());
 
         $this->assertSame(FileStatusEnum::Temporary, $file->status);
-        $this->assertSame('tmp/'.$file->id, $file->storageKey);
+        $this->assertSame('files/'.$file->id, $file->storageKey);
     }
 
     public function testUpdateUserPromotesAvatarFile(): void

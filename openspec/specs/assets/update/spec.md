@@ -29,4 +29,5 @@ The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `image
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
+- Реализация: `PUT` заменяет набор изображений в одной транзакции; повышение файлов меняет только статус (`files/{id}` иммутабелен); удаления storage пишутся интентом `storage_purge` в outbox и доставляются воркером `app:outbox:relay`. `DELETE` удаляет строки в транзакции и пишет `storage_purge` в outbox.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Application/Service/Asset/Action/AssetUpdateService.php`, `api/src/Application/Service/Asset/Action/AssetDeleteService.php`, `api/src/Application/Service/Asset/Lifecycle/AssetLifecycleService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

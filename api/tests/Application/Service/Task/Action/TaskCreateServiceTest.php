@@ -38,6 +38,8 @@ final class TaskCreateServiceTest extends DatabaseTestCase
         $this->assertNull($result->parentId);
         $this->assertNotEmpty($result->id);
 
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(
             TaskCreatedEvent::class,
             predicate: fn (TaskCreatedEvent $event): bool => $event->taskId === $result->id
@@ -89,6 +91,8 @@ final class TaskCreateServiceTest extends DatabaseTestCase
 
         $this->assertSame($create->name, $result->name);
         $this->assertSame($create->parentId, $result->parentId);
+
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(
             TaskCreatedEvent::class,

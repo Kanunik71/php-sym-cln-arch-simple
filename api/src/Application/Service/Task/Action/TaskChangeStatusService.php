@@ -19,7 +19,6 @@ use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
-use LogicException;
 
 final readonly class TaskChangeStatusService
 {
@@ -46,13 +45,16 @@ final readonly class TaskChangeStatusService
         [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
 
         $savedTask = $this->transactionManager->run(
-            fn (): TaskModel => $this->taskRepository->save($updatedTask, $usersToSave),
+            function () use ($updatedTask, $usersToSave): TaskModel {
+                $saved = $this->taskRepository->save($updatedTask, $usersToSave);
+                $this->taskLifecycleService->afterTaskPersisted(task: $saved);
+
+                return $saved;
+            },
         );
 
-        $this->taskLifecycleService->afterTaskPersisted(task: $savedTask);
-
         return $this->taskRepository->findView($savedTask->id)
-            ?? throw new LogicException(sprintf('Task "%s" not found after save.', $savedTask->id));
+            ?? throw TaskNotFoundException::afterGet($savedTask->id);
     }
 
     /**

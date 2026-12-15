@@ -18,25 +18,16 @@ final readonly class AssetLifecycleService
 
     public function delete(AssetModel $asset): void
     {
-        $this->purgeStorage($this->deleteRecords($asset));
+        $this->deleteRecords($asset);
     }
 
     /**
-     * Deletes asset (+ owned file DB rows). Returns storage keys to purge after DB commit.
-     *
-     * @return list<string>
+     * Deletes the asset (+ owned file DB rows) and records storage purges in the outbox.
      */
-    public function deleteRecords(AssetModel $asset): array
+    public function deleteRecords(AssetModel $asset): void
     {
         $fileIds = $this->assetRepository->listImageFileIds($asset->id);
         $this->assetRepository->delete($asset);
-
-        return $this->fileLifecycleService->deleteRecords($fileIds);
-    }
-
-    /** @param list<string> $storageKeys */
-    public function purgeStorage(array $storageKeys): void
-    {
-        $this->fileLifecycleService->purgeStorage($storageKeys);
+        $this->fileLifecycleService->deleteRecords($fileIds);
     }
 }

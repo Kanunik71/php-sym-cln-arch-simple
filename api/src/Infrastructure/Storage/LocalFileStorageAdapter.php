@@ -40,22 +40,6 @@ final readonly class LocalFileStorageAdapter implements FileStorageInterface
         }
     }
 
-    public function move(string $fromKey, string $toKey): void
-    {
-        $fromPath = $this->resolvePath($fromKey);
-        $toPath = $this->resolvePath($toKey);
-
-        if (!is_file($fromPath)) {
-            return;
-        }
-
-        $this->ensureParentDirectory($toPath);
-
-        if (!rename($fromPath, $toPath)) {
-            throw new RuntimeException(sprintf('Cannot move file from "%s" to "%s".', $fromKey, $toKey));
-        }
-    }
-
     public function delete(string $storageKey): void
     {
         $path = $this->resolvePath($storageKey);

@@ -80,7 +80,7 @@ Integration/          # один тест на контроллер, зерка�
 4. Setup состояния — snapshot-хелперы TestBed (`createUser`, `createActiveTask`, `createFinishedTask`, `createTaskGroup`, `uploadTmpImage`, …). Не менять модель в тесте методами перехода, если тест не про этот переход. Seed-хелперы пишут через `$this->bed->run(...)`; прямой `save`/`delete` в тесте тоже оборачивается в `run` — репозитории не флашат, запись вне транзакции не сохраняется.
 5. Выход Action/Query — `*ViewModel` против персистентной `*Model` (`AssertsUserModelTrait`, `AssertsTaskModelTrait`, `AssertsTaskGroupModelTrait`, `AssertsAssetModelTrait`, `AssertsAssetDetailModelTrait`). Persist: `$this->bed->clear()` + `find*ById`.
 6. User `/query` (filter/sort/pagination) — `UserSearchQueryServiceTest`. Whitelist meta без БД — `UserSearchMetaQueryServiceTest`.
-7. Async side effects: `AssertMessengerTrait::assertDispatched($eventClass, times:, predicate:)` по `messenger.transport.async`. По умолчанию транспорт после assert сбрасывается (`resetTransport: true`).
+7. Async side effects: `AssertMessengerTrait::assertDispatched($eventClass, times:, predicate:)` по `messenger.transport.async`. По умолчанию транспорт после assert сбрасывается (`resetTransport: true`). События и storage-purge пишутся в outbox внутри транзакции и доставляются воркером: в тесте перед проверкой вызови `$this->bed->relayOutbox()`.
 8. **Typed fixtures:** вход use case — `new *Model(...)`. **Не** `*Model::fromArray`, **не** хелперы с `array $overrides`. `fromArray` / `fromArrayList` — только в `Application/Model` (парсинг wire).
 
 ### Integration

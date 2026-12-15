@@ -19,6 +19,7 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
         $lifecycle = $this->bed->get(AssetLifecycleService::class);
 
         $this->bed->run(fn () => $lifecycle->delete($asset));
+        $this->bed->relayOutbox();
 
         $this->bed->clear();
         $this->assertNull($this->bed->findAssetById($assetId));

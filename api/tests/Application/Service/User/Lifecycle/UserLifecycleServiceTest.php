@@ -19,7 +19,10 @@ final class UserLifecycleServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $service = $this->bed->get(UserLifecycleService::class);
 
-        $service->afterUserPersisted($user, created: true);
+        $this->bed->run(function () use ($service, $user): void {
+            $service->afterUserPersisted($user, created: true);
+        });
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(
             UserRegisteredEvent::class,
@@ -32,7 +35,10 @@ final class UserLifecycleServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $service = $this->bed->get(UserLifecycleService::class);
 
-        $service->afterUserPersisted($user, created: false);
+        $this->bed->run(function () use ($service, $user): void {
+            $service->afterUserPersisted($user, created: false);
+        });
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(
             UserUpdatedEvent::class,

@@ -41,8 +41,8 @@ final class AssetDeleteServiceTest extends DatabaseTestCase
         );
 
         $storage = $this->bed->get(FileStorageInterface::class);
-        $temporaryKey = FileModel::temporaryStorageKey($file->id);
-        self::assertTrue($storage->exists($temporaryKey));
+        $storageKey = FileModel::storageKey($file->id);
+        self::assertTrue($storage->exists($storageKey));
 
         $this->bed->get(AssetDeleteService::class)->execute(
             userId: $user->getId(),
@@ -51,6 +51,9 @@ final class AssetDeleteServiceTest extends DatabaseTestCase
 
         $this->bed->clear();
         $this->assertNull($this->bed->findAssetById($asset->id));
-        self::assertFalse($storage->exists($temporaryKey));
+        self::assertTrue($storage->exists($storageKey), 'Purge is a durable intent, delivered by the relay.');
+
+        $this->bed->relayOutbox();
+        self::assertFalse($storage->exists($storageKey));
     }
 }

@@ -8,7 +8,7 @@ use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEve
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Messaging\MessageBusInterface;
+use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -23,7 +23,7 @@ final readonly class TaskDeleteService
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private AssetTaskLinkInterface $assetTaskLink,
-        private MessageBusInterface $messageBus,
+        private OutboxRepositoryInterface $outbox,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -46,16 +46,14 @@ final readonly class TaskDeleteService
                 $this->detachFromAssets($taskId, $affectedAssetIds);
 
                 $this->taskRepository->delete($task);
+
+                if ($affectedGroupIds !== []) {
+                    $this->outbox->addMessage(new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                        taskGroupIds: $affectedGroupIds,
+                    ));
+                }
             },
         );
-
-        if ($affectedGroupIds === []) {
-            return;
-        }
-
-        $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
-            taskGroupIds: $affectedGroupIds,
-        ));
     }
 
     /**

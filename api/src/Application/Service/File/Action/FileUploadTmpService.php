@@ -40,19 +40,20 @@ final readonly class FileUploadTmpService
             sizeBytes: $sizeBytes,
         );
 
-        $file = $this->transactionManager->run(
-            fn (): FileModel => $this->fileRepository->save($file),
-        );
+        // Object first, then metadata: a failed write leaves no DB row, a failed
+        // insert leaves at most an orphan object.
+        $this->fileStorage->write($file->storageKey, $contents);
 
         try {
-            $this->fileStorage->write($file->storageKey, $contents);
-        } catch (Throwable $exception) {
-            // The row is committed: compensate it so a broken upload leaves no record.
-            $this->transactionManager->run(
-                function () use ($file): void {
-                    $this->fileRepository->delete($file);
-                },
+            $file = $this->transactionManager->run(
+                fn (): FileModel => $this->fileRepository->save($file),
             );
+        } catch (Throwable $exception) {
+            try {
+                $this->fileStorage->delete($file->storageKey);
+            } catch (Throwable) {
+                // Orphan object is harmless; cleanup removes unreferenced keys.
+            }
 
             throw $exception;
         }

@@ -70,6 +70,8 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $this->assertNotNull($persisted);
         $this->assertUserModelMatches($persisted, $result);
 
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(
             UserUpdatedEvent::class,
             predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId(),

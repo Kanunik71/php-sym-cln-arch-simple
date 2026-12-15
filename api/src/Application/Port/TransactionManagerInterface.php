@@ -21,4 +21,7 @@ interface TransactionManagerInterface
      * @return T
      */
     public function run(callable $operation): mixed;
+
+    /** Whether a transaction is currently open (outermost or nested). */
+    public function isActive(): bool;
 }

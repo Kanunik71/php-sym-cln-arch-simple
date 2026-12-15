@@ -26,10 +26,10 @@ final readonly class AssetDeleteService
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
-        $storageKeys = $this->transactionManager->run(
-            fn (): array => $this->assetLifecycleService->deleteRecords($asset),
+        $this->transactionManager->run(
+            function () use ($asset): void {
+                $this->assetLifecycleService->deleteRecords($asset);
+            },
         );
-
-        $this->assetLifecycleService->purgeStorage($storageKeys);
     }
 }

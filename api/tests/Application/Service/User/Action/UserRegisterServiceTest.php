@@ -42,6 +42,8 @@ final class UserRegisterServiceTest extends DatabaseTestCase
             $this->bed->findNotificationPreference($result->id, NotificationTypeEnum::UserUpdated),
         );
 
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(
             UserRegisteredEvent::class,
             predicate: static fn (UserRegisteredEvent $event): bool => $event->userId === $result->id,

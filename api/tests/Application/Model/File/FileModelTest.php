@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 
 final class FileModelTest extends TestCase
 {
-    public function testCreateTemporaryUsesTmpStorageKey(): void
+    public function testCreateTemporaryUsesFilesStorageKey(): void
     {
         $file = FileModel::createTemporary(
             ownerId: 'user-1',
@@ -21,10 +21,11 @@ final class FileModelTest extends TestCase
         );
 
         $this->assertSame(FileStatusEnum::Temporary, $file->status);
-        $this->assertSame('tmp/'.$file->id, $file->storageKey);
+        $this->assertSame(FileModel::storageKey($file->id), $file->storageKey);
+        $this->assertSame('files/'.$file->id, $file->storageKey);
     }
 
-    public function testPromotedToPermanentMovesStorageKey(): void
+    public function testPromotedToPermanentKeepsStorageKey(): void
     {
         $file = FileModel::createTemporary(
             ownerId: 'user-1',
@@ -36,7 +37,7 @@ final class FileModelTest extends TestCase
         $promoted = $file->promotedToPermanent();
 
         $this->assertSame(FileStatusEnum::Permanent, $promoted->status);
-        $this->assertSame('permanent/'.$file->id, $promoted->storageKey);
+        $this->assertSame($file->storageKey, $promoted->storageKey);
         $this->assertSame(FileStatusEnum::Temporary, $file->status);
     }
 

@@ -7,23 +7,26 @@ namespace App\Application\Service\User\Lifecycle;
 use App\Application\Event\User\UserRegisteredEvent;
 use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Model\User\UserModel;
-use App\Application\Port\Messaging\MessageBusInterface;
+use App\Application\Port\Outbox\OutboxRepositoryInterface;
 
 final readonly class UserLifecycleService
 {
     public function __construct(
-        private MessageBusInterface $messageBus,
+        private OutboxRepositoryInterface $outbox,
     ) {
     }
 
+    /**
+     * Records the user event in the outbox; called inside the write transaction.
+     */
     public function afterUserPersisted(UserModel $user, bool $created = false): void
     {
         if ($created) {
-            $this->messageBus->dispatch(new UserRegisteredEvent(userId: $user->id));
+            $this->outbox->addMessage(new UserRegisteredEvent(userId: $user->id));
 
             return;
         }
 
-        $this->messageBus->dispatch(new UserUpdatedEvent(userId: $user->id));
+        $this->outbox->addMessage(new UserUpdatedEvent(userId: $user->id));
     }
 }

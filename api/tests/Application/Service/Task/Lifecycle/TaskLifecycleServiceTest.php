@@ -21,7 +21,10 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
         $service = $this->bed->get(TaskLifecycleService::class);
         $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Learn Symfony');
 
-        $service->afterTaskPersisted(task: $task, created: true);
+        $this->bed->run(function () use ($service, $task): void {
+            $service->afterTaskPersisted(task: $task, created: true);
+        });
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(
             TaskCreatedEvent::class,
@@ -47,7 +50,10 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
             id: $task->getId(),
         );
 
-        $service->afterTaskPersisted(task: $finishedTask);
+        $this->bed->run(function () use ($service, $finishedTask): void {
+            $service->afterTaskPersisted(task: $finishedTask);
+        });
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,

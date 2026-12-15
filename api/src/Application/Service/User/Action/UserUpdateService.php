@@ -6,7 +6,6 @@ namespace App\Application\Service\User\Action;
 
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Mapper\User\UserViewModelMapper;
-use App\Application\Model\File\FileStorageChangesModel;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserModel;
@@ -72,31 +71,25 @@ final readonly class UserUpdateService
             phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
         );
 
-        /**
-         * @var array{0: UserModel, 1: FileStorageChangesModel} $result
-         */
-        $result = $this->transactionManager->run(
-            function () use ($profile, $model, $user, $userId): array {
+        $updatedUser = $this->transactionManager->run(
+            function () use ($profile, $model, $user, $userId): UserModel {
                 $updated = $this->userRepository->save($profile);
 
                 if ($model->password !== null) {
                     $this->refreshTokenService->revokeAllForUser($userId);
                 }
 
-                $changes = $this->fileLifecycleService->syncFileIds(
+                $this->fileLifecycleService->syncFileIds(
                     $user->getAllFileIds(),
                     $updated->getAllFileIds(),
                     $userId,
                 );
 
-                return [$updated, $changes];
+                $this->userLifecycleService->afterUserPersisted($updated, created: false);
+
+                return $updated;
             },
         );
-        [$updatedUser, $changes] = $result;
-
-        $this->fileLifecycleService->applyChanges($changes);
-
-        $this->userLifecycleService->afterUserPersisted($updatedUser, created: false);
 
         return UserViewModelMapper::fromModel($updatedUser, $this->fileDownloadUrlProvider);
     }

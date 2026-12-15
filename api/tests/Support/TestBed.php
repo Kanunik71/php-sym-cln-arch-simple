@@ -15,6 +15,7 @@ use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
+use App\Application\Service\Outbox\OutboxRelayService;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\ContainerUtils;
 use App\Tests\Support\Trait\TestBed\AssetTestBedTrait;
@@ -97,6 +98,14 @@ final class TestBed
     public function clear(): void
     {
         $this->em->clear();
+    }
+
+    /**
+     * Runs the outbox relay worker once — the same pass the scheduled worker makes.
+     */
+    public function relayOutbox(): int
+    {
+        return $this->get(OutboxRelayService::class)->relay();
     }
 
     /**

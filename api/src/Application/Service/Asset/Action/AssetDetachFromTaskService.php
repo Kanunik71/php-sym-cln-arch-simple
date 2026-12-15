@@ -43,18 +43,16 @@ final readonly class AssetDetachFromTaskService
 
         $taskIds = $this->assetTaskLink->listTaskIds($asset->id);
 
-        $storageKeys = $this->transactionManager->run(
-            function () use ($asset, $taskId, $taskIds): array {
+        $this->transactionManager->run(
+            function () use ($asset, $taskId, $taskIds): void {
                 if (count($taskIds) === 1) {
-                    return $this->assetLifecycleService->deleteRecords($asset);
+                    $this->assetLifecycleService->deleteRecords($asset);
+
+                    return;
                 }
 
                 $this->assetTaskLink->detach($asset->id, $taskId);
-
-                return [];
             },
         );
-
-        $this->assetLifecycleService->purgeStorage($storageKeys);
     }
 }

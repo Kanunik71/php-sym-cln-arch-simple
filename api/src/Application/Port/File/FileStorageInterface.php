@@ -9,8 +9,6 @@ interface FileStorageInterface
     /** @param resource|string $contents */
     public function write(string $storageKey, mixed $contents): void;
 
-    public function move(string $fromKey, string $toKey): void;
-
     public function delete(string $storageKey): void;
 
     public function exists(string $storageKey): bool;

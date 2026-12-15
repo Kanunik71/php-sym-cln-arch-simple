@@ -7,6 +7,10 @@ parameters:
     app.refresh_token.ttl_seconds: 2592000
     app.refresh_token.cleanup_retention_seconds: 604800
     app.cache.task_group_summary_ttl_seconds: 60
+    app.outbox.batch_size: 100
+    app.outbox.max_attempts: 10
+    app.outbox.retry_delay_seconds: 60
+    app.outbox.retention_hours: 168
     scheduler_file_cleanup_cron_default: '0 3 * * *'
     app.scheduler.file_cleanup_cron: '%env(default:scheduler_file_cleanup_cron_default:SCHEDULER_FILE_CLEANUP_CRON)%'
     scheduler_refresh_token_cleanup_cron_default: '30 3 * * *'
@@ -91,6 +95,16 @@ services:
 
     App\Application\Port\Messaging\MessageBusInterface:
         alias: App\Infrastructure\Messaging\MessengerMessageBus
+
+    App\Application\Port\Outbox\OutboxRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
+
+    App\Application\Service\Outbox\OutboxRelayService:
+        arguments:
+            $batchSize: '%app.outbox.batch_size%'
+            $maxAttempts: '%app.outbox.max_attempts%'
+            $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
+            $retentionHours: '%app.outbox.retention_hours%'
 
     App\Application\Port\TaskGroup\TaskGroupLockInterface:
         alias: App\Infrastructure\Lock\TaskGroupLock

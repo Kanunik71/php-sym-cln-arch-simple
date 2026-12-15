@@ -44,24 +44,17 @@ final readonly class UserDeleteService
 
         $this->userAccessPolicy->assertSelfAccess($userId, $currentUserId);
 
-        $storageKeys = $this->transactionManager->run(
-            function () use ($userId, $user): array {
-                return $this->deleteDatabaseRecords($userId, $user);
+        $this->transactionManager->run(
+            function () use ($userId, $user): void {
+                $this->deleteDatabaseRecords($userId, $user);
             },
         );
-
-        $this->fileLifecycleService->purgeStorage($storageKeys);
     }
 
-    /**
-     * @return list<string> storage keys to purge after commit
-     */
-    private function deleteDatabaseRecords(string $userId, UserModel $user): array
+    private function deleteDatabaseRecords(string $userId, UserModel $user): void
     {
-        $storageKeys = [];
-
         foreach ($this->assetRepository->listByOwnerId($userId) as $asset) {
-            $storageKeys = [...$storageKeys, ...$this->assetLifecycleService->deleteRecords($asset)];
+            $this->assetLifecycleService->deleteRecords($asset);
         }
 
         $deletedTaskIds = [];
@@ -88,14 +81,12 @@ final readonly class UserDeleteService
         }
 
         foreach ($this->fileRepository->listByOwnerId($userId) as $file) {
-            $storageKeys = [...$storageKeys, ...$this->fileLifecycleService->deleteRecords([$file->id])];
+            $this->fileLifecycleService->deleteRecords([$file->id]);
         }
 
         $this->taskGroupRepository->deleteByOwnerId($userId);
 
         $this->refreshTokenRepository->deleteAllForUser($userId);
         $this->userRepository->delete($user);
-
-        return $storageKeys;
     }
 }

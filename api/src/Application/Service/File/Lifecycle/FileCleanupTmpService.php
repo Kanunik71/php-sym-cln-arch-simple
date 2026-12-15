@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Application\Service\File\Lifecycle;
 
 use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\TransactionManagerInterface;
 use DateInterval;
 use DateTimeImmutable;
@@ -14,7 +13,7 @@ final readonly class FileCleanupTmpService
 {
     public function __construct(
         private FileRepositoryInterface $fileRepository,
-        private FileStorageInterface $fileStorage,
+        private FileLifecycleService $fileLifecycleService,
         private TransactionManagerInterface $transactionManager,
         private int $tmpTtlHours,
     ) {
@@ -29,10 +28,9 @@ final readonly class FileCleanupTmpService
         foreach ($expiredFiles as $file) {
             $this->transactionManager->run(
                 function () use ($file): void {
-                    $this->fileRepository->delete($file);
+                    $this->fileLifecycleService->deleteRecords([$file->id]);
                 },
             );
-            $this->fileStorage->delete($file->storageKey);
             ++$deletedCount;
         }
 

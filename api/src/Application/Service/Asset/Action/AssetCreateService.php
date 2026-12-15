@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Action;
 
+use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
-use App\Application\Model\File\FileStorageChangesModel;
-use App\Application\Model\File\FileStorageMoveModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
@@ -19,7 +18,6 @@ use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
-use LogicException;
 
 final readonly class AssetCreateService
 {
@@ -84,21 +82,17 @@ final readonly class AssetCreateService
 
         $this->fileLifecycleService->assertFilesExist($imageFileIds);
 
-        /** @var array{0: AssetModel, 1: list<FileStorageMoveModel>} $result */
-        $result = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $imageFileIds, $userId): array {
+        $savedAsset = $this->transactionManager->run(
+            function () use ($asset, $taskIds, $imageFileIds, $userId): AssetModel {
                 $saved = $this->assetRepository->save($asset, imageFileIds: $imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $moves = $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
+                $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
 
-                return [$saved, $moves];
+                return $saved;
             },
         );
-        [$savedAsset, $moves] = $result;
-
-        $this->fileLifecycleService->applyChanges(new FileStorageChangesModel(moves: $moves));
 
         return $this->assetRepository->findView($savedAsset->id)
-            ?? throw new LogicException(sprintf('Asset "%s" not found after save.', $savedAsset->id));
+            ?? throw AssetNotFoundException::afterGet($savedAsset->id);
     }
 }

@@ -75,17 +75,23 @@ Application/
 - `Policy`, `Mapper`, `Cache` use case не вызывают.
 - Транзакцию открывает вход — use case или job; Service участвует в чужой
   транзакции и `TransactionManagerInterface` не использует. Side effects
-  (messenger, cache, object storage) — после commit, на уровне самого внешнего
-  входа.
+  (messenger, object storage) — durable-интенты в outbox **внутри** транзакции
+  (`OutboxRepositoryInterface`); доставляет их только воркер-джоб
+  `app:outbox:relay` (`OutboxRelayService::relay()`, планировщик — раз в
+  секунду). Use case и Service доставку не вызывают; внешний мир
+  (storage/messenger) видит изменение после доставки воркером. Cache
+  (`CacheInterface`) — best-effort после commit, в outbox не идёт.
 - `TransactionManagerInterface::run` — единственное место flush и commit:
   внешний вызов выполняет операцию, затем один `flush` и `commit`; вложенный
   вызов присоединяется к активной транзакции и не открывает новую. Репозитории
   и link-адаптеры только `persist`/`remove` и не флашат никогда — вне `run`
-  запись не сохраняется.
+  запись не сохраняется. `isActive()` отличает вложенный вызов: `relay()` внутри
+  активной транзакции — no-op.
 - Единственное исключение из «Service не открывает транзакцию» — job-юнит,
   который обрабатывает данные батчами: Console/MessageHandler входит в Service,
   а Service открывает по одной транзакции на батч (`TaskGroupRecalculationService`,
-  `FileCleanupTmpService`). Длинная транзакция на весь обход запрещена.
+  `FileCleanupTmpService`, `OutboxRelayService`). Длинная транзакция на весь
+  обход запрещена.
 - У метода Service один класс входов: если его зовут из use case, его не
   зовёт Console/MessageHandler, и наоборот — иначе Policy проверяется через
   раз.
@@ -226,9 +232,10 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
   сигнатуре. Сборка критериев из `array` — забота Infrastructure, не Service.
 - Не заводить новый тип «под одну колонку», если хватает скаляра или уже
   существующей Model.
-- `Port/Messaging/MessageBusInterface` — единственный вход Application в async:
-  `dispatch(object $message): void`. Application не знает о Symfony Messenger;
-  адаптер — в Infrastructure.
+- `Port/Messaging/MessageBusInterface` — порт async-доставки; Application пишет
+  события в `Port/Outbox/OutboxRepositoryInterface` внутри транзакции, а
+  `dispatch` вызывает только `OutboxRelayService` (воркер `app:outbox:relay`).
+  Application не знает о Symfony Messenger; адаптер — в Infrastructure.
 
 ```php
 // ✅ порт говорит на языке Application
@@ -277,7 +284,8 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 
 **Event / Exception.**
 
-- Event диспатчит Lifecycle или use case — через Port `MessageBusInterface`.
+- Event пишут Lifecycle или use case в outbox (`OutboxRepositoryInterface`)
+  внутри транзакции; доставляет воркер `app:outbox:relay`.
   Обработчик очереди — Infrastructure `*MessageHandler`, не Action.
 - Нормализация payload — в конструкторе Event: одинаковый набор значений даёт
   одинаковое сообщение (`ArrayUtils::uniqueSorted`).
@@ -317,7 +325,7 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 
 1. Policy — доступ и предусловия.
 2. Удалить / отвязать / переназначить дочерние агрегаты и owned-коллекции.
-3. Side effects вне БД (object storage, cache, события) — **после commit**.
+3. Side effects вне БД (object storage, события) — интенты outbox внутри транзакции, доставка воркером `app:outbox:relay`; cache — best-effort после commit.
 
 Правила:
 
@@ -330,16 +338,18 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 - `cascade remove` / `orphanRemoval` допустимы только внутри одного агрегата
   (детали mapping — Infrastructure).
 - Несколько записей в одном use case — в `TransactionManagerInterface::run`.
-  Object storage, cache и messenger — после commit.
+  Object storage и messenger — интенты outbox внутри той же транзакции; cache —
+  после commit.
 - FK `RESTRICT` / violation — сигнал, что use case неполный, а не повод включить
   cascade.
 
 ```php
-// ✅ БД в транзакции, внешний мир — после коммита
-$keys = $this->transactionManager->run(
-    fn (): array => $this->deleteAggregateWithChildren($id),
+// ✅ БД в транзакции, storage-интенты в outbox — доставка воркером
+$this->transactionManager->run(
+    function () use ($id): void {
+        $this->lifecycle->deleteRecords($id);
+    },
 );
-$this->lifecycle->purgeStorage($keys);
 
 // ❌ удаление ребёнка другого агрегата делегировано БД
 #[ORM\ManyToOne(targetEntity: Bar::class, onDelete: 'CASCADE')]
@@ -441,7 +451,7 @@ $service->execute($request->getPayload());
 
 1. Use case — `Action`/`Query`; вход — `execute`, выход — response Model \| void
 2. Граница входа: Controller → Action/Query, job (Console/MessageHandler) → Service; Service не зовёт use case
-3. Транзакцию открывает вход (use case или job); Service участвует, но не открывает (исключение — job-юнит: по транзакции на батч); `flush` — один раз в конце `run`
+3. Транзакцию открывает вход (use case или job); Service участвует, но не открывает (исключение — job-юнит: по транзакции на батч); `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант
@@ -449,7 +459,7 @@ $service->execute($request->getPayload());
 8. Policy не читает данные (Repository/Port/cache/filesystem/HTTP) — факты передаёт use case; Policy не персистит
 9. Delete — явные дети и side effects; cascade только внутри агрегата
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
-11. Async ставит Application-событие через `Port\Messaging\MessageBusInterface`, выполняет Service или `*MessageHandler`
+11. Async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayService`), обработчик — Service или `*MessageHandler`
 12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
 13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
 

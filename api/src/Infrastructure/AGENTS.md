@@ -88,6 +88,8 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 **Транзакция и flush.** Репозиторий не владеет ни транзакцией, ни flush: `save`/`delete` только `persist`/`remove`. Единственный flush — в `TransactionManagerInterface::run` перед `commit`: один flush на юнит работы, даже если в нём несколько `save`. Вне `run` запись не сохраняется, поэтому любой write-путь (use case, job, тест) открывает транзакцию. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
 
+**Outbox.** `outbox_messages` — durable-журнал post-commit эффектов (`dispatch_message`, `storage_purge`). `DoctrineOutboxRepository::add*` пишет `persist`-ом в транзакции агрегата (тот же единственный flush); `Application\Service\Outbox\OutboxRelayService` вызывает только job `app:outbox:relay` (планировщик — раз в секунду), забирает батч raw SQL (`FOR UPDATE SKIP LOCKED`) и доставляет через порты. Обработанные строки старше `app.outbox.retention_hours` удаляются в том же проходе. Payload — JSON, кодирует/декодирует `OutboxMessageMapper` (whitelist классов событий). Доставка at-least-once: `delete` storage идемпотентен, повтор события возможен.
+
 **Межагрегатные связи.** Owned-дети агрегата (`asset_files`, `task_users`) пишет `save` через ORM. Связи между корнями (`asset_task`, `task_group_task`) — отдельные адаптеры `Link/`, порт `*TaskLinkInterface`: `replace(taskIds)` задаёт полный набор через ORM-коллекцию (работает и для нового агрегата: `persist` в том же юните кладёт корень в identity map, а ORM вставляет строки сущностей до collection-updates), `attach`/`detach` — raw upsert/delete, идемпотентные при гонке. Link-адаптер, как и репозиторий, не флашит: raw-запись выполняется сразу в текущей транзакции и требует, чтобы строка корня уже была в БД. После raw-записи адаптер забывает затронутый корень через `DoctrineIdentityMap`: иначе следующий read в том же юните работы вернёт из identity map устаревшую коллекцию. Не смешивать raw-запись связи и `save` того же агрегата в одном юните работы.
 
 **Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
@@ -147,7 +149,7 @@ private Collection $assetFiles;
 ```
 
 Side effects (object storage, cache, events) **никогда** не делегировать БД-cascade — только Application.
-Эталон: `AssetLifecycleService::delete` → `deleteRecords` (БД) и `FileLifecycleService::purgeStorage` после commit.
+Эталон: `AssetLifecycleService::deleteRecords` (БД + интент `storage_purge` в outbox), доставка storage — после commit через `OutboxRelayService`.
 
 Межагрегатные связи Application отвязывает **явно, до `delete()`**: `TaskDeleteService`
 снимает связь с группами и ассетами и удаляет задачу в одной транзакции — иначе

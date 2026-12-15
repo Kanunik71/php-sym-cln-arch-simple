@@ -22,5 +22,5 @@ The API SHALL удалять только `Temporary` файлы старше 24
 ## Notes
 
 - Состав файла — в [files](../spec.md); планировщик — в [async](../../async/spec.md).
-- Реализация: при очистке запись в storage удаляется раньше строки БД.
+- Реализация: при очистке строка БД удаляется в транзакции, удаление записи storage — интент `storage_purge` в outbox (доставляет воркер `app:outbox:relay`).
 - Источники: `api/src/Presentation/Console/File/CleanupTmpFilesConsole.php`, `api/src/Application/Service/File/Lifecycle/FileCleanupTmpService.php`.

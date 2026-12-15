@@ -45,6 +45,8 @@ final class TaskGroupCreateServiceTest extends DatabaseTestCase
             $this->bed->taskGroupTaskLink()->contains($result->id, $otherTask->getId()),
         );
 
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(
             TaskGroupRecalculationByGroupIdsRequestedEvent::class,
             predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->taskGroupIds === [$result->id],
@@ -65,6 +67,8 @@ final class TaskGroupCreateServiceTest extends DatabaseTestCase
 
         $this->assertSame($create->name, $result->name);
         $this->assertSame($user->getId(), $result->ownerId);
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(TaskGroupRecalculationByGroupIdsRequestedEvent::class, times: 0);
     }
 

@@ -11,7 +11,7 @@ use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Port\Messaging\MessageBusInterface;
+use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -24,7 +24,7 @@ final readonly class TaskGroupCreateService
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
-        private MessageBusInterface $messageBus,
+        private OutboxRepositoryInterface $outbox,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -51,15 +51,15 @@ final readonly class TaskGroupCreateService
                 $saved = $this->taskGroupRepository->save($taskGroup);
                 $this->taskGroupTaskLink->replace($saved->id, $taskIds);
 
+                if ($taskIds !== []) {
+                    $this->outbox->addMessage(new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                        taskGroupIds: [$saved->id],
+                    ));
+                }
+
                 return $saved;
             },
         );
-
-        if ($taskIds !== []) {
-            $this->messageBus->dispatch(new TaskGroupRecalculationByGroupIdsRequestedEvent(
-                taskGroupIds: [$savedTaskGroup->id],
-            ));
-        }
 
         return TaskGroupViewModelMapper::fromModel($savedTaskGroup);
     }

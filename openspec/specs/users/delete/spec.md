@@ -34,3 +34,4 @@ The API SHALL отвечать `403` с `codeId = UNAUTHORIZED_USER_ACCESS` на
 
 - Событие `UserUpdatedEvent` при удалении не публикуется — см. [notifications](../../notifications/spec.md).
 - Ограничение self — см. [update](../update/spec.md); правила валидации профиля — там же.
+- Реализация: удаление строк идёт одной транзакцией; удаление файлов из storage — интенты `storage_purge` в outbox, доставляет воркер `app:outbox:relay`.

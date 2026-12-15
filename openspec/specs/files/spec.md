@@ -42,11 +42,11 @@ The API SHALL хранить файлы в локальном каталоге �
 
 ## Notes
 
-- storage: `LocalFileStorageAdapter` (`FileStorageInterface`: `write`, `readStream`, `move`, `delete`); ключи `tmp/{id}` и `permanent/{id}`; каталог `app.file_storage.path`, вне `public/`, UUID без подписи не скачивается.
-- `attachFiles()` повышает `Temporary → Permanent`; `syncFileIds(old, new)` — array_diff: добавить/удалить (удалённый файл стирается и из storage). При ошибке записи в storage после `save` — компенсация: строка БД удаляется.
-- Ошибка чтения/записи storage — `500`.
+- storage: `LocalFileStorageAdapter` (`FileStorageInterface`: `write`, `readStream`, `delete`, `exists`); ключ иммутабелен — `files/{id}` (объект не перемещается); строки, созданные до этой схемы, могут иметь `tmp/{id}`/`permanent/{id}`; каталог `app.file_storage.path`, вне `public/`, UUID без подписи не скачивается.
+- `attachFiles()` повышает `Temporary → Permanent` (только статус в БД); `syncFileIds(old, new)` — array_diff: добавить/удалить (удалённый файл стирается и из storage). При загрузке объект пишется первым, затем строка БД; при ошибке вставки объект удаляется best-effort.
+- Ошибка чтения storage — `500`; ошибка доставки `storage_purge` запрос не роняет — интент помечается ошибкой в outbox и повторяется воркером.
 - Реализация: MIME-тип берётся из заголовка клиента, при пустом — по расширению имени файла; содержимое файла не проверяется.
-- Реализация: при очистке временных файлов запись в storage удаляется раньше строки БД.
-- Реализация: повышение файла до постоянного выполняется как `move` в storage с последующим `save` в БД, без общей транзакции.
+- Реализация: при очистке временных файлов строка БД удаляется в транзакции, удаление из storage — интент `storage_purge` в outbox (доставляет воркер `app:outbox:relay`).
+- Реализация: `purge` при удалении — интент `storage_purge` в outbox внутри транзакции; доставляет воркер `app:outbox:relay` (at-least-once).
 - Реализация: `Content-Disposition` подставляет исходное имя файла без экранирования кавычек и переводов строк.
 - Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/Service/File/**`, `api/src/Policy/File/**`, `api/src/Infrastructure/Storage/LocalFileStorageAdapter.php`, `api/tests/Integration/File/FileControllerTest.php`.

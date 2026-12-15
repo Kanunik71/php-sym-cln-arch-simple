@@ -73,6 +73,8 @@ final class TaskDeleteServiceTest extends DatabaseTestCase
             userId: $owner->getId(),
         );
 
+        $this->bed->relayOutbox();
+
         $this->assertDispatched(
             TaskGroupRecalculationByGroupIdsRequestedEvent::class,
             predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->taskGroupIds === [$group->getId()],
@@ -88,6 +90,8 @@ final class TaskDeleteServiceTest extends DatabaseTestCase
             taskId: $task->getId(),
             userId: $owner->getId(),
         );
+
+        $this->bed->relayOutbox();
 
         $this->assertDispatched(TaskGroupRecalculationByGroupIdsRequestedEvent::class, times: 0);
     }

@@ -46,4 +46,9 @@ final readonly class DoctrineTransactionManager implements TransactionManagerInt
             throw $exception;
         }
     }
+
+    public function isActive(): bool
+    {
+        return $this->entityManager->getConnection()->isTransactionActive();
+    }
 }

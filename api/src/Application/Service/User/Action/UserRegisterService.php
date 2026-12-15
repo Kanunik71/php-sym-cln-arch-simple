@@ -46,10 +46,13 @@ final readonly class UserRegisterService
         );
 
         $savedUser = $this->transactionManager->run(
-            fn (): UserModel => $this->userRepository->save($user),
-        );
+            function () use ($user): UserModel {
+                $saved = $this->userRepository->save($user);
+                $this->userLifecycleService->afterUserPersisted($saved, created: true);
 
-        $this->userLifecycleService->afterUserPersisted($savedUser, created: true);
+                return $saved;
+            },
+        );
 
         return UserRegisterModelMapper::fromModel($savedUser);
     }

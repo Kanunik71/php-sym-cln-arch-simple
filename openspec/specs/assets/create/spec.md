@@ -26,16 +26,16 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **WHEN** создание
 - **THEN** `400 VALIDATION_ERROR`
 
-#### Scenario: Порядок прикрепления файлов относительно сохранения
-- **GIVEN** в `imageFileIds` передан существующий файл, прикрепление которого отклонено (чужой файл или ошибка storage)
+#### Scenario: Отказ прикрепления файла откатывает создание
+- **GIVEN** в `imageFileIds` передан существующий файл, прикрепление которого отклонено (чужой файл)
 - **WHEN** создание ассета
-- **THEN** ассет уже сохранён и остаётся в БД; ошибка прикрепления не откатывает сохранение
-- **Covers:** `tests/Application/Service/Asset/Action/AssetCreateServiceTest::testKeepsAssetSavedWhenFileAttachFails`
+- **THEN** транзакция откатывается; ассет не создан
+- **Covers:** `tests/Application/Service/Asset/Action/AssetCreateServiceTest::testRollsBackAssetWhenFileAttachFails`
 
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
-- Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `400`, ассет не создаётся. Ошибка прикрепления уже существующего файла (storage/БД) ассет не откатывает.
-- Реализация: сохранение ассета и прикрепление файлов идут последовательно, без общей транзакции — при сбое прикрепления ассет остаётся сохранённым.
+- Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `400`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
+- Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
 - Реализация: повторяющиеся `taskIds` не отбрасываются — в БД связь хранится один раз, но в ответе `taskIds` задача присутствует столько раз, сколько указано в запросе.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Action/AssetCreateService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.
