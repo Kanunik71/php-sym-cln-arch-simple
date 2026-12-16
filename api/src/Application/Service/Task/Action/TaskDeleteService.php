@@ -32,7 +32,7 @@ final readonly class TaskDeleteService
     {
         $this->transactionManager->run(
             function () use ($taskId, $userId): void {
-                $task = $this->taskRepository->lockByIds([$taskId])[$taskId]
+                $task = $this->taskRepository->lockForUpdateByIds([$taskId])[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);

@@ -147,7 +147,7 @@ final readonly class FileLifecycleService
             return [];
         }
 
-        return $this->fileRepository->lockByIds($fileIds);
+        return $this->fileRepository->lockForUpdateByIds($fileIds);
     }
 
     private function promote(FileModel $file): void

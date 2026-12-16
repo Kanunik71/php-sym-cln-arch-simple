@@ -31,14 +31,14 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             $this->assertLockTimesOut(
                 fn () => $this->bed->run(function () use ($tasks, $task): void {
                     $this->setLockTimeout();
-                    $tasks->lockReferencedByIds([$task->id]);
+                    $tasks->lockForKeyShareByIds([$task->id]);
                 }),
             );
         } finally {
             $other->rollBack();
         }
 
-        $locked = $this->bed->run(fn () => $tasks->lockReferencedByIds([$task->id]));
+        $locked = $this->bed->run(fn () => $tasks->lockForKeyShareByIds([$task->id]));
         self::assertSame([$task->id], array_keys($locked));
         self::assertSame($task->id, $locked[$task->id]->id);
     }
@@ -50,11 +50,11 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
         $tasks = $this->bed->taskRepository();
         $missingId = UidUtils::nil();
 
-        $lockedById = $this->bed->run(fn () => $tasks->lockByIds([$missingId, $task->id, $task->id]));
+        $lockedById = $this->bed->run(fn () => $tasks->lockForUpdateByIds([$missingId, $task->id, $task->id]));
         self::assertSame([$task->id], array_keys($lockedById));
 
         $lockedReferencedById = $this->bed->run(
-            fn () => $tasks->lockReferencedByIds([$task->id, $missingId]),
+            fn () => $tasks->lockForKeyShareByIds([$task->id, $missingId]),
         );
         self::assertSame([$task->id], array_keys($lockedReferencedById));
     }
@@ -99,7 +99,7 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             $this->assertLockTimesOut(
                 fn () => $this->bed->run(function () use ($tasks, $task): void {
                     $this->setLockTimeout();
-                    $tasks->lockByIds([$task->id]);
+                    $tasks->lockForUpdateByIds([$task->id]);
                 }),
             );
         } finally {

@@ -41,11 +41,11 @@ final readonly class TaskChangeStatusService
         $savedTask = $this->transactionManager->run(
             function () use ($model, $status, $assignUserId, $taskId, $userId): TaskModel {
                 if ($assignUserId !== null) {
-                    $this->userRepository->lockReferencedByIds([$assignUserId])[$assignUserId]
+                    $this->userRepository->lockForKeyShareByIds([$assignUserId])[$assignUserId]
                         ?? throw UserNotFoundException::forPayload($assignUserId);
                 }
 
-                $task = $this->taskRepository->lockByIds([$taskId])[$taskId]
+                $task = $this->taskRepository->lockForUpdateByIds([$taskId])[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $users = $this->taskRepository->listUsers($task->id);

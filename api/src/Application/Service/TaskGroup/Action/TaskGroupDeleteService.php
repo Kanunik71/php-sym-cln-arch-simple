@@ -26,9 +26,9 @@ final readonly class TaskGroupDeleteService
     {
         $this->transactionManager->run(
             function () use ($userId, $taskId, $taskGroupId): void {
-                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
+                $this->taskReferenceService->lockForUpdateAndAssertAccessible([$taskId], $taskId, $userId);
 
-                $taskGroup = $this->taskGroupRepository->lockByIds([$taskGroupId])[$taskGroupId]
+                $taskGroup = $this->taskGroupRepository->lockForUpdateByIds([$taskGroupId])[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);

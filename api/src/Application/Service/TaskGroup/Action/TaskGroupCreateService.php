@@ -38,7 +38,7 @@ final readonly class TaskGroupCreateService
 
         $savedTaskGroup = $this->transactionManager->run(
             function () use ($taskGroup, $taskIds, $taskId, $userId): TaskGroupModel {
-                $this->taskReferenceService->lockAndAssertAccessible($taskIds, $taskId, $userId);
+                $this->taskReferenceService->lockForUpdateAndAssertAccessible($taskIds, $taskId, $userId);
 
                 $saved = $this->taskGroupRepository->save($taskGroup);
                 $this->taskGroupTaskLink->replace($saved->id, $taskIds);

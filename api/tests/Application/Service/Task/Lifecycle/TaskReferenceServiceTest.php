@@ -26,7 +26,7 @@ final class TaskReferenceServiceTest extends DatabaseTestCase
         $open = $this->bed->createTask(ownerId: $owner->getId(), name: 'Open task');
 
         $this->bed->run(function () use ($owner, $assigned, $open): void {
-            $this->bed->get(TaskReferenceService::class)->lockAndAssertAccessible(
+            $this->bed->get(TaskReferenceService::class)->lockForUpdateAndAssertAccessible(
                 [$assigned->getId(), $open->getId()],
                 null,
                 $owner->getId(),
@@ -49,7 +49,7 @@ final class TaskReferenceServiceTest extends DatabaseTestCase
         $this->expectException(UnauthorizedTaskAccessException::class);
 
         $this->bed->run(function () use ($task, $otherUser): void {
-            $this->bed->get(TaskReferenceService::class)->lockAndAssertAccessible(
+            $this->bed->get(TaskReferenceService::class)->lockForUpdateAndAssertAccessible(
                 [$task->getId()],
                 null,
                 $otherUser->getId(),
@@ -64,7 +64,7 @@ final class TaskReferenceServiceTest extends DatabaseTestCase
 
         try {
             $this->bed->run(function () use ($user, $missingId): void {
-                $this->bed->get(TaskReferenceService::class)->lockAndAssertAccessible(
+                $this->bed->get(TaskReferenceService::class)->lockForUpdateAndAssertAccessible(
                     [$missingId],
                     $missingId,
                     $user->getId(),
@@ -83,7 +83,7 @@ final class TaskReferenceServiceTest extends DatabaseTestCase
 
         try {
             $this->bed->run(function () use ($user, $missingId): void {
-                $this->bed->get(TaskReferenceService::class)->lockAndAssertAccessible(
+                $this->bed->get(TaskReferenceService::class)->lockForUpdateAndAssertAccessible(
                     [$missingId],
                     null,
                     $user->getId(),

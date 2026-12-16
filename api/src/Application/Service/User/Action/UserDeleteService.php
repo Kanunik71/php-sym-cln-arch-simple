@@ -46,7 +46,7 @@ final readonly class UserDeleteService
 
         $this->transactionManager->run(
             function () use ($userId): void {
-                $user = $this->userRepository->lockByIds([$userId])[$userId]
+                $user = $this->userRepository->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
 
                 $this->deleteDatabaseRecords($userId, $user);
@@ -68,11 +68,17 @@ final readonly class UserDeleteService
                 continue;
             }
 
+            $lockedTask = $this->taskRepository->lockForUpdateByIds([$task->id])[$task->id] ?? null;
+
+            if ($lockedTask === null) {
+                continue;
+            }
+
             $users = TaskUserListService::unassign(
-                $this->taskRepository->listUsers($task->id),
+                $this->taskRepository->listUsers($lockedTask->id),
                 $userId,
             );
-            $this->taskRepository->save($task, $users);
+            $this->taskRepository->save($lockedTask, $users);
         }
 
         foreach ($this->assetRepository->listByOwnerId($userId) as $asset) {

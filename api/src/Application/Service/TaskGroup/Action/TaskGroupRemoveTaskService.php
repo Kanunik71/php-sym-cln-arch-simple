@@ -36,9 +36,9 @@ final readonly class TaskGroupRemoveTaskService
     ): TaskGroupViewModel {
         $taskGroup = $this->transactionManager->run(
             function () use ($userId, $taskId, $taskGroupId, $removeTaskId): TaskGroupModel {
-                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
+                $this->taskReferenceService->lockForUpdateAndAssertAccessible([$taskId], $taskId, $userId);
 
-                $taskGroup = $this->taskGroupRepository->lockReferencedByIds([$taskGroupId])[$taskGroupId]
+                $taskGroup = $this->taskGroupRepository->lockForKeyShareByIds([$taskGroupId])[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
                 $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
                 $this->taskGroupAccessPolicy->assertContainsTask(

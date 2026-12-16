@@ -40,7 +40,7 @@ final readonly class UserUpdateService
     {
         $updatedUser = $this->transactionManager->run(
             function () use ($model, $userId, $currentUserId): UserModel {
-                $user = $this->userRepository->lockByIds([$userId])[$userId]
+                $user = $this->userRepository->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
 
                 $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);

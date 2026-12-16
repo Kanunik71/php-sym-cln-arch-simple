@@ -38,24 +38,27 @@ interface UserRepositoryInterface
     ): UserPaginatedModel;
 
     /**
-     * Locks the given user rows FOR UPDATE inside the current transaction.
-     * Missing ids are absent from the result map.
+     * Pessimistic row lock FOR UPDATE inside the current transaction: the user
+     * is about to be modified/deleted. Conflicting writers wait until
+     * commit/rollback. Missing ids are absent from the result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, UserModel> map keyed by user id
      */
-    public function lockByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids): array;
 
     /**
-     * Locks the given user rows FOR KEY SHARE inside the current transaction
-     * (the user is only referenced). Missing ids are absent from the result map.
+     * Pessimistic key-share row lock FOR KEY SHARE inside the current
+     * transaction: the user is only referenced; ordinary updates are not
+     * blocked, but delete/PK update waits. Missing ids are absent from the
+     * result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, UserModel> map keyed by user id
      */
-    public function lockReferencedByIds(array $ids): array;
+    public function lockForKeyShareByIds(array $ids): array;
 
     public function delete(UserModel $user): void;
 }

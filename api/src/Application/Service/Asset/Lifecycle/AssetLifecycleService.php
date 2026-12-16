@@ -27,7 +27,7 @@ final readonly class AssetLifecycleService
      */
     public function deleteRecords(AssetModel $asset): void
     {
-        $locked = $this->assetRepository->lockByIds([$asset->id])[$asset->id]
+        $locked = $this->assetRepository->lockForUpdateByIds([$asset->id])[$asset->id]
             ?? throw AssetNotFoundException::forResource($asset->id);
 
         $fileIds = $this->assetRepository->listImageFileIds($locked->id);

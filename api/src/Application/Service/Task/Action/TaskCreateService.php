@@ -33,7 +33,7 @@ final readonly class TaskCreateService
         $savedTask = $this->transactionManager->run(
             function () use ($task, $model): TaskModel {
                 if ($model->parentId !== null) {
-                    $this->taskRepository->lockReferencedByIds([$model->parentId])[$model->parentId]
+                    $this->taskRepository->lockForKeyShareByIds([$model->parentId])[$model->parentId]
                         ?? throw TaskNotFoundException::forPayload($model->parentId);
                 }
 

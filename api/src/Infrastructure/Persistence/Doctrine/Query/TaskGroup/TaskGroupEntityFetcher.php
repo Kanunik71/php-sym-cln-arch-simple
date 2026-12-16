@@ -70,7 +70,7 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
         DoctrineLockUtils::lockForUpdate(
             $this->entityManager,
@@ -87,7 +87,7 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function lockReferencedByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids): array
     {
         DoctrineLockUtils::lockForKeyShare(
             $this->entityManager,

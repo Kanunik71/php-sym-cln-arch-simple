@@ -21,15 +21,16 @@ interface FileRepositoryInterface
     public function listByIds(array $ids): array;
 
     /**
-     * Locks the given file rows FOR UPDATE inside the current transaction.
-     * Ids are deduplicated and locked in id order to prevent deadlocks.
-     * Missing ids are absent from the result map.
+     * Pessimistic row lock FOR UPDATE inside the current transaction: the file
+     * is about to be modified/deleted. Conflicting writers wait until
+     * commit/rollback. Ids are deduplicated and locked in id order to prevent
+     * deadlocks. Missing ids are absent from the result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, FileModel> map keyed by file id
      */
-    public function lockByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids): array;
 
     /**
      * Atomically deletes one batch of expired Temporary files; rows that became

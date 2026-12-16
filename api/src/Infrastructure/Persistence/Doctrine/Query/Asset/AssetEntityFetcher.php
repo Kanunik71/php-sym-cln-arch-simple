@@ -54,7 +54,7 @@ final readonly class AssetEntityFetcher
      *
      * @return list<AssetEntity>
      */
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
         DoctrineLockUtils::lockForUpdate(
             $this->entityManager,
@@ -71,7 +71,7 @@ final readonly class AssetEntityFetcher
      *
      * @return list<AssetEntity>
      */
-    public function lockReferencedByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids): array
     {
         DoctrineLockUtils::lockForKeyShare(
             $this->entityManager,

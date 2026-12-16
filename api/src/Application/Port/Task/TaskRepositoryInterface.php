@@ -55,26 +55,28 @@ interface TaskRepositoryInterface
     public function listStatusesByIds(array $ids): array;
 
     /**
-     * Locks the given task rows FOR UPDATE inside the current transaction
-     * (the aggregate is about to be modified/deleted). Missing ids are absent
+     * Pessimistic row lock FOR UPDATE inside the current transaction: the task
+     * is about to be modified/deleted or its membership is checked/changed.
+     * Conflicting writers wait until commit/rollback. Missing ids are absent
      * from the result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, TaskModel> map keyed by task id
      */
-    public function lockByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids): array;
 
     /**
-     * Locks the given task rows FOR KEY SHARE inside the current transaction
-     * (the task is only referenced; ordinary updates are not blocked). Missing
-     * ids are absent from the result map.
+     * Pessimistic key-share row lock FOR KEY SHARE inside the current
+     * transaction: the task is only referenced; ordinary updates are not
+     * blocked, but delete/PK update waits. Missing ids are absent from the
+     * result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, TaskModel> map keyed by task id
      */
-    public function lockReferencedByIds(array $ids): array;
+    public function lockForKeyShareByIds(array $ids): array;
 
     public function delete(TaskModel $task): void;
 }

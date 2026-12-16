@@ -17,14 +17,16 @@ final readonly class TaskReferenceService
     }
 
     /**
-     * Locks referenced tasks FOR KEY SHARE and asserts every id exists and is
-     * accessible to the user. Missing ids are classified by source: the route
-     * task is a missing resource, a payload id is a broken payload. Must be
-     * called inside the write transaction.
+     * Locks task rows FOR UPDATE and asserts every id exists and is accessible
+     * to the user. The task row lock serializes the access check with
+     * task_users writers (they hold the same task row lock), so the loaded
+     * membership cannot change before commit. Missing ids are classified by
+     * source: the route task is a missing resource, a payload id is a broken
+     * payload. Must be called inside the write transaction.
      *
      * @param list<string> $taskIds
      */
-    public function lockAndAssertAccessible(array $taskIds, ?string $routeTaskId, string $userId): void
+    public function lockForUpdateAndAssertAccessible(array $taskIds, ?string $routeTaskId, string $userId): void
     {
         if ($taskIds === []) {
             return;
@@ -32,7 +34,7 @@ final readonly class TaskReferenceService
 
         $uniqueTaskIds = array_values(array_unique($taskIds));
 
-        $tasksById = $this->taskRepository->lockReferencedByIds($uniqueTaskIds);
+        $tasksById = $this->taskRepository->lockForUpdateByIds($uniqueTaskIds);
 
         $usersByTaskId = $this->taskRepository->listUsersByTaskIds($uniqueTaskIds);
 

@@ -58,24 +58,27 @@ interface TaskGroupRepositoryInterface
     public function delete(TaskGroupModel $taskGroup): void;
 
     /**
-     * Locks the given task group rows FOR UPDATE inside the current transaction.
-     * Missing ids are absent from the result map.
+     * Pessimistic row lock FOR UPDATE inside the current transaction: the task
+     * group is about to be modified/deleted. Conflicting writers wait until
+     * commit/rollback. Missing ids are absent from the result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function lockByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids): array;
 
     /**
-     * Locks the given task group rows FOR KEY SHARE inside the current transaction
-     * (the group is only referenced). Missing ids are absent from the result map.
+     * Pessimistic key-share row lock FOR KEY SHARE inside the current
+     * transaction: the task group is only referenced; ordinary updates are not
+     * blocked, but delete/PK update waits. Missing ids are absent from the
+     * result map.
      *
      * @param list<string> $ids
      *
      * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function lockReferencedByIds(array $ids): array;
+    public function lockForKeyShareByIds(array $ids): array;
 
     public function deleteByOwnerId(string $ownerId): void;
 }

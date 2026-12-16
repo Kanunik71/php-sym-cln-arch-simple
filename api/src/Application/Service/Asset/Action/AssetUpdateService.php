@@ -28,7 +28,7 @@ final readonly class AssetUpdateService
     {
         $savedAsset = $this->transactionManager->run(
             function () use ($model, $userId, $assetId): AssetModel {
-                $asset = $this->assetRepository->lockByIds([$assetId])[$assetId]
+                $asset = $this->assetRepository->lockForUpdateByIds([$assetId])[$assetId]
                     ?? throw AssetNotFoundException::forResource($assetId);
 
                 $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);

@@ -65,14 +65,14 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         return $this->userMapper->toModelArray($this->userEntityFetcher->listByIds($ids));
     }
 
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
-        return $this->userMapper->toModelMap($this->userEntityFetcher->lockByIds($ids));
+        return $this->userMapper->toModelMap($this->userEntityFetcher->lockForUpdateByIds($ids));
     }
 
-    public function lockReferencedByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids): array
     {
-        return $this->userMapper->toModelMap($this->userEntityFetcher->lockReferencedByIds($ids));
+        return $this->userMapper->toModelMap($this->userEntityFetcher->lockForKeyShareByIds($ids));
     }
 
     /**

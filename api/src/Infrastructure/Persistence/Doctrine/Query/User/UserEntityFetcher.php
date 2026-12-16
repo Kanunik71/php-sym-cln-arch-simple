@@ -82,7 +82,7 @@ final readonly class UserEntityFetcher
      *
      * @return list<UserEntity>
      */
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
         DoctrineLockUtils::lockForUpdate(
             $this->entityManager,
@@ -99,7 +99,7 @@ final readonly class UserEntityFetcher
      *
      * @return list<UserEntity>
      */
-    public function lockReferencedByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids): array
     {
         DoctrineLockUtils::lockForKeyShare(
             $this->entityManager,

@@ -57,7 +57,7 @@ final readonly class AssetCreateService
 
         $savedAsset = $this->transactionManager->run(
             function () use ($asset, $taskIds, $model, $routeTaskId, $userId): AssetModel {
-                $this->taskReferenceService->lockAndAssertAccessible($taskIds, $routeTaskId, $userId);
+                $this->taskReferenceService->lockForUpdateAndAssertAccessible($taskIds, $routeTaskId, $userId);
                 $this->fileLifecycleService->promoteAttachedFiles($model->imageFileIds, $userId);
 
                 $saved = $this->assetRepository->save($asset, imageFileIds: $model->imageFileIds);

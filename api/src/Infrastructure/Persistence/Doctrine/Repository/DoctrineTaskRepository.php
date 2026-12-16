@@ -60,14 +60,14 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByIds($ids));
     }
 
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
-        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockByIds($ids));
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForUpdateByIds($ids));
     }
 
-    public function lockReferencedByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids): array
     {
-        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockReferencedByIds($ids));
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForKeyShareByIds($ids));
     }
 
     public function listViewPageByUserId(string $userId, PaginationModel $pagination): TaskPageModel

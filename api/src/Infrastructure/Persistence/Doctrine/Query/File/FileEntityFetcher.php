@@ -72,7 +72,7 @@ final readonly class FileEntityFetcher
      *
      * @return list<FileEntity>
      */
-    public function lockByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids): array
     {
         if ($ids === []) {
             return [];

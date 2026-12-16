@@ -28,9 +28,9 @@ final readonly class AssetDetachFromTaskService
     {
         $this->transactionManager->run(
             function () use ($userId, $taskId, $assetId): void {
-                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
+                $this->taskReferenceService->lockForUpdateAndAssertAccessible([$taskId], $taskId, $userId);
 
-                $asset = $this->assetRepository->lockByIds([$assetId])[$assetId]
+                $asset = $this->assetRepository->lockForUpdateByIds([$assetId])[$assetId]
                     ?? throw AssetNotFoundException::forResource($assetId);
                 $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
                 $this->assetAccessPolicy->assertBelongsToTask(
