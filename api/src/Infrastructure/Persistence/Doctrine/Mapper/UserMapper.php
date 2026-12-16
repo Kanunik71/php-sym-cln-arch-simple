@@ -52,6 +52,23 @@ final class UserMapper
         );
     }
 
+    /**
+     * @param list<UserEntity> $entities
+     *
+     * @return array<string, UserModel>
+     */
+    public function toModelMap(array $entities): array
+    {
+        $modelsById = [];
+
+        foreach ($entities as $entity) {
+            $model = $this->toModel($entity);
+            $modelsById[$model->id] = $model;
+        }
+
+        return $modelsById;
+    }
+
     public function toEntity(UserModel $user, ?UserEntity $entity = null): UserEntity
     {
         $entity ??= new UserEntity();

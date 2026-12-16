@@ -42,6 +42,23 @@ final readonly class TaskGroupMapper
         );
     }
 
+    /**
+     * @param list<TaskGroupEntity> $entities
+     *
+     * @return array<string, TaskGroupModel>
+     */
+    public function toModelMap(array $entities): array
+    {
+        $modelsById = [];
+
+        foreach ($entities as $entity) {
+            $model = $this->toModel($entity);
+            $modelsById[$model->id] = $model;
+        }
+
+        return $modelsById;
+    }
+
     public function toEntity(
         TaskGroupModel $taskGroup,
         ?TaskGroupEntity $entity = null,

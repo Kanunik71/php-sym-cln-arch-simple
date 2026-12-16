@@ -45,26 +45,27 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
+        $sql = strtr(
             <<<'SQL'
-                SELECT %s, %s, %s
-                FROM %s
-                WHERE %s IS NULL
-                  AND %s <= :now
-                  AND %s < :maxAttempts
-                ORDER BY %s, %s
+                SELECT {id}, {kind}, {payload}
+                FROM {table}
+                WHERE {processed_at} IS NULL
+                  AND {available_at} <= :now
+                  AND {attempts} < :maxAttempts
+                ORDER BY {created_at}, {id}
                 LIMIT :limit
                 FOR UPDATE SKIP LOCKED
                 SQL,
-            OutboxMessageEntity::COLUMN_ID,
-            OutboxMessageEntity::COLUMN_KIND,
-            OutboxMessageEntity::COLUMN_PAYLOAD,
-            OutboxMessageEntity::TABLE,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
-            OutboxMessageEntity::COLUMN_AVAILABLE_AT,
-            OutboxMessageEntity::COLUMN_ATTEMPTS,
-            OutboxMessageEntity::COLUMN_CREATED_AT,
-            OutboxMessageEntity::COLUMN_ID,
+            [
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+                '{kind}' => OutboxMessageEntity::COLUMN_KIND,
+                '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+                '{available_at}' => OutboxMessageEntity::COLUMN_AVAILABLE_AT,
+                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+                '{created_at}' => OutboxMessageEntity::COLUMN_CREATED_AT,
+            ],
         );
 
         /** @var list<array<string, mixed>> $rows */
@@ -104,12 +105,13 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'UPDATE %s SET %s = :now WHERE %s = :id AND %s IS NULL',
-            OutboxMessageEntity::TABLE,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
-            OutboxMessageEntity::COLUMN_ID,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
+        $sql = strtr(
+            'UPDATE {table} SET {processed_at} = :now WHERE {id} = :id AND {processed_at} IS NULL',
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+            ],
         );
 
         $connection->executeStatement(
@@ -130,15 +132,16 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'UPDATE %s SET %s = %s + 1, %s = :error, %s = :availableAt WHERE %s = :id AND %s IS NULL',
-            OutboxMessageEntity::TABLE,
-            OutboxMessageEntity::COLUMN_ATTEMPTS,
-            OutboxMessageEntity::COLUMN_ATTEMPTS,
-            OutboxMessageEntity::COLUMN_LAST_ERROR,
-            OutboxMessageEntity::COLUMN_AVAILABLE_AT,
-            OutboxMessageEntity::COLUMN_ID,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
+        $sql = strtr(
+            'UPDATE {table} SET {attempts} = {attempts} + 1, {last_error} = :error, {available_at} = :availableAt WHERE {id} = :id AND {processed_at} IS NULL',
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+                '{last_error}' => OutboxMessageEntity::COLUMN_LAST_ERROR,
+                '{available_at}' => OutboxMessageEntity::COLUMN_AVAILABLE_AT,
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+            ],
         );
 
         $connection->executeStatement(
@@ -160,11 +163,12 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
     {
         $connection = $this->entityManager->getConnection();
 
-        $sql = sprintf(
-            'DELETE FROM %s WHERE %s IS NOT NULL AND %s < :before',
-            OutboxMessageEntity::TABLE,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
-            OutboxMessageEntity::COLUMN_PROCESSED_AT,
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {processed_at} IS NOT NULL AND {processed_at} < :before',
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+            ],
         );
 
         $deleted = $connection->executeStatement(

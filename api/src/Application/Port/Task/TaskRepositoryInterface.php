@@ -41,11 +41,40 @@ interface TaskRepositoryInterface
     public function listUsers(string $taskId): array;
 
     /**
+     * @param list<string> $taskIds
+     *
+     * @return array<string, list<TaskUserModel>> map keyed by task id; an open task maps to an empty list
+     */
+    public function listUsersByTaskIds(array $taskIds): array;
+
+    /**
      * @param list<string> $ids
      *
      * @return array<string, TaskStatusEnum>
      */
     public function listStatusesByIds(array $ids): array;
+
+    /**
+     * Locks the given task rows FOR UPDATE inside the current transaction
+     * (the aggregate is about to be modified/deleted). Missing ids are absent
+     * from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskModel> map keyed by task id
+     */
+    public function lockByIds(array $ids): array;
+
+    /**
+     * Locks the given task rows FOR KEY SHARE inside the current transaction
+     * (the task is only referenced; ordinary updates are not blocked). Missing
+     * ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskModel> map keyed by task id
+     */
+    public function lockReferencedByIds(array $ids): array;
 
     public function delete(TaskModel $task): void;
 }

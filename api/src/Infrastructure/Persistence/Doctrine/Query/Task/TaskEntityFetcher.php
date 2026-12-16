@@ -8,6 +8,7 @@ use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -61,6 +62,36 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
+    public function listViewByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $ids = array_values(array_unique($ids));
+        $qb = $this->viewQuery();
+        $orX = $qb->expr()->orX();
+
+        foreach ($ids as $index => $id) {
+            $param = 'viewId'.$index;
+            $orX->add(self::ALIAS.'.'.TaskEntity::FIELD_ID.' = :'.$param);
+            $qb->setParameter($param, Uuid::fromString($id), 'uuid');
+        }
+
+        /** @var list<TaskEntity> $entities */
+        $entities = $qb
+            ->where($orX)
+            ->getQuery()
+            ->getResult();
+
+        return $this->uniqueById($entities);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<TaskEntity>
+     */
     public function listByIds(array $ids): array
     {
         if ($ids === []) {
@@ -84,6 +115,40 @@ final readonly class TaskEntityFetcher
             ->getResult();
 
         return $entities;
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<TaskEntity>
+     */
+    public function lockByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForUpdate(
+            $this->entityManager,
+            TaskEntity::TABLE,
+            TaskEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<TaskEntity>
+     */
+    public function lockReferencedByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForKeyShare(
+            $this->entityManager,
+            TaskEntity::TABLE,
+            TaskEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
     }
 
     /** @return list<TaskEntity> */

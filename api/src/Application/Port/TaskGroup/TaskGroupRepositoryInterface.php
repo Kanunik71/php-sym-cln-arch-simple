@@ -57,5 +57,25 @@ interface TaskGroupRepositoryInterface
 
     public function delete(TaskGroupModel $taskGroup): void;
 
+    /**
+     * Locks the given task group rows FOR UPDATE inside the current transaction.
+     * Missing ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskGroupModel> map keyed by task group id
+     */
+    public function lockByIds(array $ids): array;
+
+    /**
+     * Locks the given task group rows FOR KEY SHARE inside the current transaction
+     * (the group is only referenced). Missing ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskGroupModel> map keyed by task group id
+     */
+    public function lockReferencedByIds(array $ids): array;
+
     public function deleteByOwnerId(string $ownerId): void;
 }

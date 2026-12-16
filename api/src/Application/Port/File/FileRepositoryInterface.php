@@ -20,8 +20,35 @@ interface FileRepositoryInterface
      */
     public function listByIds(array $ids): array;
 
-    /** @return list<FileModel> */
-    public function listExpiredTemporary(DateTimeImmutable $updatedBefore): array;
+    /**
+     * Locks the given file rows FOR UPDATE inside the current transaction.
+     * Ids are deduplicated and locked in id order to prevent deadlocks.
+     * Missing ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, FileModel> map keyed by file id
+     */
+    public function lockByIds(array $ids): array;
+
+    /**
+     * Atomically deletes one batch of expired Temporary files; rows that became
+     * Permanent or were deleted concurrently are re-checked by the DELETE predicate.
+     *
+     * @return list<string> storage keys of the deleted rows
+     */
+    public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): array;
+
+    /**
+     * Whether any aggregate still references the file, ignoring the given
+     * aggregates that are being modified/deleted in the current transaction.
+     */
+    public function isReferenced(
+        string $fileId,
+        ?string $excludeAssetId = null,
+        ?string $excludeOwnerId = null,
+        ?string $excludeUserId = null,
+    ): bool;
 
     /** @return list<FileModel> */
     public function listByOwnerId(string $ownerId): array;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Lifecycle;
 
+use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
@@ -26,8 +27,11 @@ final readonly class AssetLifecycleService
      */
     public function deleteRecords(AssetModel $asset): void
     {
-        $fileIds = $this->assetRepository->listImageFileIds($asset->id);
-        $this->assetRepository->delete($asset);
-        $this->fileLifecycleService->deleteRecords($fileIds);
+        $locked = $this->assetRepository->lockByIds([$asset->id])[$asset->id]
+            ?? throw AssetNotFoundException::forResource($asset->id);
+
+        $fileIds = $this->assetRepository->listImageFileIds($locked->id);
+        $this->assetRepository->delete($locked);
+        $this->fileLifecycleService->deleteRecords($fileIds, excludeAssetId: $locked->id);
     }
 }

@@ -44,19 +44,19 @@ final class DoctrineFilterApplier
 
         match ($filter->operator) {
             FilterOperatorEnum::Eq => $qb
-                ->andWhere(sprintf('LOWER(%s) = :%s', $path, $param))
+                ->andWhere("LOWER({$path}) = :{$param}")
                 ->setParameter($param, mb_strtolower((string) $filter->value)),
             FilterOperatorEnum::Ne => $qb
-                ->andWhere(sprintf('LOWER(%s) != :%s', $path, $param))
+                ->andWhere("LOWER({$path}) != :{$param}")
                 ->setParameter($param, mb_strtolower((string) $filter->value)),
             FilterOperatorEnum::Like => $qb
-                ->andWhere(sprintf('LOWER(%s) LIKE :%s', $path, $param))
+                ->andWhere("LOWER({$path}) LIKE :{$param}")
                 ->setParameter($param, $this->likeValue((string) $filter->value)),
             FilterOperatorEnum::In => $qb
-                ->andWhere(sprintf('LOWER(%s) IN (:%s)', $path, $param))
+                ->andWhere("LOWER({$path}) IN (:{$param})")
                 ->setParameter($param, $this->lowerValues($filter->values)),
-            FilterOperatorEnum::IsNull => $qb->andWhere(sprintf('%s IS NULL', $path)),
-            FilterOperatorEnum::IsNotNull => $qb->andWhere(sprintf('%s IS NOT NULL', $path)),
+            FilterOperatorEnum::IsNull => $qb->andWhere("{$path} IS NULL"),
+            FilterOperatorEnum::IsNotNull => $qb->andWhere("{$path} IS NOT NULL"),
             default => throw new InvalidArgumentException(sprintf('Operator "%s" is not supported for string path "%s".', $filter->operator->value, $path)),
         };
     }
@@ -75,28 +75,28 @@ final class DoctrineFilterApplier
 
         match ($filter->operator) {
             FilterOperatorEnum::Eq => $qb
-                ->andWhere(sprintf('%s = :%s', $path, $param))
+                ->andWhere("{$path} = :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Ne => $qb
-                ->andWhere(sprintf('%s != :%s', $path, $param))
+                ->andWhere("{$path} != :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Gt => $qb
-                ->andWhere(sprintf('%s > :%s', $path, $param))
+                ->andWhere("{$path} > :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Gte => $qb
-                ->andWhere(sprintf('%s >= :%s', $path, $param))
+                ->andWhere("{$path} >= :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Lt => $qb
-                ->andWhere(sprintf('%s < :%s', $path, $param))
+                ->andWhere("{$path} < :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Lte => $qb
-                ->andWhere(sprintf('%s <= :%s', $path, $param))
+                ->andWhere("{$path} <= :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::In => $qb
-                ->andWhere(sprintf('%s IN (:%s)', $path, $param))
+                ->andWhere("{$path} IN (:{$param})")
                 ->setParameter($param, $filter->values ?? []),
-            FilterOperatorEnum::IsNull => $qb->andWhere(sprintf('%s IS NULL', $path)),
-            FilterOperatorEnum::IsNotNull => $qb->andWhere(sprintf('%s IS NOT NULL', $path)),
+            FilterOperatorEnum::IsNull => $qb->andWhere("{$path} IS NULL"),
+            FilterOperatorEnum::IsNotNull => $qb->andWhere("{$path} IS NOT NULL"),
             default => throw new InvalidArgumentException(sprintf('Operator "%s" is not supported for int path "%s".', $filter->operator->value, $path)),
         };
     }
@@ -115,25 +115,25 @@ final class DoctrineFilterApplier
 
         match ($filter->operator) {
             FilterOperatorEnum::Eq => $qb
-                ->andWhere(sprintf('%s = :%s', $path, $param))
+                ->andWhere("{$path} = :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Ne => $qb
-                ->andWhere(sprintf('%s != :%s', $path, $param))
+                ->andWhere("{$path} != :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Gt => $qb
-                ->andWhere(sprintf('%s > :%s', $path, $param))
+                ->andWhere("{$path} > :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Gte => $qb
-                ->andWhere(sprintf('%s >= :%s', $path, $param))
+                ->andWhere("{$path} >= :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Lt => $qb
-                ->andWhere(sprintf('%s < :%s', $path, $param))
+                ->andWhere("{$path} < :{$param}")
                 ->setParameter($param, $filter->value),
             FilterOperatorEnum::Lte => $qb
-                ->andWhere(sprintf('%s <= :%s', $path, $param))
+                ->andWhere("{$path} <= :{$param}")
                 ->setParameter($param, $filter->value),
-            FilterOperatorEnum::IsNull => $qb->andWhere(sprintf('%s IS NULL', $path)),
-            FilterOperatorEnum::IsNotNull => $qb->andWhere(sprintf('%s IS NOT NULL', $path)),
+            FilterOperatorEnum::IsNull => $qb->andWhere("{$path} IS NULL"),
+            FilterOperatorEnum::IsNotNull => $qb->andWhere("{$path} IS NOT NULL"),
             default => throw new InvalidArgumentException(sprintf('Operator "%s" is not supported for datetime path "%s".', $filter->operator->value, $path)),
         };
     }
@@ -142,7 +142,7 @@ final class DoctrineFilterApplier
     {
         $safe = preg_replace('/\W+/', '_', $base) ?? 'p';
 
-        return sprintf('%s_%s', $safe, str_replace('.', '', uniqid('', true)));
+        return $safe.'_'.str_replace('.', '', uniqid('', true));
     }
 
     private function likeValue(string $value): string

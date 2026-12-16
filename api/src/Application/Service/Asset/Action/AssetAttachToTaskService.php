@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace App\Application\Service\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
-use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
-use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 
 final readonly class AssetAttachToTaskService
 {
     public function __construct(
-        private TaskAccessPolicy $taskAccessPolicy,
         private AssetAccessPolicy $assetAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskReferenceService $taskReferenceService,
         private AssetRepositoryInterface $assetRepository,
         private AssetTaskLinkInterface $assetTaskLink,
         private TransactionManagerInterface $transactionManager,
@@ -28,21 +25,19 @@ final readonly class AssetAttachToTaskService
 
     public function execute(string $userId, string $taskId, string $assetId): AssetViewModel
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
-
-        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
-
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
-
         $this->transactionManager->run(
-            function () use ($asset, $taskId): void {
+            function () use ($userId, $taskId, $assetId): void {
+                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
+
+                $asset = $this->assetRepository->lockReferencedByIds([$assetId])[$assetId]
+                    ?? throw AssetNotFoundException::forResource($assetId);
+                $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+
                 $this->assetTaskLink->attach($asset->id, $taskId);
             },
         );
 
-        return $this->assetRepository->findView($asset->id)
-            ?? throw AssetNotFoundException::afterGet($asset->id);
+        return $this->assetRepository->findView($assetId)
+            ?? throw AssetNotFoundException::afterGet($assetId);
     }
 }

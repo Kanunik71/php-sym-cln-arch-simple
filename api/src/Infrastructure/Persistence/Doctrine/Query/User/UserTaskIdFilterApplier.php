@@ -32,20 +32,21 @@ final readonly class UserTaskIdFilterApplier
 
         if (!in_array(self::JOIN_ALIAS, $qb->getAllAliases(), true)) {
             $qb->innerJoin(
-                sprintf('%s.%s', $alias, UserEntity::FIELD_TASK_USERS),
+                $alias.'.'.UserEntity::FIELD_TASK_USERS,
                 self::JOIN_ALIAS,
             );
             $qb->distinct();
         }
 
-        $param = sprintf('taskId_%s', str_replace('.', '', uniqid('', true)));
+        $param = 'taskId_'.str_replace('.', '', uniqid('', true));
+        $taskPath = self::JOIN_ALIAS.'.'.TaskUserEntity::FIELD_TASK;
 
         match ($filter->operator) {
             FilterOperatorEnum::Eq => $qb
-                ->andWhere(sprintf('%s.%s = :%s', self::JOIN_ALIAS, TaskUserEntity::FIELD_TASK, $param))
+                ->andWhere($taskPath." = :{$param}")
                 ->setParameter($param, Uuid::fromString($filter->value ?? ''), 'uuid'),
             FilterOperatorEnum::In => $qb
-                ->andWhere(sprintf('%s.%s IN (:%s)', self::JOIN_ALIAS, TaskUserEntity::FIELD_TASK, $param))
+                ->andWhere($taskPath." IN (:{$param})")
                 ->setParameter(
                     $param,
                     array_map(

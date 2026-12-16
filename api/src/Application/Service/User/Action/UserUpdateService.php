@@ -38,41 +38,38 @@ final readonly class UserUpdateService
 
     public function execute(UserUpdateModel $model, string $userId, string $currentUserId): UserViewModel
     {
-        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
-
-        $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
-
-        $email = new EmailVo($model->email);
-
-        $this->updateUserPolicy->assertEmailAvailable(
-            $email,
-            !$email->equals($user->email) && $this->userRepository->existsByEmail($email),
-        );
-
-        if ($model->password !== null) {
-            $this->passwordPolicy->assertValid($model->password);
-        }
-
-        $passwordHash = $model->password !== null
-            ? $this->passwordHasher->hash($model->password)
-            : $user->passwordHash;
-
-        if ($model->avatarFileId !== null) {
-            $this->fileLifecycleService->assertFilesExist([$model->avatarFileId]);
-        }
-
-        $profile = $user->withProfile(
-            fname: $model->fname,
-            lname: $model->lname,
-            email: $email,
-            passwordHash: $passwordHash,
-            city: $model->location?->city,
-            avatarFileId: $model->avatarFileId,
-            phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
-        );
-
         $updatedUser = $this->transactionManager->run(
-            function () use ($profile, $model, $user, $userId): UserModel {
+            function () use ($model, $userId, $currentUserId): UserModel {
+                $user = $this->userRepository->lockByIds([$userId])[$userId]
+                    ?? throw UserNotFoundException::forResource($userId);
+
+                $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
+
+                $email = new EmailVo($model->email);
+
+                $this->updateUserPolicy->assertEmailAvailable(
+                    $email,
+                    !$email->equals($user->email) && $this->userRepository->existsByEmail($email),
+                );
+
+                if ($model->password !== null) {
+                    $this->passwordPolicy->assertValid($model->password);
+                }
+
+                $passwordHash = $model->password !== null
+                    ? $this->passwordHasher->hash($model->password)
+                    : $user->passwordHash;
+
+                $profile = $user->withProfile(
+                    fname: $model->fname,
+                    lname: $model->lname,
+                    email: $email,
+                    passwordHash: $passwordHash,
+                    city: $model->location?->city,
+                    avatarFileId: $model->avatarFileId,
+                    phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
+                );
+
                 $updated = $this->userRepository->save($profile);
 
                 if ($model->password !== null) {
@@ -83,6 +80,7 @@ final readonly class UserUpdateService
                     $user->getAllFileIds(),
                     $updated->getAllFileIds(),
                     $userId,
+                    excludeUserId: $userId,
                 );
 
                 $this->userLifecycleService->afterUserPersisted($updated, created: false);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\TaskGroup;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use InvalidArgumentException;
@@ -62,6 +63,40 @@ final readonly class TaskGroupEntityFetcher
             ->getResult();
 
         return $entities;
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<TaskGroupEntity>
+     */
+    public function lockByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForUpdate(
+            $this->entityManager,
+            TaskGroupEntity::TABLE,
+            TaskGroupEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<TaskGroupEntity>
+     */
+    public function lockReferencedByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForKeyShare(
+            $this->entityManager,
+            TaskGroupEntity::TABLE,
+            TaskGroupEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
     }
 
     /**

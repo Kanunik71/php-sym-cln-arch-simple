@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\User;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Uuid;
@@ -74,6 +75,40 @@ final readonly class UserEntityFetcher
             ->getResult();
 
         return $entities;
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<UserEntity>
+     */
+    public function lockByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForUpdate(
+            $this->entityManager,
+            UserEntity::TABLE,
+            UserEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<UserEntity>
+     */
+    public function lockReferencedByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForKeyShare(
+            $this->entityManager,
+            UserEntity::TABLE,
+            UserEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
     }
 
     /**

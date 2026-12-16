@@ -99,10 +99,9 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
         $deleted = $this->entityManager->createQueryBuilder()
             ->delete(RefreshTokenEntity::class, 'rt')
             ->where('rt.'.RefreshTokenEntity::FIELD_EXPIRES_AT.' < :threshold')
-            ->orWhere(sprintf(
-                'rt.%s IS NOT NULL AND rt.%s < :threshold',
-                RefreshTokenEntity::FIELD_REVOKED_AT,
-                RefreshTokenEntity::FIELD_REVOKED_AT,
+            ->orWhere(strtr(
+                'rt.{revokedAt} IS NOT NULL AND rt.{revokedAt} < :threshold',
+                ['{revokedAt}' => RefreshTokenEntity::FIELD_REVOKED_AT],
             ))
             ->setParameter('threshold', $threshold)
             ->getQuery()

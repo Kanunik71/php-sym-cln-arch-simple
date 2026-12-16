@@ -41,5 +41,27 @@ interface AssetRepositoryInterface
     /** @return list<string> */
     public function listImageFileIds(string $assetId): array;
 
+    /**
+     * Locks the given asset rows FOR UPDATE inside the current transaction
+     * (the aggregate is about to be modified/deleted). Missing ids are absent
+     * from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, AssetModel> map keyed by asset id
+     */
+    public function lockByIds(array $ids): array;
+
+    /**
+     * Locks the given asset rows FOR KEY SHARE inside the current transaction
+     * (the asset is only referenced; ordinary updates are not blocked). Missing
+     * ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, AssetModel> map keyed by asset id
+     */
+    public function lockReferencedByIds(array $ids): array;
+
     public function delete(AssetModel $asset): void;
 }

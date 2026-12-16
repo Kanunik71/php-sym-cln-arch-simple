@@ -57,6 +57,23 @@ final readonly class TaskMapper
         );
     }
 
+    /**
+     * @param list<TaskEntity> $entities
+     *
+     * @return array<string, TaskModel>
+     */
+    public function toModelMap(array $entities): array
+    {
+        $modelsById = [];
+
+        foreach ($entities as $entity) {
+            $model = $this->toModel($entity);
+            $modelsById[$model->id] = $model;
+        }
+
+        return $modelsById;
+    }
+
     /** @return list<TaskUserModel> */
     public function extractUsers(TaskEntity $entity): array
     {

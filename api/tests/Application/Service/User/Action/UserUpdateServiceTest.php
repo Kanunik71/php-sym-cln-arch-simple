@@ -8,10 +8,12 @@ use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserAlreadyExistsException;
 use App\Application\Exception\User\UserNotFoundException;
+use App\Application\Model\File\FileModel;
 use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\UserLocationModel;
+use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\User\Action\UserLoginService;
 use App\Application\Service\User\Action\UserRefreshService;
@@ -106,6 +108,44 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $this->assertNull($result->fname);
         $this->assertNull($result->lname);
         $this->assertNull($result->location);
+    }
+
+    public function testReplacingAvatarDeletesOldFile(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $oldFile = $this->bed->uploadTmpImage($user->getId());
+        $newFile = $this->bed->uploadTmpImage($user->getId());
+        $updateUser = $this->bed->get(UserUpdateService::class);
+
+        $updateUser->execute(
+            new UserUpdateModel(
+                fname: $user->getFname(),
+                lname: $user->getLname(),
+                email: $user->getEmail()->toString(),
+                avatarFileId: $oldFile->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+        );
+        $updateUser->execute(
+            new UserUpdateModel(
+                fname: $user->getFname(),
+                lname: $user->getLname(),
+                email: $user->getEmail()->toString(),
+                avatarFileId: $newFile->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+        );
+
+        $this->bed->clear();
+        self::assertNull($this->bed->findFileById($oldFile->id));
+        self::assertNotNull($this->bed->findFileById($newFile->id));
+
+        $storage = $this->bed->get(FileStorageInterface::class);
+        $this->bed->relayOutbox();
+        self::assertFalse($storage->exists(FileModel::storageKey($oldFile->id)));
+        self::assertTrue($storage->exists(FileModel::storageKey($newFile->id)));
     }
 
     public function testUpdatesPassword(): void

@@ -5,24 +5,22 @@ declare(strict_types=1);
 namespace App\Application\Service\TaskGroup\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
-use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
-use App\Application\Policy\Task\TaskAccessPolicy;
+use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 
 final readonly class TaskGroupRemoveTaskService
 {
     public function __construct(
-        private TaskAccessPolicy $taskAccessPolicy,
+        private TaskReferenceService $taskReferenceService,
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxRepositoryInterface $outbox,
@@ -36,28 +34,28 @@ final readonly class TaskGroupRemoveTaskService
         string $taskGroupId,
         string $removeTaskId,
     ): TaskGroupViewModel {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+        $taskGroup = $this->transactionManager->run(
+            function () use ($userId, $taskId, $taskGroupId, $removeTaskId): TaskGroupModel {
+                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
 
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
+                $taskGroup = $this->taskGroupRepository->lockReferencedByIds([$taskGroupId])[$taskGroupId]
+                    ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
+                $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
+                $this->taskGroupAccessPolicy->assertContainsTask(
+                    $taskGroupId,
+                    $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
+                );
 
-        $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
+                if (!$this->taskGroupTaskLink->contains($taskGroupId, $removeTaskId)) {
+                    return $taskGroup;
+                }
 
-        $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
-        $this->taskGroupAccessPolicy->assertContainsTask(
-            $taskGroupId,
-            $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
-        );
-
-        if (!$this->taskGroupTaskLink->contains($taskGroupId, $removeTaskId)) {
-            return TaskGroupViewModelMapper::fromModel($taskGroup);
-        }
-
-        $this->transactionManager->run(
-            function () use ($taskGroupId, $removeTaskId): void {
                 $this->taskGroupTaskLink->detach($taskGroupId, $removeTaskId);
                 $this->outbox->addMessage(new TaskGroupRecalculationByGroupIdsRequestedEvent(
                     taskGroupIds: [$taskGroupId],
                 ));
+
+                return $taskGroup;
             },
         );
 

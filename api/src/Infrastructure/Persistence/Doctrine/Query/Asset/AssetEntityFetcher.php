@@ -8,6 +8,7 @@ use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -46,6 +47,70 @@ final readonly class AssetEntityFetcher
             ->getOneOrNullResult();
 
         return $entity;
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<AssetEntity>
+     */
+    public function lockByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForUpdate(
+            $this->entityManager,
+            AssetEntity::TABLE,
+            AssetEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<AssetEntity>
+     */
+    public function lockReferencedByIds(array $ids): array
+    {
+        DoctrineLockUtils::lockForKeyShare(
+            $this->entityManager,
+            AssetEntity::TABLE,
+            AssetEntity::COLUMN_ID,
+            $ids,
+        );
+
+        return $this->listByIds($ids);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<AssetEntity>
+     */
+    private function listByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $ids = array_values(array_unique($ids));
+        $qb = $this->baseQuery();
+        $orX = $qb->expr()->orX();
+
+        foreach ($ids as $index => $id) {
+            $param = 'listId'.$index;
+            $orX->add(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :'.$param);
+            $qb->setParameter($param, Uuid::fromString($id), 'uuid');
+        }
+
+        /** @var list<AssetEntity> $entities */
+        $entities = $qb
+            ->where($orX)
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
     }
 
     public function findViewById(string $id): ?AssetEntity

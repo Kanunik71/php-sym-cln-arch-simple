@@ -134,6 +134,16 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         return $this->taskGroupMapper->toModelArray($this->taskGroupEntityFetcher->listByIds($ids));
     }
 
+    public function lockByIds(array $ids): array
+    {
+        return $this->taskGroupMapper->toModelMap($this->taskGroupEntityFetcher->lockByIds($ids));
+    }
+
+    public function lockReferencedByIds(array $ids): array
+    {
+        return $this->taskGroupMapper->toModelMap($this->taskGroupEntityFetcher->lockReferencedByIds($ids));
+    }
+
     public function listMembershipFactsByIds(array $taskGroupIds): array
     {
         if ($taskGroupIds === []) {

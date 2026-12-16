@@ -8,17 +8,21 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'asset_file')]
+#[ORM\Table(name: self::TABLE)]
 class AssetFileEntity
 {
+    public const TABLE = 'asset_file';
+    public const COLUMN_ASSET_ID = 'asset_id';
+    public const COLUMN_FILE_ID = 'file_id';
+
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: AssetEntity::class, inversedBy: 'assetFiles')]
-    #[ORM\JoinColumn(name: 'asset_id', referencedColumnName: 'id', nullable: false)]
+    #[ORM\JoinColumn(name: self::COLUMN_ASSET_ID, referencedColumnName: 'id', nullable: false)]
     private AssetEntity $asset;
 
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: FileEntity::class)]
-    #[ORM\JoinColumn(name: 'file_id', referencedColumnName: 'id', nullable: false)]
+    #[ORM\JoinColumn(name: self::COLUMN_FILE_ID, referencedColumnName: 'id', nullable: false)]
     private FileEntity $file;
 
     #[ORM\Column(type: 'integer')]

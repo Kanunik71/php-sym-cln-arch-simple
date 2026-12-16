@@ -30,18 +30,19 @@ final readonly class TaskDeleteService
 
     public function execute(string $taskId, string $userId): void
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-
-        $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);
-
-        $affectedGroupIds = ArrayUtils::ids(
-            $this->taskGroupRepository->listByTaskId($taskId),
-        );
-
-        $affectedAssetIds = $this->assetTaskLink->listAssetIdsByTaskId($taskId);
-
         $this->transactionManager->run(
-            function () use ($task, $taskId, $affectedGroupIds, $affectedAssetIds): void {
+            function () use ($taskId, $userId): void {
+                $task = $this->taskRepository->lockByIds([$taskId])[$taskId]
+                    ?? throw TaskNotFoundException::forResource($taskId);
+
+                $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);
+
+                $affectedGroupIds = ArrayUtils::ids(
+                    $this->taskGroupRepository->listByTaskId($taskId),
+                );
+
+                $affectedAssetIds = $this->assetTaskLink->listAssetIdsByTaskId($taskId);
+
                 $this->detachFromGroups($taskId, $affectedGroupIds);
                 $this->detachFromAssets($taskId, $affectedAssetIds);
 

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Service\Asset\Action;
 
+use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
+use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDeleteService;
 use App\Tests\DatabaseTestCase;
 
@@ -55,5 +58,42 @@ final class AssetDeleteServiceTest extends DatabaseTestCase
 
         $this->bed->relayOutbox();
         self::assertFalse($storage->exists($storageKey));
+    }
+
+    public function testKeepsSharedImageUntilLastAssetDeleted(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $file = $this->bed->uploadTmpImage($user->getId());
+        $createAsset = $this->bed->get(AssetCreateService::class);
+        $first = $createAsset->execute(
+            new AssetCreateModel(
+                name: 'Laptop',
+                price: 100.0,
+                type: AssetTypeEnum::Physical,
+                imageFileIds: [$file->id],
+            ),
+            userId: $user->getId(),
+        );
+        $second = $createAsset->execute(
+            new AssetCreateModel(
+                name: 'Phone',
+                price: 50.0,
+                type: AssetTypeEnum::Physical,
+                imageFileIds: [$file->id],
+            ),
+            userId: $user->getId(),
+        );
+
+        $deleteAsset = $this->bed->get(AssetDeleteService::class);
+        $deleteAsset->execute(userId: $user->getId(), assetId: $first->id);
+
+        $this->bed->clear();
+        self::assertNotNull($this->bed->findFileById($file->id));
+        self::assertSame([$file->id], $this->bed->assetRepository()->listImageFileIds($second->id));
+
+        $deleteAsset->execute(userId: $user->getId(), assetId: $second->id);
+
+        $this->bed->clear();
+        self::assertNull($this->bed->findFileById($file->id));
     }
 }

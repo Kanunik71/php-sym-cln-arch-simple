@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Lifecycle;
 
-use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use DateInterval;
 use DateTimeImmutable;
@@ -12,27 +11,28 @@ use DateTimeImmutable;
 final readonly class FileCleanupTmpService
 {
     public function __construct(
-        private FileRepositoryInterface $fileRepository,
         private FileLifecycleService $fileLifecycleService,
         private TransactionManagerInterface $transactionManager,
         private int $tmpTtlHours,
+        private int $batchSize = 500,
     ) {
     }
 
     public function execute(): int
     {
         $updatedBefore = (new DateTimeImmutable())->sub(new DateInterval(sprintf('PT%dH', $this->tmpTtlHours)));
-        $expiredFiles = $this->fileRepository->listExpiredTemporary($updatedBefore);
         $deletedCount = 0;
 
-        foreach ($expiredFiles as $file) {
-            $this->transactionManager->run(
-                function () use ($file): void {
-                    $this->fileLifecycleService->deleteRecords([$file->id]);
-                },
+        do {
+            /** @var int $deletedInBatch */
+            $deletedInBatch = $this->transactionManager->run(
+                fn (): int => $this->fileLifecycleService->deleteExpiredTemporaryBatch(
+                    $updatedBefore,
+                    $this->batchSize,
+                ),
             );
-            ++$deletedCount;
-        }
+            $deletedCount += $deletedInBatch;
+        } while ($deletedInBatch === $this->batchSize);
 
         return $deletedCount;
     }

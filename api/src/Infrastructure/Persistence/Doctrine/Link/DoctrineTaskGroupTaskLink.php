@@ -42,18 +42,21 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
 
     public function attach(string $taskGroupId, string $taskId): void
     {
-        $table = TaskGroupEntity::JOIN_TABLE_TASK;
-        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            INSERT INTO {$table} ({$group}, {$task})
-            VALUES (:{$group}, :{$task}) ON CONFLICT DO NOTHING
-            SQL;
+        $sql = strtr(
+            <<<'SQL'
+                INSERT INTO {table} ({group}, {task})
+                VALUES (:group, :task) ON CONFLICT DO NOTHING
+                SQL,
+            [
+                '{table}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                '{group}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+                '{task}' => TaskGroupEntity::JOIN_COLUMN_TASK_ID,
+            ],
+        );
 
         $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [$group => $taskGroupId, $task => $taskId],
+            ['group' => $taskGroupId, 'task' => $taskId],
         );
 
         $this->identityMap->forget(TaskGroupEntity::class, $taskGroupId);
@@ -61,17 +64,20 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
 
     public function detach(string $taskGroupId, string $taskId): void
     {
-        $table = TaskGroupEntity::JOIN_TABLE_TASK;
-        $group = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
-        $task = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            DELETE FROM {$table} WHERE {$group} = :{$group} AND {$task} = :{$task}
-            SQL;
+        $sql = strtr(
+            <<<'SQL'
+                DELETE FROM {table} WHERE {group} = :group AND {task} = :task
+                SQL,
+            [
+                '{table}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                '{group}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+                '{task}' => TaskGroupEntity::JOIN_COLUMN_TASK_ID,
+            ],
+        );
 
         $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [$group => $taskGroupId, $task => $taskId],
+            ['group' => $taskGroupId, 'task' => $taskId],
         );
 
         $this->identityMap->forget(TaskGroupEntity::class, $taskGroupId);
@@ -82,24 +88,26 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'SELECT 1 FROM %s WHERE %s = :%s AND %s = :%s LIMIT 1',
-            TaskGroupEntity::JOIN_TABLE_TASK,
-            TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
-            TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
-            TaskGroupEntity::JOIN_COLUMN_TASK_ID,
-            TaskGroupEntity::JOIN_COLUMN_TASK_ID,
+        $sql = strtr(
+            <<<'SQL'
+                SELECT 1 FROM {table} WHERE {group} = :group AND {task} = :task LIMIT 1
+                SQL,
+            [
+                '{table}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                '{group}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+                '{task}' => TaskGroupEntity::JOIN_COLUMN_TASK_ID,
+            ],
         );
 
         $exists = $connection->fetchOne(
             $sql,
             [
-                TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform),
-                TaskGroupEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
+                'group' => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform),
+                'task' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
             ],
             [
-                TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID => DoctrineUuidUtils::bindingType(),
-                TaskGroupEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::bindingType(),
+                'group' => DoctrineUuidUtils::bindingType(),
+                'task' => DoctrineUuidUtils::bindingType(),
             ],
         );
 

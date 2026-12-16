@@ -26,16 +26,6 @@ class OutboxMessageEntity
     public const COLUMN_ATTEMPTS = 'attempts';
     public const COLUMN_LAST_ERROR = 'last_error';
 
-    /** Doctrine property names for DQL (not SQL column names). */
-    public const FIELD_ID = 'id';
-    public const FIELD_KIND = 'kind';
-    public const FIELD_PAYLOAD = 'payload';
-    public const FIELD_CREATED_AT = 'createdAt';
-    public const FIELD_AVAILABLE_AT = 'availableAt';
-    public const FIELD_PROCESSED_AT = 'processedAt';
-    public const FIELD_ATTEMPTS = 'attempts';
-    public const FIELD_LAST_ERROR = 'lastError';
-
     #[ORM\Id]
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;

@@ -45,7 +45,10 @@ final readonly class UserDeleteService
         $this->userAccessPolicy->assertSelfAccess($userId, $currentUserId);
 
         $this->transactionManager->run(
-            function () use ($userId, $user): void {
+            function () use ($userId): void {
+                $user = $this->userRepository->lockByIds([$userId])[$userId]
+                    ?? throw UserNotFoundException::forResource($userId);
+
                 $this->deleteDatabaseRecords($userId, $user);
             },
         );
@@ -53,10 +56,6 @@ final readonly class UserDeleteService
 
     private function deleteDatabaseRecords(string $userId, UserModel $user): void
     {
-        foreach ($this->assetRepository->listByOwnerId($userId) as $asset) {
-            $this->assetLifecycleService->deleteRecords($asset);
-        }
-
         $deletedTaskIds = [];
 
         foreach ($this->taskRepository->listByOwnerId($userId) as $ownedTask) {
@@ -76,12 +75,20 @@ final readonly class UserDeleteService
             $this->taskRepository->save($task, $users);
         }
 
+        foreach ($this->assetRepository->listByOwnerId($userId) as $asset) {
+            $this->assetLifecycleService->deleteRecords($asset);
+        }
+
         foreach ($this->preferenceRepository->listByOwnerId($userId) as $preference) {
             $this->preferenceRepository->delete($preference);
         }
 
         foreach ($this->fileRepository->listByOwnerId($userId) as $file) {
-            $this->fileLifecycleService->deleteRecords([$file->id]);
+            $this->fileLifecycleService->deleteRecords(
+                [$file->id],
+                excludeOwnerId: $userId,
+                excludeUserId: $userId,
+            );
         }
 
         $this->taskGroupRepository->deleteByOwnerId($userId);

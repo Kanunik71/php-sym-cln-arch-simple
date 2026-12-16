@@ -102,6 +102,16 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         return $this->assetMapper->extractImageFileIds($entity);
     }
 
+    public function lockByIds(array $ids): array
+    {
+        return $this->assetMapper->toModelMap($this->assetEntityFetcher->lockByIds($ids));
+    }
+
+    public function lockReferencedByIds(array $ids): array
+    {
+        return $this->assetMapper->toModelMap($this->assetEntityFetcher->lockReferencedByIds($ids));
+    }
+
     public function delete(AssetModel $asset): void
     {
         $entity = $this->assetEntityFetcher->findViewById($asset->id);

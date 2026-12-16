@@ -26,18 +26,16 @@ final readonly class AssetUpdateService
 
     public function execute(AssetUpdateModel $model, string $userId, string $assetId): AssetViewModel
     {
-        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
-
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
-
-        $oldFileIds = $this->assetRepository->listImageFileIds($asset->id);
-
-        $updated = $asset->withNameAndPrice($model->name, new MoneyVo($model->price));
-
-        $this->fileLifecycleService->assertFilesExist($model->imageFileIds);
-
         $savedAsset = $this->transactionManager->run(
-            function () use ($updated, $model, $oldFileIds, $userId): AssetModel {
+            function () use ($model, $userId, $assetId): AssetModel {
+                $asset = $this->assetRepository->lockByIds([$assetId])[$assetId]
+                    ?? throw AssetNotFoundException::forResource($assetId);
+
+                $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+
+                $oldFileIds = $this->assetRepository->listImageFileIds($asset->id);
+                $updated = $asset->withNameAndPrice($model->name, new MoneyVo($model->price));
+
                 $saved = $this->assetRepository->save(
                     $updated,
                     imageFileIds: $model->imageFileIds,
@@ -46,6 +44,7 @@ final readonly class AssetUpdateService
                     $oldFileIds,
                     $model->imageFileIds,
                     $userId,
+                    excludeAssetId: $saved->id,
                 );
 
                 return $saved;

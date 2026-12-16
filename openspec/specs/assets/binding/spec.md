@@ -35,5 +35,6 @@ The API SHALL поддерживать `POST /api/tasks/{taskId}/assets/{id}/att
 
 ## Notes
 
+- Реализация: перед attach/detach задача лочится `FOR KEY SHARE`, ассет — `FOR KEY SHARE` (attach) или `FOR UPDATE` (detach с перечитыванием задач под локом).
 - Состав ассета — в [assets](../spec.md); флаг активности — в [progress](../progress/spec.md); доступ к задаче — в [tasks/access](../../tasks/access/spec.md).
 - Источники: `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Action/AssetAttachToTaskService.php`, `api/src/Application/Service/Asset/Action/AssetDetachFromTaskService.php`, `api/tests/Integration/Task/TaskAssetControllerTest.php`.

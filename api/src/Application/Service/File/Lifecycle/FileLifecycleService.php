@@ -9,6 +9,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use DateTimeImmutable;
 
 final readonly class FileLifecycleService
 {
@@ -20,93 +21,133 @@ final readonly class FileLifecycleService
     }
 
     /**
-     * Promotes files inside the current DB transaction; the storage object is
-     * immutable, so no storage work is needed.
+     * Locks and promotes files referenced by the payload: an unknown id is a
+     * broken payload (400); ownership is enforced for every file. Must be
+     * called inside the write transaction.
      *
      * @param list<string> $fileIds
      */
-    public function attachFiles(array $fileIds, string $ownerUserId): void
+    public function promoteAttachedFiles(array $fileIds, string $ownerUserId): void
     {
+        if ($fileIds === []) {
+            return;
+        }
+
+        $filesById = $this->lockFiles($fileIds);
+
         foreach ($fileIds as $fileId) {
-            $this->promoteById($fileId, $ownerUserId);
+            $file = $filesById[$fileId] ?? throw FileNotFoundException::forPayload($fileId);
+            $this->attachFilePolicy->assertCanAttach($file, $ownerUserId);
+        }
+
+        foreach ($fileIds as $fileId) {
+            $this->promote($filesById[$fileId]);
         }
     }
 
     /**
-     * Updates the DB rows inside the current transaction; storage work is
-     * recorded in the outbox.
+     * Updates the DB rows inside the current transaction; locks the union of
+     * affected files up front, promotes added files and deletes removed files
+     * that are no longer referenced by another aggregate.
      *
      * @param list<string> $oldFileIds
      * @param list<string> $newFileIds
      */
-    public function syncFileIds(array $oldFileIds, array $newFileIds, string $ownerUserId): void
-    {
+    public function syncFileIds(
+        array $oldFileIds,
+        array $newFileIds,
+        string $ownerUserId,
+        ?string $excludeAssetId = null,
+        ?string $excludeUserId = null,
+    ): void {
         $toRemove = array_values(array_diff($oldFileIds, $newFileIds));
         $toAdd = array_values(array_diff($newFileIds, $oldFileIds));
 
-        $this->attachFiles($toAdd, $ownerUserId);
+        if ($toAdd === [] && $toRemove === []) {
+            return;
+        }
+
+        $filesById = $this->lockFiles([...$toAdd, ...$toRemove]);
+
+        foreach ($toAdd as $fileId) {
+            $file = $filesById[$fileId] ?? throw FileNotFoundException::forPayload($fileId);
+            $this->attachFilePolicy->assertCanAttach($file, $ownerUserId);
+            $this->promote($file);
+        }
 
         foreach ($toRemove as $fileId) {
-            $this->deleteRecords([$fileId]);
-        }
-    }
-
-    /**
-     * Payload file references must exist before they reach persistence: an unknown
-     * id is a broken payload (400), not an FK violation (500). Ownership is
-     * enforced later, when the file is actually attached.
-     *
-     * @param list<string> $fileIds
-     */
-    public function assertFilesExist(array $fileIds): void
-    {
-        foreach ($fileIds as $fileId) {
-            $this->requireFile($fileId);
-        }
-    }
-
-    /**
-     * Promotes a file referenced by the request payload: an unknown id is a broken
-     * payload (400), unlike a file addressed by the route (404).
-     *
-     * The row becomes permanent inside the current transaction; the storage
-     * object stays at its immutable key.
-     */
-    public function promoteById(string $fileId, string $ownerUserId): void
-    {
-        $file = $this->requireFile($fileId);
-
-        $this->attachFilePolicy->assertCanAttach($file, $ownerUserId);
-
-        $this->promote($file);
-    }
-
-    private function requireFile(string $fileId): FileModel
-    {
-        return $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forPayload($fileId);
-    }
-
-    public function delete(FileModel $file): void
-    {
-        $this->deleteRecords([$file->id]);
-    }
-
-    /**
-     * Deletes file DB rows and records storage purges in the outbox.
-     *
-     * @param list<string> $fileIds
-     */
-    public function deleteRecords(array $fileIds): void
-    {
-        foreach ($fileIds as $fileId) {
-            $file = $this->fileRepository->findById($fileId);
+            $file = $filesById[$fileId] ?? null;
             if ($file === null) {
                 continue;
             }
 
-            $this->fileRepository->delete($file);
-            $this->outbox->addStoragePurge($file->storageKey);
+            if ($this->fileRepository->isReferenced($fileId, $excludeAssetId, null, $excludeUserId)) {
+                continue;
+            }
+
+            $this->deleteFile($file);
         }
+    }
+
+    /**
+     * Deletes file DB rows and records storage purges; files still referenced
+     * by another aggregate are kept.
+     *
+     * @param list<string> $fileIds
+     */
+    public function deleteRecords(
+        array $fileIds,
+        ?string $excludeAssetId = null,
+        ?string $excludeOwnerId = null,
+        ?string $excludeUserId = null,
+    ): void {
+        if ($fileIds === []) {
+            return;
+        }
+
+        $filesById = $this->lockFiles($fileIds);
+
+        foreach ($fileIds as $fileId) {
+            $file = $filesById[$fileId] ?? null;
+            if ($file === null) {
+                continue;
+            }
+
+            if ($this->fileRepository->isReferenced($fileId, $excludeAssetId, $excludeOwnerId, $excludeUserId)) {
+                continue;
+            }
+
+            $this->deleteFile($file);
+        }
+    }
+
+    /**
+     * Deletes one batch of expired Temporary files and records storage purges
+     * in the outbox. Must be called inside the current transaction.
+     */
+    public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): int
+    {
+        $storageKeys = $this->fileRepository->deleteExpiredTemporaryBatch($updatedBefore, $limit);
+
+        foreach ($storageKeys as $storageKey) {
+            $this->outbox->addStoragePurge($storageKey);
+        }
+
+        return count($storageKeys);
+    }
+
+    /**
+     * @param list<string> $fileIds
+     *
+     * @return array<string, FileModel>
+     */
+    private function lockFiles(array $fileIds): array
+    {
+        if ($fileIds === []) {
+            return [];
+        }
+
+        return $this->fileRepository->lockByIds($fileIds);
     }
 
     private function promote(FileModel $file): void
@@ -116,5 +157,11 @@ final readonly class FileLifecycleService
         }
 
         $this->fileRepository->save($file->promotedToPermanent());
+    }
+
+    private function deleteFile(FileModel $file): void
+    {
+        $this->fileRepository->delete($file);
+        $this->outbox->addStoragePurge($file->storageKey);
     }
 }

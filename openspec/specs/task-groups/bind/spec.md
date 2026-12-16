@@ -28,5 +28,6 @@ The API SHALL привязывать задачу к группе (`POST /api/ta
 
 ## Notes
 
+- Реализация: задача и группа лочатся `FOR KEY SHARE` внутри транзакции перед attach/detach.
 - Права на изменение группы — в [access](../access/spec.md); пересчёт статуса — в [status](../status/spec.md).
 - Источники: `api/src/Application/Service/TaskGroup/Action/TaskGroupAttachTaskService.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupRemoveTaskService.php`, `api/tests/Application/Service/TaskGroup/Action/TaskGroupAttachTaskServiceTest.php`.

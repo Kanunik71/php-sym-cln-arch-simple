@@ -41,5 +41,6 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 
 ## Notes
 
+- Реализация: `parentId` проверяется под `FOR KEY SHARE` внутри транзакции; параллельное удаление родителя сериализуется локом.
 - Состав задачи в ответе — в [tasks](../spec.md); правила доступа — в [access](../access/spec.md).
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskCreateService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

@@ -42,18 +42,21 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
 
     public function attach(string $assetId, string $taskId): void
     {
-        $table = AssetEntity::JOIN_TABLE_TASK;
-        $asset = AssetEntity::JOIN_COLUMN_ASSET_ID;
-        $task = AssetEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            INSERT INTO {$table} ({$asset}, {$task})
-            VALUES (:{$asset}, :{$task}) ON CONFLICT DO NOTHING
-            SQL;
+        $sql = strtr(
+            <<<'SQL'
+                INSERT INTO {table} ({asset}, {task})
+                VALUES (:asset, :task) ON CONFLICT DO NOTHING
+                SQL,
+            [
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+            ],
+        );
 
         $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [$asset => $assetId, $task => $taskId],
+            ['asset' => $assetId, 'task' => $taskId],
         );
 
         $this->identityMap->forget(AssetEntity::class, $assetId);
@@ -61,17 +64,20 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
 
     public function detach(string $assetId, string $taskId): void
     {
-        $table = AssetEntity::JOIN_TABLE_TASK;
-        $asset = AssetEntity::JOIN_COLUMN_ASSET_ID;
-        $task = AssetEntity::JOIN_COLUMN_TASK_ID;
-
-        $sql = <<<SQL
-            DELETE FROM {$table} WHERE {$asset} = :{$asset} AND {$task} = :{$task}
-            SQL;
+        $sql = strtr(
+            <<<'SQL'
+                DELETE FROM {table} WHERE {asset} = :asset AND {task} = :task
+                SQL,
+            [
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+            ],
+        );
 
         $this->entityManager->getConnection()->executeStatement(
             $sql,
-            [$asset => $assetId, $task => $taskId],
+            ['asset' => $assetId, 'task' => $taskId],
         );
 
         $this->identityMap->forget(AssetEntity::class, $assetId);
@@ -82,18 +88,21 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'SELECT %s FROM %s WHERE %s = :%s',
-            AssetEntity::JOIN_COLUMN_TASK_ID,
-            AssetEntity::JOIN_TABLE_TASK,
-            AssetEntity::JOIN_COLUMN_ASSET_ID,
-            AssetEntity::JOIN_COLUMN_ASSET_ID,
+        $sql = strtr(
+            <<<'SQL'
+                SELECT {task} FROM {table} WHERE {asset} = :asset
+                SQL,
+            [
+                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+            ],
         );
 
         $taskIds = $connection->fetchFirstColumn(
             $sql,
-            [AssetEntity::JOIN_COLUMN_ASSET_ID => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
-            [AssetEntity::JOIN_COLUMN_ASSET_ID => DoctrineUuidUtils::bindingType()],
+            ['asset' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
+            ['asset' => DoctrineUuidUtils::bindingType()],
         );
 
         return DoctrineUuidUtils::binaryToStringArray($taskIds, $platform);
@@ -104,18 +113,21 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'SELECT %s FROM %s WHERE %s = :%s',
-            AssetEntity::JOIN_COLUMN_ASSET_ID,
-            AssetEntity::JOIN_TABLE_TASK,
-            AssetEntity::JOIN_COLUMN_TASK_ID,
-            AssetEntity::JOIN_COLUMN_TASK_ID,
+        $sql = strtr(
+            <<<'SQL'
+                SELECT {asset} FROM {table} WHERE {task} = :task
+                SQL,
+            [
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+            ],
         );
 
         $assetIds = $connection->fetchFirstColumn(
             $sql,
-            [AssetEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
-            [AssetEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::bindingType()],
+            ['task' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['task' => DoctrineUuidUtils::bindingType()],
         );
 
         return DoctrineUuidUtils::binaryToStringArray($assetIds, $platform);
@@ -126,24 +138,26 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        $sql = sprintf(
-            'SELECT 1 FROM %s WHERE %s = :%s AND %s = :%s LIMIT 1',
-            AssetEntity::JOIN_TABLE_TASK,
-            AssetEntity::JOIN_COLUMN_ASSET_ID,
-            AssetEntity::JOIN_COLUMN_ASSET_ID,
-            AssetEntity::JOIN_COLUMN_TASK_ID,
-            AssetEntity::JOIN_COLUMN_TASK_ID,
+        $sql = strtr(
+            <<<'SQL'
+                SELECT 1 FROM {table} WHERE {asset} = :asset AND {task} = :task LIMIT 1
+                SQL,
+            [
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+            ],
         );
 
         $exists = $connection->fetchOne(
             $sql,
             [
-                AssetEntity::JOIN_COLUMN_ASSET_ID => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
-                AssetEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
+                'asset' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
+                'task' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
             ],
             [
-                AssetEntity::JOIN_COLUMN_ASSET_ID => DoctrineUuidUtils::bindingType(),
-                AssetEntity::JOIN_COLUMN_TASK_ID => DoctrineUuidUtils::bindingType(),
+                'asset' => DoctrineUuidUtils::bindingType(),
+                'task' => DoctrineUuidUtils::bindingType(),
             ],
         );
 

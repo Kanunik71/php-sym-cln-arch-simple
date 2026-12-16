@@ -43,6 +43,7 @@ The API SHALL при переходе в `Active` с переданным `userI
 
 ## Notes
 
+- Реализация: задача лочится `FOR UPDATE` внутри транзакции, назначаемый пользователь — `FOR KEY SHARE` до лока задачи.
 - Правила переходов и статусов задачи — в [tasks](../spec.md); доступ к смене статуса — в [access](../access/spec.md).
 - Реализация: `withForcedStatus()` переходы не проверяет — статус участника меняется принудительно.
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskChangeStatusService.php`, `api/src/Application/Service/Task/Lifecycle/TaskUserListService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

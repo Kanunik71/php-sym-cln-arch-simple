@@ -47,6 +47,7 @@ The API SHALL создавать группу через `POST /api/task-groups`
 
 ## Notes
 
+- Реализация: задачи из `taskIds`/`taskId` проверяются под `FOR KEY SHARE` внутри транзакции перед созданием связей.
 - Состав группы — в [task-groups](../spec.md); пересчёт статуса — в [status](../status/spec.md).
 - Роль идентификатора задаёт статус: `taskIds` из тела — `400` при несуществующей задаче, `taskId` из пути вложенного маршрута — `404`.
 - Источники: `api/src/Presentation/Controller/TaskGroup/TaskGroupController.php`, `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupCreateService.php`, `api/tests/Integration/TaskGroup/TaskGroupControllerTest.php`.

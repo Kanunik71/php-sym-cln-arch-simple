@@ -35,17 +35,25 @@ final readonly class TaskChangeStatusService
     public function execute(TaskChangeStatusModel $model, string $taskId, string $userId): TaskViewModel
     {
         $status = $this->changeTaskStatusPolicy->resolveTargetStatus($model);
-
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-
-        $users = $this->taskRepository->listUsers($task->id);
-
-        $this->taskAccessPolicy->assertUserCanAccess($users, $userId);
-
-        [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
+        $assignUserId = $status === TaskStatusEnum::Active ? $model->assignUserId : null;
+        $assignUserId = $assignUserId !== null && $assignUserId !== '' ? $assignUserId : null;
 
         $savedTask = $this->transactionManager->run(
-            function () use ($updatedTask, $usersToSave): TaskModel {
+            function () use ($model, $status, $assignUserId, $taskId, $userId): TaskModel {
+                if ($assignUserId !== null) {
+                    $this->userRepository->lockReferencedByIds([$assignUserId])[$assignUserId]
+                        ?? throw UserNotFoundException::forPayload($assignUserId);
+                }
+
+                $task = $this->taskRepository->lockByIds([$taskId])[$taskId]
+                    ?? throw TaskNotFoundException::forResource($taskId);
+
+                $users = $this->taskRepository->listUsers($task->id);
+
+                $this->taskAccessPolicy->assertUserCanAccess($users, $userId);
+
+                [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
+
                 $saved = $this->taskRepository->save($updatedTask, $usersToSave);
                 $this->taskLifecycleService->afterTaskPersisted(task: $saved);
 
@@ -95,8 +103,6 @@ final readonly class TaskChangeStatusService
 
         $assignUserId = $model->assignUserId;
         if ($assignUserId !== null && $assignUserId !== '') {
-            $this->userRepository->findById($assignUserId) ?? throw UserNotFoundException::forPayload($assignUserId);
-
             $users = TaskUserListService::assign($users, $assignUserId, TaskUserStatusEnum::Active);
         }
 

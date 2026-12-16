@@ -46,6 +46,23 @@ final readonly class FileMapper
         );
     }
 
+    /**
+     * @param list<FileEntity> $entities
+     *
+     * @return array<string, FileModel>
+     */
+    public function toModelMap(array $entities): array
+    {
+        $modelsById = [];
+
+        foreach ($entities as $entity) {
+            $model = $this->toModel($entity);
+            $modelsById[$model->id] = $model;
+        }
+
+        return $modelsById;
+    }
+
     public function toEntity(FileModel $file, ?FileEntity $entity = null): FileEntity
     {
         $entity ??= new FileEntity();

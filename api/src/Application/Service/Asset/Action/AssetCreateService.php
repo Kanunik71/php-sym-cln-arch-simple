@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace App\Application\Service\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
-use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
-use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
+use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -22,8 +20,7 @@ use DateTimeImmutable;
 final readonly class AssetCreateService
 {
     public function __construct(
-        private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskReferenceService $taskReferenceService,
         private AssetRepositoryInterface $assetRepository,
         private AssetTaskLinkInterface $assetTaskLink,
         private FileLifecycleService $fileLifecycleService,
@@ -33,40 +30,18 @@ final readonly class AssetCreateService
 
     public function execute(AssetCreateModel $model, string $userId, ?string $taskId = null): AssetViewModel
     {
-        if ($taskId !== null) {
-            return $this->createForTask($model, $userId, $taskId);
-        }
+        $taskIds = $taskId === null ? $model->taskIds : [$taskId];
 
-        return $this->createWithoutTask($model, $userId);
-    }
-
-    private function createWithoutTask(AssetCreateModel $model, string $userId): AssetViewModel
-    {
-        foreach ($model->taskIds as $relatedTaskId) {
-            $task = $this->taskRepository->findById($relatedTaskId) ?? throw TaskNotFoundException::forPayload($relatedTaskId);
-            $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
-        }
-
-        return $this->process($model, $model->taskIds, $model->imageFileIds, $userId);
-    }
-
-    private function createForTask(AssetCreateModel $model, string $userId, string $taskId): AssetViewModel
-    {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
-
-        return $this->process($model, [$taskId], $model->imageFileIds, $userId);
+        return $this->process($model, $taskIds, $taskId, $userId);
     }
 
     /**
      * @param list<string> $taskIds
-     * @param list<string> $imageFileIds
      */
     private function process(
         AssetCreateModel $model,
         array $taskIds,
-        array $imageFileIds,
+        ?string $routeTaskId,
         string $userId,
     ): AssetViewModel {
         $now = new DateTimeImmutable();
@@ -80,13 +55,13 @@ final readonly class AssetCreateService
             updatedAt: $now,
         );
 
-        $this->fileLifecycleService->assertFilesExist($imageFileIds);
-
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $imageFileIds, $userId): AssetModel {
-                $saved = $this->assetRepository->save($asset, imageFileIds: $imageFileIds);
+            function () use ($asset, $taskIds, $model, $routeTaskId, $userId): AssetModel {
+                $this->taskReferenceService->lockAndAssertAccessible($taskIds, $routeTaskId, $userId);
+                $this->fileLifecycleService->promoteAttachedFiles($model->imageFileIds, $userId);
+
+                $saved = $this->assetRepository->save($asset, imageFileIds: $model->imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $this->fileLifecycleService->attachFiles($imageFileIds, $userId);
 
                 return $saved;
             },

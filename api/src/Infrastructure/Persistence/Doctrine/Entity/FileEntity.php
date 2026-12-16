@@ -12,9 +12,11 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'files')]
+#[ORM\Table(name: self::TABLE)]
 class FileEntity
 {
+    public const TABLE = 'files';
+
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
     public const FIELD_OWNER = 'owner';
@@ -23,10 +25,15 @@ class FileEntity
     public const FIELD_CREATED_AT = 'createdAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
 
+    public const COLUMN_ID = 'id';
     public const COLUMN_OWNER_ID = 'owner_id';
+    public const COLUMN_STATUS = 'status';
+    public const COLUMN_STORAGE_KEY = 'storage_key';
+    public const COLUMN_CREATED_AT = 'created_at';
+    public const COLUMN_UPDATED_AT = 'updated_at';
 
     #[ORM\Id]
-    #[ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;
 
     #[ORM\ManyToOne(targetEntity: UserEntity::class)]
@@ -46,16 +53,16 @@ class FileEntity
     #[ORM\Column(name: 'size_bytes', type: 'integer')]
     private int $sizeBytes = 0;
 
-    #[ORM\Column(name: 'storage_key', length: FileModel::STORAGE_KEY_MAX_LENGTH)]
+    #[ORM\Column(name: self::COLUMN_STORAGE_KEY, length: FileModel::STORAGE_KEY_MAX_LENGTH)]
     private string $storageKey = '';
 
-    #[ORM\Column(type: 'string', enumType: FileStatusEnum::class)]
+    #[ORM\Column(name: self::COLUMN_STATUS, type: 'string', enumType: FileStatusEnum::class)]
     private FileStatusEnum $status = FileStatusEnum::Temporary;
 
-    #[ORM\Column(name: 'created_at')]
+    #[ORM\Column(name: self::COLUMN_CREATED_AT)]
     private DateTimeImmutable $createdAt;
 
-    #[ORM\Column(name: 'updated_at')]
+    #[ORM\Column(name: self::COLUMN_UPDATED_AT)]
     private DateTimeImmutable $updatedAt;
 
     public function __construct()

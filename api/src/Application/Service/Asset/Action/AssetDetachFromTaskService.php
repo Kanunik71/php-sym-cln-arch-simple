@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace App\Application\Service\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
-use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
-use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
+use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 
 final readonly class AssetDetachFromTaskService
 {
     public function __construct(
-        private TaskAccessPolicy $taskAccessPolicy,
         private AssetAccessPolicy $assetAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskReferenceService $taskReferenceService,
         private AssetRepositoryInterface $assetRepository,
         private AssetTaskLinkInterface $assetTaskLink,
         private AssetLifecycleService $assetLifecycleService,
@@ -29,22 +26,19 @@ final readonly class AssetDetachFromTaskService
 
     public function execute(string $userId, string $taskId, string $assetId): void
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
-
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
-
-        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
-
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
-
-        $this->assetAccessPolicy->assertBelongsToTask(
-            $this->assetTaskLink->belongsToTask($asset->id, $taskId),
-        );
-
-        $taskIds = $this->assetTaskLink->listTaskIds($asset->id);
-
         $this->transactionManager->run(
-            function () use ($asset, $taskId, $taskIds): void {
+            function () use ($userId, $taskId, $assetId): void {
+                $this->taskReferenceService->lockAndAssertAccessible([$taskId], $taskId, $userId);
+
+                $asset = $this->assetRepository->lockByIds([$assetId])[$assetId]
+                    ?? throw AssetNotFoundException::forResource($assetId);
+                $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+                $this->assetAccessPolicy->assertBelongsToTask(
+                    $this->assetTaskLink->belongsToTask($asset->id, $taskId),
+                );
+
+                $taskIds = $this->assetTaskLink->listTaskIds($asset->id);
+
                 if (count($taskIds) === 1) {
                     $this->assetLifecycleService->deleteRecords($asset);
 

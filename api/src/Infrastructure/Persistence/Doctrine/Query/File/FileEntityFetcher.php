@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Query\File;
 
-use App\Application\Enum\File\FileStatusEnum;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
-use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Uuid;
@@ -65,16 +64,35 @@ final readonly class FileEntityFetcher
         return $entities;
     }
 
-    /** @return list<FileEntity> */
-    public function listExpiredTemporary(DateTimeImmutable $updatedBefore): array
+    /**
+     * Locks the given file rows FOR UPDATE inside the current transaction,
+     * ordered by id so acquisition order is deterministic.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<FileEntity>
+     */
+    public function lockByIds(array $ids): array
     {
+        if ($ids === []) {
+            return [];
+        }
+
+        $qb = $this->baseQuery();
+        $orX = $qb->expr()->orX();
+
+        foreach ($ids as $index => $id) {
+            $param = 'lockId'.$index;
+            $orX->add(self::ALIAS.'.'.FileEntity::FIELD_ID.' = :'.$param);
+            $qb->setParameter($param, Uuid::fromString($id), 'uuid');
+        }
+
         /** @var list<FileEntity> $entities */
-        $entities = $this->baseQuery()
-            ->where(self::ALIAS.'.'.FileEntity::FIELD_STATUS.' = :status')
-            ->andWhere(self::ALIAS.'.'.FileEntity::FIELD_UPDATED_AT.' < :updatedBefore')
-            ->setParameter('status', FileStatusEnum::Temporary)
-            ->setParameter('updatedBefore', $updatedBefore)
+        $entities = $qb
+            ->where($orX)
+            ->orderBy(self::ALIAS.'.'.FileEntity::FIELD_ID, 'ASC')
             ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getResult();
 
         return $entities;

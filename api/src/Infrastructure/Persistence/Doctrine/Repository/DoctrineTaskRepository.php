@@ -15,6 +15,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
@@ -59,6 +60,16 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByIds($ids));
     }
 
+    public function lockByIds(array $ids): array
+    {
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockByIds($ids));
+    }
+
+    public function lockReferencedByIds(array $ids): array
+    {
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockReferencedByIds($ids));
+    }
+
     public function listViewPageByUserId(string $userId, PaginationModel $pagination): TaskPageModel
     {
         return new TaskPageModel(
@@ -90,6 +101,21 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         }
 
         return $this->taskMapper->extractUsers($entity);
+    }
+
+    public function listUsersByTaskIds(array $taskIds): array
+    {
+        if ($taskIds === []) {
+            return [];
+        }
+
+        $usersByTaskId = [];
+
+        foreach ($this->taskEntityFetcher->listViewByIds($taskIds) as $entity) {
+            $usersByTaskId[UidUtils::toString($entity->getId())] = $this->taskMapper->extractUsers($entity);
+        }
+
+        return $usersByTaskId;
     }
 
     public function listStatusesByIds(array $ids): array

@@ -15,9 +15,11 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'assets')]
+#[ORM\Table(name: self::TABLE)]
 class AssetEntity
 {
+    public const TABLE = 'assets';
+
     public const COLUMN_ID = 'id';
     public const COLUMN_OWNER_ID = 'owner_id';
 

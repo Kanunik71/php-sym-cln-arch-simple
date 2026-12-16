@@ -55,6 +55,23 @@ final readonly class AssetMapper
         );
     }
 
+    /**
+     * @param list<AssetEntity> $entities
+     *
+     * @return array<string, AssetModel>
+     */
+    public function toModelMap(array $entities): array
+    {
+        $modelsById = [];
+
+        foreach ($entities as $entity) {
+            $model = $this->toModel($entity);
+            $modelsById[$model->id] = $model;
+        }
+
+        return $modelsById;
+    }
+
     public function toViewModel(
         AssetEntity $entity,
         FileDownloadUrlProviderInterface $urlProvider,

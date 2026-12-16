@@ -23,11 +23,6 @@ final readonly class TaskCreateService
 
     public function execute(TaskCreateModel $model, string $userId): TaskViewModel
     {
-        if ($model->parentId !== null) {
-            $this->taskRepository->findById($model->parentId)
-                ?? throw TaskNotFoundException::forPayload($model->parentId);
-        }
-
         $task = TaskModel::create(
             name: $model->name,
             ownerId: $userId,
@@ -36,7 +31,12 @@ final readonly class TaskCreateService
         );
 
         $savedTask = $this->transactionManager->run(
-            function () use ($task): TaskModel {
+            function () use ($task, $model): TaskModel {
+                if ($model->parentId !== null) {
+                    $this->taskRepository->lockReferencedByIds([$model->parentId])[$model->parentId]
+                        ?? throw TaskNotFoundException::forPayload($model->parentId);
+                }
+
                 $saved = $this->taskRepository->save($task, users: []);
                 $this->taskLifecycleService->afterTaskPersisted(
                     task: $saved,
