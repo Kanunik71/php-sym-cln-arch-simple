@@ -13,9 +13,9 @@ The API SHALL предоставлять `app:task-groups:recalculate <id>` дл
 - **GIVEN** id группы
 - **WHEN** `app:task-groups:recalculate`
 - **THEN** статус группы пересчитан и сохранён при изменении
-- **Covers:** `TaskGroupRecalculateService::execute`
+- **Covers:** `TaskGroupRecalculateUseCase::execute`
 
 ## Notes
 
 - Правила вычисления статуса и lock пересчёта — в [status](../status/spec.md); планировщик — в [async](../../async/spec.md).
-- Источники: `api/src/Presentation/Console/TaskGroup/RecalculateTaskGroupsConsole.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupRecalculateService.php`.
+- Источники: `api/src/Presentation/Console/TaskGroup/RecalculateTaskGroupsConsole.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupRecalculateUseCase.php`.

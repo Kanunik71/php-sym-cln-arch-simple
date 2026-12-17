@@ -31,7 +31,7 @@ The API SHALL поддерживать на листинговых эндпои�
 - **GIVEN** в `sort` передано поле вне списка use-case'а
 - **WHEN** листинговый запрос
 - **THEN** `400` с `codeId = VALIDATION_ERROR`
-- **Covers:** `tests/Application/Service/User/Query/UserSearchQueryServiceTest::testRejectsInvalidSortField`
+- **Covers:** `tests/Application/UseCase/User/Query/UserSearchQueryUseCaseTest::testRejectsInvalidSortField`
 
 ### Requirement: Фильтры
 

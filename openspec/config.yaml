@@ -11,10 +11,10 @@ context: |
   и задач.
 
   Архитектура: слои Clean Architecture — Presentation (Controller/Console)
-  → Application (Model → Service::execute, Action/Query/Lifecycle, Policy,
-  ViewModelMapper) → Port (интерфейсы, в т.ч. `Port/Messaging/MessageBusInterface`)
-  → Infrastructure (Doctrine, адаптеры). Слоя `Domain/` нет: персистентная модель,
-  VO, enum, события и исключения живут в `Application/`.
+  → Application (UseCase: Action/Query → Model → Service, Policy, Mapper) → Port
+  (интерфейсы, в т.ч. `Port/Messaging/MessageBusInterface`) → Infrastructure
+  (Doctrine, адаптеры). Слоя `Domain/` нет: персистентная модель, VO, enum,
+  события и исключения живут в `Application/`.
   Архитектурные правила — в `api/AGENTS.md` (+ `api/src/Application/AGENTS.md`,
   `api/src/Infrastructure/AGENTS.md`, `api/tests/AGENTS.md`) — читай нужные
   разделы перед планированием и реализацией (proposal, design, tasks, apply);
@@ -78,16 +78,16 @@ rules:
     - Требования SHALL описывают наблюдаемый контракт через имена JSON-полей, HTTP-статусы, значения `codeId`, имена событий, CLI-команды и ключи кэша/локи — а не через имена PHP-классов; `## Notes` МОЖЕТ ссылаться на классы реализации и пути в исходниках как указатели трассируемости
     - Ссылайся на другие домены (auth, files, notifications), а не дублируй их правила
   design:
-    - "Отобрази дизайн по слоям: Application (Service/Model/Policy/Mapper, VO/enum) → Port → Infrastructure (Doctrine/адаптер); слоя Domain нет"
+    - "Отобрази дизайн по слоям: Application (UseCase/Service/Model/Policy/Mapper, VO/enum) → Port → Infrastructure (Doctrine/адаптер); слоя Domain нет"
     - Ссылайся на конкретные разделы api/AGENTS.md вместо пересказа архитектуры
-    - "Если изменение затрагивает Application — назови роли классов (Action/Query/Lifecycle, Model, Port, Policy) и раздел AGENTS.md; отступление от архитектурного правила фиксируй явно как исключение"
+    - "Если изменение затрагивает Application — назови роли классов (UseCase: Action/Query, Service/Lifecycle, Model, Port, Policy) и раздел AGENTS.md; отступление от архитектурного правила фиксируй явно как исключение"
     - Перечисли изменяемые файлы, миграции БД, async-сообщения, ключи кэша и тесты
     - design.md описывает только дельту изменения; постоянные контракты домена остаются в его umbrella spec.md
   tasks:
     - "Группируй задачи по фазам: Application → Infrastructure → Presentation; тесты и документация — внутри той фазы, чью работу они проверяют, отдельной финальной группы Tests не делать"
     - "Отдельная группа — только для интеграционных проверок, которые охватывают несколько фаз"
     - Каждая задача называет затрагиваемые файлы и способ проверки
-    - "Задачи по Application называют роль класса (Action/Query/Lifecycle, Model, Port, Policy, Mapper) и раздел AGENTS.md, которому следует реализация"
+    - "Задачи по Application называют роль класса (UseCase Action/Query, Service/Lifecycle, Model, Port, Policy, Mapper) и раздел AGENTS.md, которому следует реализация"
     - "Шаги, которые нельзя выполнить до archive (обновление статуса в трекере, сама архивация) — plain-буллетами в `## Workflow follow-up`, не чекбоксами: они вне tracked-прогресса"
   verification:
     - Артефакт пишется после реализации в рамках `custom-verify`; на этапе планирования его не создавать

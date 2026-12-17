@@ -13,7 +13,7 @@ use App\Application\Port\LockHandleInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
 use App\Infrastructure\Messaging\TaskGroup\Handler\RecalculateTaskGroupsByTaskMessageHandler;
 use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -125,7 +125,7 @@ final class RecalculateTaskGroupsByTaskMessageHandlerTest extends TestCase
             ->willReturnCallback(static fn (callable $operation): mixed => $operation());
 
         return new RecalculateTaskGroupsByTaskMessageHandler(
-            recalculationService: new TaskGroupRecalculationService(
+            recalculationUseCase: new TaskGroupRecalculationUseCase(
                 $repository,
                 new TaskGroupSummaryCache($this->createMock(CacheInterface::class)),
                 $transactionManager,

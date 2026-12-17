@@ -24,4 +24,4 @@ The API SHALL на `POST /api/auth/logout` (`refreshToken`) отзывать в�
 
 - Формат refresh-токена и семейства сессии — в [auth](../spec.md); ротация токена — в [refresh](../refresh/spec.md).
 - Access-токен после logout остаётся валинен до истечения TTL (≤900 с).
-- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/Service/User/Action/UserLogoutService.php`, `api/src/Application/Service/Auth/RefreshTokenService.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/UseCase/User/Action/UserLogoutUseCase.php`, `api/src/Application/Service/Auth/RefreshTokenService.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.

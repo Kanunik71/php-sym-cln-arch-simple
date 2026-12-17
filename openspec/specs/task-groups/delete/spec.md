@@ -19,10 +19,10 @@ The API SHALL удалять группу через `DELETE /api/tasks/{taskId}
 - **GIVEN** `taskId` из пути не входит в группу
 - **WHEN** `DELETE /api/tasks/{taskId}/task-groups/{id}`
 - **THEN** `404 TASK_GROUP_NOT_FOUND`
-- **Covers:** `tests/Application/Service/TaskGroup/Action/TaskGroupDeleteServiceTest::testThrowsWhenTaskIsNotInGroup`
+- **Covers:** `tests/Application/UseCase/TaskGroup/Action/TaskGroupDeleteUseCaseTest::testThrowsWhenTaskIsNotInGroup`
 
 ## Notes
 
 - Реализация: задача лочится `FOR KEY SHARE`, группа — `FOR UPDATE` внутри транзакции перед удалением.
 - Права на изменение группы — в [access](../access/spec.md); состав группы — в [task-groups](../spec.md).
-- Источники: `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupDeleteService.php`, `api/tests/Integration/Task/TaskTaskGroupControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupDeleteUseCase.php`, `api/tests/Integration/Task/TaskTaskGroupControllerTest.php`.

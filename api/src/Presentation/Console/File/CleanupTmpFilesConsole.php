@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Console\File;
 
-use App\Application\Service\File\Action\FileCleanupTmpService;
+use App\Application\UseCase\File\Action\FileCleanupTmpUseCase;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,7 +17,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class CleanupTmpFilesConsole extends Command
 {
     public function __construct(
-        private readonly FileCleanupTmpService $cleanupTmpFiles,
+        private readonly FileCleanupTmpUseCase $cleanupTmpFiles,
     ) {
         parent::__construct();
     }

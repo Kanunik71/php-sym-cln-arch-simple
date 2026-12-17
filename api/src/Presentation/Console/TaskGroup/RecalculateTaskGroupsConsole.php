@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Console\TaskGroup;
 
-use App\Application\Service\TaskGroup\Action\TaskGroupRecalculateService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculateUseCase;
 use App\Application\Utils\Wire\InputAssertUtils;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class RecalculateTaskGroupsConsole extends Command
 {
     public function __construct(
-        private readonly TaskGroupRecalculateService $recalculateTaskGroups,
+        private readonly TaskGroupRecalculateUseCase $recalculateTaskGroups,
     ) {
         parent::__construct();
     }

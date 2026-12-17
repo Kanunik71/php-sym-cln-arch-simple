@@ -86,17 +86,17 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 Репозиторий снаружи отдаёт Application `*Model` / `*ViewModel` / скаляр, внутри работает с Entity. Mapper — единственное место, где Model встречается с Doctrine Entity. Связи на запись — через `EntityReferenceAdapter::getReference`, без lazy-load.
 
-**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Режим лока виден в имени порта: `*ForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `*ForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции. Строки, которые use case проверяет и меняет в одной транзакции, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Ссылки на чужие строки (FK) лочатся `FOR KEY SHARE` (`DoctrineLockUtils`): блокирует удаление и смену PK, но не обычные UPDATE. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusService`, `UserDeleteService`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Ссылка на файлы без их изменения — `FileRepositoryInterface::lockForKeyShareByIds()`. Единый порядок захвата локов — `users → tasks → task_groups → assets → files`, внутри типа — по `id`.
+**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Режим лока виден в имени порта: `*ForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `*ForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции. Строки, которые use case проверяет и меняет в одной транзакции, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Ссылки на чужие строки (FK) лочатся `FOR KEY SHARE` (`DoctrineLockUtils`): блокирует удаление и смену PK, но не обычные UPDATE. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusUseCase`, `UserDeleteUseCase`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Ссылка на файлы без их изменения — `FileRepositoryInterface::lockForKeyShareByIds()`. Единый порядок захвата локов — `users → tasks → task_groups → assets → files`, внутри типа — по `id`.
 
 **Транзакция и flush.** Репозиторий не владеет ни транзакцией, ни flush: `save`/`delete` только `persist`/`remove`. Единственный flush — в `TransactionManagerInterface::run` перед `commit`: один flush на юнит работы, даже если в нём несколько `save`. Вне `run` запись не сохраняется, поэтому любой write-путь (use case, job, тест) открывает транзакцию. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
 
-**Outbox.** `outbox_messages` — durable-журнал post-commit эффектов (`dispatch_message`, `storage_purge`). `DoctrineOutboxRepository::add*` пишет `persist`-ом в транзакции агрегата (тот же единственный flush); `Application\Service\Outbox\Action\OutboxRelayService` вызывает только job `app:outbox:relay` (планировщик — раз в секунду). Relay разделяет claim и доставку: короткая транзакция захватывает батч lease-арендой (`UPDATE … SET claimed_until, attempts = attempts + 1 … FOR UPDATE SKIP LOCKED … RETURNING`), доставка через порты идёт вне DB-транзакции, результат пишется отдельной короткой транзакцией (`markProcessed`/`markFailed` условны по `claimed_until` — потерянный lease не перезаписывает чужой claim). Истёкший lease переподхватывается следующим проходом. Между батчами — случайный jitter через `JitterUtils` (`app.batch_jitter_ms`). Обработанные строки старше `app.outbox.retention_hours` удаляются батчами (`app.outbox.cleanup_batch_size`), частичные индексы — `IDX_OUTBOX_PENDING`/`IDX_OUTBOX_PROCESSED`. Payload — JSON, кодирует/декодирует `OutboxMessageMapper` (whitelist классов событий). Id интента уходит в `MessageBusInterface::dispatch($message, $idempotencyKey)` → `MessengerMessageBus` вешает `AmqpStamp` с `message_id` и `TransportMessageIdStamp`. Доставка at-least-once: `delete` storage идемпотентен, повтор события возможен; дедупликация — на консьюмере по ключу.
+**Outbox.** `outbox_messages` — durable-журнал post-commit эффектов (`dispatch_message`, `storage_purge`). `DoctrineOutboxRepository::add*` пишет `persist`-ом в транзакции агрегата (тот же единственный flush); `Application\UseCase\Outbox\Action\OutboxRelayUseCase` вызывает только job `app:outbox:relay` (планировщик — раз в секунду). Relay разделяет claim и доставку: короткая транзакция захватывает батч lease-арендой (`UPDATE … SET claimed_until, attempts = attempts + 1 … FOR UPDATE SKIP LOCKED … RETURNING`), доставка через порты идёт вне DB-транзакции, результат пишется отдельной короткой транзакцией (`markProcessed`/`markFailed` условны по `claimed_until` — потерянный lease не перезаписывает чужой claim). Истёкший lease переподхватывается следующим проходом. Между батчами — случайный jitter через `JitterUtils` (`app.batch_jitter_ms`). Обработанные строки старше `app.outbox.retention_hours` удаляются батчами (`app.outbox.cleanup_batch_size`), частичные индексы — `IDX_OUTBOX_PENDING`/`IDX_OUTBOX_PROCESSED`. Payload — JSON, кодирует/декодирует `OutboxMessageMapper` (whitelist классов событий). Id интента уходит в `MessageBusInterface::dispatch($message, $idempotencyKey)` → `MessengerMessageBus` вешает `AmqpStamp` с `message_id` и `TransportMessageIdStamp`. Доставка at-least-once: `delete` storage идемпотентен, повтор события возможен; дедупликация — на консьюмере по ключу.
 
 **Межагрегатные связи.** Owned-дети агрегата (`task_users`) пишет `save` через ORM. Связи с другими корнями — отдельные адаптеры `Link/` и порты `*LinkInterface`: `AssetImageLinkInterface` (`asset_file`, внутри — owned-коллекция `assetFiles` ORM с позициями), `AssetTaskLinkInterface` (`asset_task`), `TaskGroupTaskLinkInterface` (`task_group_task`) — `replace` задаёт полный набор, `attach`/`detach` — идемпотентные операции над одной связью. Link-адаптер, как и репозиторий, не флашит: raw-запись выполняется сразу в текущей транзакции и требует, чтобы строка корня уже была в БД. После raw-записи адаптер забывает затронутый корень через `DoctrineIdentityMap`: иначе следующий read в том же юните работы вернёт из identity map устаревшую коллекцию. Не смешивать raw-запись связи и `save` того же агрегата в одном юните работы.
 
-**Soft delete.** Сущности, которым нужна логическая пометка удаления, реализуют `SoftDeletableInterface` и используют `SoftDeletableTrait` (`deleted_at`, `markDeleted`); fetcher'ы скрывают удалённые через `SoftDeleteQueryTrait` в `baseQuery()`. Maintenance-методы (выборка удалённых, физическое удаление) строят запрос без фильтра. Сейчас так удаляется `users`: HTTP-запрос помечает пользователя и удаляет refresh-токены, фоновый use case `UserDeletionCleanupService` батчами вызывает доменные use case'ы очистки и затем физически удаляет строку.
+**Soft delete.** Сущности, которым нужна логическая пометка удаления, реализуют `SoftDeletableInterface` и используют `SoftDeletableTrait` (`deleted_at`, `markDeleted`); fetcher'ы скрывают удалённые через `SoftDeleteQueryTrait` в `baseQuery()`. Maintenance-методы (выборка удалённых, физическое удаление) строят запрос без фильтра. Сейчас так удаляется `users`: HTTP-запрос помечает пользователя и удаляет refresh-токены, фоновый use case `UserDeletionCleanupUseCase` батчами вызывает доменные use case'ы очистки и затем физически удаляет строку.
 
-**Ссылки на файл.** `FileRepositoryInterface::isReferenced(string $fileId)` — композиция `Reference/FileReferenceProviderInterface`: `AssetFileReferenceProvider` (`asset_file`) и `UserAvatarReferenceProvider` (`users.avatar_file_id`), тег `app.file_reference_provider`. Write-UseCase не удаляет файлы: при отвязке пишет `FileReleasedEvent` в outbox; `FileReleaseService` (handler `FileReleasedMessageHandler`) после commit'а лочит `files`, проверяет `isReferenced()` без исключений и при отсутствии ссылок удаляет строку + пишет `storage_purge`. Новый агрегат со ссылкой на `files` добавляет провайдер и индекс на колонку.
+**Ссылки на файл.** `FileRepositoryInterface::isReferenced(string $fileId)` — композиция `Reference/FileReferenceProviderInterface`: `AssetFileReferenceProvider` (`asset_file`) и `UserAvatarReferenceProvider` (`users.avatar_file_id`), тег `app.file_reference_provider`. Write-UseCase не удаляет файлы: при отвязке пишет `FileReleasedEvent` в outbox; `FileReleaseUseCase` (handler `FileReleasedMessageHandler`) после commit'а лочит `files`, проверяет `isReferenced()` без исключений и при отсутствии ссылок удаляет строку + пишет `storage_purge`. Новый агрегат со ссылкой на `files` добавляет провайдер и индекс на колонку.
 
 **Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
 
@@ -129,9 +129,9 @@ Application Model (criteria, pagination) читается в Infrastructure то
 | `users.avatar_file_id` | `SET NULL` | аватар — не вычисляемое поле; удаление файла не ломает удаление пользователя |
 | `task_group_task.task_id` | **NO ACTION** | удаление связи меняет статус группы → Application отвязывает явно и запрашивает пересчёт |
 | `asset_task.task_id` | **NO ACTION** | удаление связи меняет прогресс ассета → то же |
-| `*.owner_id` | **NO ACTION** | удаление агрегата — решение use case (`UserDeleteService` и др.) |
+| `*.owner_id` | **NO ACTION** | удаление агрегата — решение use case (`UserDeleteUseCase` и др.) |
 
-Удаление и побочные эффекты **между агрегатами** — ответственность Application `*Service`, не FK и не молчаливый ORM cascade. Infrastructure отражает уже принятое решение и чистит **внутренности** одного агрегата.
+Удаление и побочные эффекты **между агрегатами** — ответственность Application (`*UseCase` и `*Service`), не FK и не молчаливый ORM cascade. Infrastructure отражает уже принятое решение и чистит **внутренности** одного агрегата.
 
 | Механизм | Где | Когда допустим |
 |----------|-----|----------------|
@@ -144,7 +144,7 @@ Application Model (criteria, pagination) читается в Infrastructure то
 // Application не увидит, что связь исчезла, и не пересчитает статус группы
 #[ORM\InverseJoinColumn(name: self::JOIN_COLUMN_TASK_ID, referencedColumnName: TaskEntity::COLUMN_ID, onDelete: 'CASCADE')]
 
-// ✅ FK без cascade; TaskDeleteService явно отвязывает задачу от групп и ассетов
+// ✅ FK без cascade; TaskDeleteUseCase явно отвязывает задачу от групп и ассетов
 #[ORM\InverseJoinColumn(name: self::JOIN_COLUMN_TASK_ID, referencedColumnName: TaskEntity::COLUMN_ID)]
 ```
 
@@ -155,9 +155,9 @@ private Collection $assetFiles;
 ```
 
 Side effects (object storage, cache, events) **никогда** не делегировать БД-cascade — только Application.
-Эталон: `AssetLifecycleService::deleteRecords` (БД + интент `storage_purge` в outbox), доставка storage — после commit через `OutboxRelayService`.
+Эталон: `AssetLifecycleService::deleteRecords` (БД + интент `storage_purge` в outbox), доставка storage — после commit через `OutboxRelayUseCase`.
 
-Межагрегатные связи Application отвязывает **явно, до `delete()`**: `TaskDeleteService`
+Межагрегатные связи Application отвязывает **явно, до `delete()`**: `TaskDeleteUseCase`
 снимает связь с группами и ассетами и удаляет задачу в одной транзакции — иначе
 FK violation вместо тихой потери связи.
 
@@ -184,7 +184,7 @@ FK violation вместо тихой потери связи.
 
 ### Messaging
 
-Асинхронная реакция на Application Event через Symfony Messenger. Это не use case: `*MessageHandler` вызывает Application `*Service` (и при необходимости берёт лок).
+Асинхронная реакция на Application Event через Symfony Messenger. Это не use case: `*MessageHandler` вызывает Application `*UseCase` или `*Service` (и при необходимости берёт лок).
 
 Внутри `Messaging/` группировка по сущности, затем роль:
 
@@ -265,7 +265,7 @@ Notification/
 3. Messaging: адаптер порта — в корне слоя (`MessengerMessageBus`); обработчики — сущность (`Task/`), затем роль (`Handler/`)
 4. Репозиторий реализует интерфейс из Application `Port/`; наружу — Application Model / скаляр по роли метода, **не** Entity
 5. Mapper не уходит за пределы Persistence; направление — `*Model` ↔ Entity (`toModel` / `toEntity`)
-6. `*MessageHandler` — не use case; побочный эффект через Application `*Service`
+6. `*MessageHandler` — не use case; побочный эффект через Application `*UseCase` или `*Service`
 7. Именование классов — `api/AGENTS.md`
 8. В DQL / QueryBuilder — `*Entity::FIELD_*`, не сырые имена свойств
 9. В SQL / DBAL — `*Entity::TABLE` / `COLUMN_*` / `JOIN_*`, не литералы имён таблиц и колонок

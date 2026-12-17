@@ -7,7 +7,7 @@ namespace App\Tests\Support\Trait\TestBed;
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
-use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use LogicException;
@@ -45,7 +45,7 @@ trait TaskGroupTestBedTrait
         $taskGroup = $this->createTaskGroup(
             ownerId: $ownerId,
             name: $name,
-            status: TaskGroupRecalculationService::statusFromMembership(1, $task->status->keepsAssetInProgress()),
+            status: TaskGroupRecalculationUseCase::statusFromMembership(1, $task->status->keepsAssetInProgress()),
         );
 
         $this->run(function () use ($taskGroup, $taskId): void {

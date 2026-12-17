@@ -13,13 +13,13 @@ The API SHALL разрешать `PUT /api/users/{id}` только самому
 - **GIVEN** пользователь обновляет свой профиль
 - **WHEN** `PUT /api/users/{id}` с валидным payload'ом профиля
 - **THEN** `200`, обновлённый профиль, опубликовано событие обновления пользователя
-- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateUserReturnsOk`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testUpdatesOwnProfile`
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateUserReturnsOk`, `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testUpdatesOwnProfile`
 
 #### Scenario: Чужой профиль
 - **GIVEN** пользователь пытается изменить другого
 - **WHEN** `PUT /api/users/{id}`
 - **THEN** `403` с `codeId = UNAUTHORIZED_USER_ACCESS`
-- **Covers:** `tests/Integration/User/UserControllerTest::testCannotUpdateAnotherUser`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testThrowsWhenUpdatingAnotherUser`
+- **Covers:** `tests/Integration/User/UserControllerTest::testCannotUpdateAnotherUser`, `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testThrowsWhenUpdatingAnotherUser`
 
 ### Requirement: Поля запроса профиля
 The API SHALL принимать на `PUT /api/users/{id}` payload профиля с полями: `fname`, `lname`, `password`, `location` (`{city}`), `avatarFileId`, `phone`; все поля опциональны. Поле `email` не принимается и игнорируется, если передано в теле.
@@ -53,7 +53,7 @@ The API SHALL обнулять отсутствующие или пустые `f
 - **GIVEN** `PUT` без `fname`/`lname`/`location`/`phone` или с `null`/пустой строкой
 - **WHEN** сохранение профиля
 - **THEN** соответствующие поля обнуляются (полная замена)
-- **Covers:** `tests/Application/Service/User/Action/UserUpdateServiceTest::testClearsOptionalFields`
+- **Covers:** `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testClearsOptionalFields`
 
 ### Requirement: Email неизменяем
 The API SHALL сохранять email пользователя неизменным при `PUT /api/users/{id}`: переданное поле `email` игнорируется; `409 USER_ALREADY_EXISTS` на `PUT` не возвращается.
@@ -62,7 +62,7 @@ The API SHALL сохранять email пользователя неизменн
 - **GIVEN** `PUT /api/users/{id}` с полем `email` в payload
 - **WHEN** API принимает payload
 - **THEN** `200`, email не изменён
-- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateIgnoresEmailField`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testKeepsEmailUnchanged`
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateIgnoresEmailField`, `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testKeepsEmailUnchanged`
 
 ### Requirement: Смена пароля отзывает все refresh-сессии
 The API SHALL при непустом `password` в `PUT /api/users/{id}` заменить хэш пароля и отозвать все refresh-токены пользователя в той же транзакции; `password = null` — «не менять», пустая строка — `400` с `codeId = VALIDATION_ERROR`; длина пароля проверяется по правилам валидации профиля (см. требование «Нормализация и валидация полей профиля» в этом разделе).
@@ -71,7 +71,7 @@ The API SHALL при непустом `password` в `PUT /api/users/{id}` зам
 - **GIVEN** у пользователя есть refresh-токены
 - **WHEN** `PUT /api/users/{id}` с валидным паролем
 - **THEN** все прежние refresh-токены отозваны той же транзакцией, что и сохранение нового хэша
-- **Covers:** `tests/Integration/User/UserControllerTest::testPasswordChangeRevokesRefreshTokens`, `testCanUpdatePasswordAndLogin`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testUpdatesPassword`
+- **Covers:** `tests/Integration/User/UserControllerTest::testPasswordChangeRevokesRefreshTokens`, `testCanUpdatePasswordAndLogin`, `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testUpdatesPassword`
 
 #### Scenario: Слишком короткий пароль
 - **GIVEN** пароль короче 6 байт
@@ -97,4 +97,4 @@ The API SHALL при установке `avatarFileId` требовать, чт�
 
 - Политика пароля и её границы описаны в [auth](../../auth/spec.md); здесь — только поведение `PUT /api/users/{id}`.
 - Реализация: `avatarFileId` проверяется на соответствие виду 36 hex-символов и дефисов; строка такого вида, не разбираемая как UUID, приводит к `400` при сохранении.
-- Реализация: транзакция `PUT` покрывает профиль, повышение нового аватара и событие `FileReleasedEvent` на прежний аватар (если он сменился); `UserUpdatedEvent` пишется в outbox внутри транзакции. `FileReleaseService` асинхронно удаляет прежний файл и пишет `storage_purge`, только если на него не осталось ссылок. Доставку выполняет воркер `app:outbox:relay`.
+- Реализация: транзакция `PUT` покрывает профиль, повышение нового аватара и событие `FileReleasedEvent` на прежний аватар (если он сменился); `UserUpdatedEvent` пишется в outbox внутри транзакции. `FileReleaseUseCase` асинхронно удаляет прежний файл и пишет `storage_purge`, только если на него не осталось ссылок. Доставку выполняет воркер `app:outbox:relay`.

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Presentation\Controller\Notification;
 
 use App\Application\Model\Notification\Action\UpdateNotificationPreferencesModel;
-use App\Application\Service\Notification\Action\NotificationUpdateService;
-use App\Application\Service\Notification\Query\NotificationQueryService;
+use App\Application\UseCase\Notification\Action\NotificationUpdateUseCase;
+use App\Application\UseCase\Notification\Query\NotificationQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,8 +18,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class NotificationPreferenceController extends BaseController
 {
     public function __construct(
-        private readonly NotificationQueryService $getNotificationPreferences,
-        private readonly NotificationUpdateService $updateNotificationPreferences,
+        private readonly NotificationQueryUseCase $getNotificationPreferences,
+        private readonly NotificationUpdateUseCase $updateNotificationPreferences,
     ) {
     }
 

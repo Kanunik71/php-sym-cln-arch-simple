@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Presentation\Controller\TaskGroup;
 
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
-use App\Application\Service\TaskGroup\Action\TaskGroupCreateService;
-use App\Application\Service\TaskGroup\Query\TaskGroupSummarizeQueryService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupCreateUseCase;
+use App\Application\UseCase\TaskGroup\Query\TaskGroupSummarizeQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,8 +19,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class TaskGroupController extends BaseController
 {
     public function __construct(
-        private readonly TaskGroupCreateService $createTaskGroup,
-        private readonly TaskGroupSummarizeQueryService $summarizeTaskGroups,
+        private readonly TaskGroupCreateUseCase $createTaskGroup,
+        private readonly TaskGroupSummarizeQueryUseCase $summarizeTaskGroups,
     ) {
     }
 

@@ -119,7 +119,7 @@ services:
     App\Application\Port\Outbox\OutboxRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
 
-    App\Application\Service\Outbox\Action\OutboxRelayService:
+    App\Application\UseCase\Outbox\Action\OutboxRelayUseCase:
         arguments:
             $batchSize: '%app.outbox.batch_size%'
             $maxAttempts: '%app.outbox.max_attempts%'
@@ -129,37 +129,37 @@ services:
             $batchJitterMs: '%app.batch_jitter_ms%'
             $cleanupBatchSize: '%app.outbox.cleanup_batch_size%'
 
-    App\Application\Service\User\Action\UserDeletionCleanupService:
+    App\Application\UseCase\User\Action\UserDeletionCleanupUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\Task\Action\TaskDeleteOwnedByUserService:
+    App\Application\UseCase\Task\Action\TaskDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\Task\Action\TaskUnassignUserService:
+    App\Application\UseCase\Task\Action\TaskUnassignUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\Asset\Action\AssetDeleteOwnedByUserService:
+    App\Application\UseCase\Asset\Action\AssetDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\File\Action\FileDeleteOwnedByUserService:
+    App\Application\UseCase\File\Action\FileDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\TaskGroup\Action\TaskGroupDeleteOwnedByUserService:
+    App\Application\UseCase\TaskGroup\Action\TaskGroupDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Service\Notification\Action\NotificationPreferenceDeleteOwnedByUserService:
+    App\Application\UseCase\Notification\Action\NotificationPreferenceDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
@@ -209,7 +209,7 @@ services:
                 - image/webp
                 - image/gif
 
-    App\Application\Service\File\Action\FileCleanupTmpService:
+    App\Application\UseCase\File\Action\FileCleanupTmpUseCase:
         arguments:
             $tmpTtlHours: '%app.file.tmp_ttl_hours%'
             $batchSize: '%app.file.cleanup_batch_size%'

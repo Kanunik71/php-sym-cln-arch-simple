@@ -6,7 +6,7 @@ namespace App\Infrastructure\Messaging\TaskGroup\Handler;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
-use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -20,7 +20,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class RecalculateTaskGroupsByGroupIdsMessageHandler
 {
     public function __construct(
-        private TaskGroupRecalculationService $recalculationService,
+        private TaskGroupRecalculationUseCase $recalculationUseCase,
         private TaskGroupLockInterface $taskGroupLock,
     ) {
     }
@@ -38,7 +38,7 @@ final readonly class RecalculateTaskGroupsByGroupIdsMessageHandler
         };
 
         try {
-            $this->recalculationService->recalculateByGroupIds($event->taskGroupIds, $refresh);
+            $this->recalculationUseCase->recalculateByGroupIds($event->taskGroupIds, $refresh);
         } finally {
             $handle->release();
         }

@@ -47,4 +47,4 @@ The API SHALL после регистрации публиковать `UserRegi
 ## Notes
 
 - Политика пароля — в [auth](../spec.md); состав профиля пользователя — в [users](../../users/spec.md).
-- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/Service/User/Action/UserRegisterService.php`, `api/src/Infrastructure/Messaging/User/Handler/UserRegisteredMessageHandler.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/UseCase/User/Action/UserRegisterUseCase.php`, `api/src/Infrastructure/Messaging/User/Handler/UserRegisteredMessageHandler.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.

@@ -13,25 +13,25 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 - **GIVEN** аутентифицированный пользователь
 - **WHEN** `POST /api/tasks` с `name`
 - **THEN** `201`, `TaskViewModel`, статус `Initial`, `users = []`
-- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateTaskReturnsCreated`, `TaskCreateServiceTest::testCreatesTask`
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateTaskReturnsCreated`, `TaskCreateUseCaseTest::testCreatesTask`
 
 #### Scenario: Создание подзадачи
 - **GIVEN** существует родительская задача
 - **WHEN** `POST /api/tasks` с `parentId`
 - **THEN** `201`, `parentId` сохранён
-- **Covers:** `TaskCreateServiceTest::testCreatesChildTaskWithParentId`
+- **Covers:** `TaskCreateUseCaseTest::testCreatesChildTaskWithParentId`
 
 #### Scenario: Несуществующий родитель
 - **GIVEN** `parentId` указывает на несуществующую задачу
 - **WHEN** `POST /api/tasks`
 - **THEN** `400 TASK_NOT_FOUND` — ссылка из тела
-- **Covers:** `tests/Application/Service/Task/Action/TaskCreateServiceTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`
+- **Covers:** `tests/Application/UseCase/Task/Action/TaskCreateUseCaseTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`
 
 #### Scenario: Родитель другого пользователя
 - **GIVEN** `parentId` указывает на задачу, принадлежащую другому пользователю
 - **WHEN** `POST /api/tasks`
 - **THEN** `201`, подзадача создана с указанным `parentId` — доступ к родителю не проверяется
-- **Covers:** `tests/Application/Service/Task/Action/TaskCreateServiceTest::testCreatesChildTaskWithParentOwnedByAnotherUser`
+- **Covers:** `tests/Application/UseCase/Task/Action/TaskCreateUseCaseTest::testCreatesChildTaskWithParentOwnedByAnotherUser`
 
 #### Scenario: Пустое имя
 - **GIVEN** в запросе `name` отсутствует или пуст
@@ -43,4 +43,4 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 
 - Реализация: `parentId` проверяется под `FOR KEY SHARE` внутри транзакции; параллельное удаление родителя сериализуется локом.
 - Состав задачи в ответе — в [tasks](../spec.md); правила доступа — в [access](../access/spec.md).
-- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskCreateService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Action/TaskCreateUseCase.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

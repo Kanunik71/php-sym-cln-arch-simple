@@ -13,7 +13,7 @@ The API SHALL возвращать: `GET /api/assets` — страницу **с�
 - **GIVEN** у пользователя есть ассеты
 - **WHEN** `GET /api/assets` или `GET /api/assets/{id}`
 - **THEN** `200`; список — `AssetPageModel`, деталь — `AssetDetailModel` (`tasks`, `images`, `inProgress`)
-- **Covers:** `testListAssetsReturnsOk`, `testListRejectsInvalidPerPage`, `testGetAssetReturnsOk`, `AssetListQueryServiceTest::testPaginatesByCreatedAtThenId`
+- **Covers:** `testListAssetsReturnsOk`, `testListRejectsInvalidPerPage`, `testGetAssetReturnsOk`, `AssetListQueryUseCaseTest::testPaginatesByCreatedAtThenId`
 
 #### Scenario: Состав детального ответа
 - **GIVEN** у пользователя есть ассет с задачами и изображениями
@@ -35,4 +35,4 @@ The API SHALL возвращать: `GET /api/assets` — страницу **с�
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); конверт постраничного ответа — в [query](../../query/spec.md); доступ к задаче — в [tasks/access](../../tasks/access/spec.md).
-- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Query/AssetListQueryService.php`, `api/src/Application/Service/Asset/Query/AssetQueryService.php`, `api/src/Application/Service/Asset/Query/AssetListTaskQueryService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Query/AssetListQueryUseCase.php`, `api/src/Application/UseCase/Asset/Query/AssetQueryUseCase.php`, `api/src/Application/UseCase/Asset/Query/AssetListTaskQueryUseCase.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

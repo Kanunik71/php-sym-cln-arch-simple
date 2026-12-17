@@ -34,4 +34,4 @@ The API SHALL возвращать ассет в JSON-объекте с поля
 - `price` в БД — `NUMERIC(10,2)`, неотрицательное, до 2 знаков (`MoneyVo`); request-модели могут хранить поле как VO (`AssetUpdateModel::$price` — `MoneyVo`); тип неизменяем после создания.
 - `codeId`: `VALIDATION_ERROR` (400 — разбор, 422 — нарушение правила), `TASK_NOT_FOUND`/`FILE_NOT_FOUND` (422 — ссылка из тела; 404 — ресурс из маршрута), `UNAUTHORIZED_ASSET_ACCESS`/`UNAUTHORIZED_TASK_ACCESS`/`UNAUTHORIZED_FILE_ACCESS` (403).
 - Событий Messenger для ассетов нет.
-- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/**`, `api/tests/Integration/Asset/**`.
+- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/**`, `api/src/Application/Service/Asset/**`, `api/tests/Integration/Asset/**`.

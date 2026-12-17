@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Presentation\Controller\Task;
 
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
-use App\Application\Service\TaskGroup\Action\TaskGroupAttachTaskService;
-use App\Application\Service\TaskGroup\Action\TaskGroupCreateService;
-use App\Application\Service\TaskGroup\Action\TaskGroupDeleteService;
-use App\Application\Service\TaskGroup\Action\TaskGroupRemoveTaskService;
-use App\Application\Service\TaskGroup\Query\TaskGroupListQueryService;
-use App\Application\Service\TaskGroup\Query\TaskGroupQueryService;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupAttachTaskUseCase;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupCreateUseCase;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupDeleteUseCase;
+use App\Application\UseCase\TaskGroup\Action\TaskGroupRemoveTaskUseCase;
+use App\Application\UseCase\TaskGroup\Query\TaskGroupListQueryUseCase;
+use App\Application\UseCase\TaskGroup\Query\TaskGroupQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,12 +23,12 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class TaskTaskGroupController extends BaseController
 {
     public function __construct(
-        private readonly TaskGroupListQueryService $listTaskGroups,
-        private readonly TaskGroupCreateService $createTaskGroup,
-        private readonly TaskGroupAttachTaskService $attachTaskToTaskGroup,
-        private readonly TaskGroupQueryService $getTaskGroup,
-        private readonly TaskGroupDeleteService $deleteTaskGroup,
-        private readonly TaskGroupRemoveTaskService $removeTaskFromTaskGroup,
+        private readonly TaskGroupListQueryUseCase $listTaskGroups,
+        private readonly TaskGroupCreateUseCase $createTaskGroup,
+        private readonly TaskGroupAttachTaskUseCase $attachTaskToTaskGroup,
+        private readonly TaskGroupQueryUseCase $getTaskGroup,
+        private readonly TaskGroupDeleteUseCase $deleteTaskGroup,
+        private readonly TaskGroupRemoveTaskUseCase $removeTaskFromTaskGroup,
     ) {
     }
 

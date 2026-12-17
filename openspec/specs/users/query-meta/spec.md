@@ -13,7 +13,7 @@ The API SHALL для аутентифицированного пользоват
 - **GIVEN** пользователь аутентифицирован
 - **WHEN** `GET /api/users/query/meta`
 - **THEN** `200` с `filters`, `sortFields`, `sortDirections`, `defaultSort`, `pagination`
-- **Covers:** `tests/Integration/User/UserControllerTest::testQueryMetaReturnsOk`, `tests/Application/Service/User/Query/UserSearchMetaQueryServiceTest::testReturnsSearchUsersQueryMeta`
+- **Covers:** `tests/Integration/User/UserControllerTest::testQueryMetaReturnsOk`, `tests/Application/UseCase/User/Query/UserSearchMetaQueryUseCaseTest::testReturnsSearchUsersQueryMeta`
 
 ### Requirement: Структура мета-описания поиска
 The API SHALL отдавать мета-описание поиска как JSON-объект, где `filters` — массив объектов `{field, type, operators}` (поле, тип `string`|`dateTime`, список допустимых операторов), `sortFields` — массив имён сортируемых полей, `sortDirections` — массив `asc`/`desc`, `defaultSort` — объект `{field, direction}`, `pagination` — объект `{defaultPage, defaultPerPage, maxPerPage}`.
@@ -22,7 +22,7 @@ The API SHALL отдавать мета-описание поиска как JSO
 - **GIVEN** пользователь аутентифицирован
 - **WHEN** `GET /api/users/query/meta`
 - **THEN** `filters[]` содержит `field`, `type` и непустой `operators`; `defaultSort` содержит `field` и `direction`; `pagination` содержит `defaultPage`, `defaultPerPage`, `maxPerPage`
-- **Covers:** `tests/Application/Service/User/Query/UserSearchMetaQueryServiceTest::testReturnsSearchUsersQueryMeta`
+- **Covers:** `tests/Application/UseCase/User/Query/UserSearchMetaQueryUseCaseTest::testReturnsSearchUsersQueryMeta`
 
 ## Notes
 

@@ -29,4 +29,4 @@ The API SHALL на `POST /api/auth/refresh` (`refreshToken`) выдавать н
 ## Notes
 
 - Формат refresh-токена и семейства сессии — в [auth](../spec.md); выдача пары токенов — в [login](../login/spec.md).
-- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/Service/User/Action/UserRefreshService.php`, `api/src/Application/Service/Auth/RefreshTokenService.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/UseCase/User/Action/UserRefreshUseCase.php`, `api/src/Application/Service/Auth/RefreshTokenService.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.

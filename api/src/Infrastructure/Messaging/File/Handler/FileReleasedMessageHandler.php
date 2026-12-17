@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\File\Handler;
 
 use App\Application\Event\File\FileReleasedEvent;
-use App\Application\Service\File\Action\FileReleaseService;
+use App\Application\UseCase\File\Action\FileReleaseUseCase;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]
 final readonly class FileReleasedMessageHandler
 {
     public function __construct(
-        private FileReleaseService $fileReleaseService,
+        private FileReleaseUseCase $fileReleaseUseCase,
     ) {
     }
 
     public function __invoke(FileReleasedEvent $event): void
     {
-        $this->fileReleaseService->execute($event->fileId);
+        $this->fileReleaseUseCase->execute($event->fileId);
     }
 }

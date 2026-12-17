@@ -13,7 +13,7 @@ The API SHALL вычислять статус группы: 0 задач → `In
 - **GIVEN** группа с задачами в терминальных статусах
 - **WHEN** обработано событие пересчёта
 - **THEN** статус группы — `Completed`, сохранён одним `save`
-- **Covers:** `TaskGroupRecalculationServiceTest::testRecalculateByTaskIdPersistsCompletedStatus`, `testRecalculateSkipsSaveWhenStatusUnchanged`
+- **Covers:** `TaskGroupRecalculationUseCaseTest::testRecalculateByTaskIdPersistsCompletedStatus`, `testRecalculateSkipsSaveWhenStatusUnchanged`
 
 #### Scenario: Один пересчёт по задаче
 - **GIVEN** обработчик уже пересчитывает группы задачи
@@ -42,4 +42,4 @@ The API SHALL вычислять статус группы: 0 задач → `In
 
 - Состав группы — в [task-groups](../spec.md); ключи lock пересчёта — в [task-groups](../spec.md) → Notes.
 - Пересчёт состава сбрасывает кеш сводки групп (см. [summary](../summary/spec.md)): счётчики статусов в сводке выведены из задач, поэтому после пересчёта сводка считается заново.
-- Источники: `api/src/Application/Service/TaskGroup/Action/TaskGroupRecalculationService.php`, `api/src/Application/Cache/TaskGroup/TaskGroupSummaryCache.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByTaskRequestedEvent.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByGroupIdsRequestedEvent.php`, `api/src/Application/Port/Messaging/MessageBusInterface.php`, `api/src/Application/Port/TaskGroup/TaskGroupLockInterface.php`, `api/src/Infrastructure/Lock/TaskGroupLock.php`, `api/src/Infrastructure/Messaging/MessengerMessageBus.php`, `api/src/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Application/Service/TaskGroup/Action/TaskGroupRecalculationServiceTest.php`, `api/tests/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Infrastructure/Lock/TaskGroupLockTest.php`.
+- Источники: `api/src/Application/UseCase/TaskGroup/Action/TaskGroupRecalculationUseCase.php`, `api/src/Application/Cache/TaskGroup/TaskGroupSummaryCache.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByTaskRequestedEvent.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByGroupIdsRequestedEvent.php`, `api/src/Application/Port/Messaging/MessageBusInterface.php`, `api/src/Application/Port/TaskGroup/TaskGroupLockInterface.php`, `api/src/Infrastructure/Lock/TaskGroupLock.php`, `api/src/Infrastructure/Messaging/MessengerMessageBus.php`, `api/src/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Application/UseCase/TaskGroup/Action/TaskGroupRecalculationUseCaseTest.php`, `api/tests/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Infrastructure/Lock/TaskGroupLockTest.php`.

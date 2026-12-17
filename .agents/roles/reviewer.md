@@ -19,8 +19,8 @@
 3. Проверь:
    - нарушение явного правила проекта — цитируй правило и файл;
    - направление зависимостей `Presentation → Application → Port ← Infrastructure`: в `api/src/Application` не должно появиться `use App\Infrastructure\…`, в `api/src/Shared` — импорта `Application`;
-   - роли и границы входа use case: `Action`/`Query` наружу отдают только response `*Model` или void, транзакцию открывает вход, Service не вызывает use case, Controller не вызывает Service;
-   - суффикс против папки (таблицы суффиксов в `api/AGENTS.md`): `Model`/`Enum`/`Vo`/`Service`/`Policy`/`Cache`/`Mapper`/`RepositoryInterface`/`Adapter`/`Provider`/`MessageHandler`;
+   - роли и границы входа use case: `*UseCase` (`Application/UseCase/{Entity}/Action|Query`) наружу отдают только response `*Model` или void, транзакцию открывает вход, Service не вызывает use case, Controller не вызывает Service;
+   - суффикс против папки (таблицы суффиксов в `api/AGENTS.md`): `Model`/`Enum`/`Vo`/`UseCase`/`Service`/`Policy`/`Cache`/`Mapper`/`RepositoryInterface`/`Adapter`/`Provider`/`MessageHandler`;
    - новый Port без alias в `api/config/services.yaml` и без реализации в `Infrastructure`; реализация, зарегистрированная вручную там, где хватает автоскана `App\`;
    - изменение наблюдаемого поведения без дельты спек в `openspec/changes/<id>/specs/` (и наоборот — дельта без кода);
    - дублирование того, что уже есть в кодовой базе: укажи, что переиспользовать;

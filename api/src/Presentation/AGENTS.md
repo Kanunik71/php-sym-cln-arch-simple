@@ -19,7 +19,7 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 ✅ `Controller/Task/TaskAssetController`
 для `/api/tasks/{taskId}/assets`, ❌ `Controller/Asset/TaskAssetController`.
 
-Можно: `Application/Service/**/{Action,Query}` (вход use case из Controller и
+Можно: `Application/UseCase/**/{Action,Query}` (вход use case из Controller и
 job), технические `Application/Service/**` для job-шагов,
 `Application/Model/**` (`fromArray` на входе, response Model на выходе),
 `Application/Exception/**`, `Application/Utils/Wire/**` (`InputAssertUtils`:
@@ -39,14 +39,14 @@ use case'ов). Проверки — `ArchitectureTest`
 
 ## Controller
 
-Один метод = один endpoint = ровно один `Action`/`Query::execute`.
+Один метод = один endpoint = ровно один `*UseCase::execute`.
 
 - **body** — `requestPayload($request)`, он же отсекает не-объект; ❌ `json_decode`
   руками. **query** — `*Model::fromArray($request->query->all())`; ❌
   `$request->query->get('page')`. **путь** — параметр метода, **контекст**
   (`userId`, `currentUserId`) — именованный аргумент `execute`, пустая
   request-Model «ради одного id» не заводится:
-  ✅ `$service->execute(FooCreateModel::fromArray($this->requestPayload($request)), id: $id, userId: $actor);`
+  ✅ `$useCase->execute(FooCreateModel::fromArray($this->requestPayload($request)), id: $id, userId: $actor);`
 - **Выход** — `$this->json($viewModel)`, create → 201, `void` → 204 (❌ 200 с
   `null`). Не-JSON — обёртка готового Model (`StreamedResponse` из download-Model:
   `stream`, `mimeType`, `originalName`): ❌ контроллер открывает файлы и выводит
@@ -71,8 +71,8 @@ use case'ов). Проверки — `ArchitectureTest`
 
 Имя `app:{domain}:{action}`, `description` — одно предложение; `#[AsCommand]` +
 `extends Command`, в конструкторе `parent::__construct()`. Job входит в use case
-(`Action`/`Query`) или в технический `Service`: у job нет актора, Policy и
-response Model. Аргументы — в `configure()`, разбор через
+(`Application/UseCase/**/{Action,Query}`) или в технический `Service`: у job нет
+актора, Policy и response Model. Аргументы — в `configure()`, разбор через
 `InputAssertUtils::requiredString`; размер батча и retention — параметр
 конфигурации, не литерал. Итог — одна строка `writeln` и `Command::SUCCESS`,
 `FAILURE` — когда задача не выполнена по данным, а не по исключению. Оркестрация,
@@ -126,7 +126,7 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 
 ## Чеклист
 
-1. Контроллер — только `Action`/`Query`, один `execute` на метод; Console — `Action`/`Query` или технический `*Service`.
+1. Контроллер — только `*UseCase`, один `execute` на метод; Console — `*UseCase` или технический `*Service`.
 2. Вход: `requestPayload` / `*Model::fromArray($request->query->all())` / именованный контекст.
 3. Выход: `$this->json($viewModel)` | 201 | 204 | StreamedResponse из готового Model; response Model не правится.
 4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface`.

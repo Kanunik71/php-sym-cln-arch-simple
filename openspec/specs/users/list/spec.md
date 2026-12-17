@@ -13,7 +13,7 @@ The API SHALL для аутентифицированного пользоват
 - **GIVEN** пользователь аутентифицирован
 - **WHEN** `GET /api/users`
 - **THEN** `200` со страницей; `items` — профили, отсортированы по `createdAt DESC`
-- **Covers:** `tests/Integration/User/UserControllerTest::testListUsersReturnsOk`, `tests/Application/Service/User/Query/UserListQueryServiceTest::testReturnsMappedUsers`, `testPaginatesByCreatedAtDesc`
+- **Covers:** `tests/Integration/User/UserControllerTest::testListUsersReturnsOk`, `tests/Application/UseCase/User/Query/UserListQueryUseCaseTest::testReturnsMappedUsers`, `testPaginatesByCreatedAtDesc`
 
 ### Requirement: Пагинация и сортировка списка пользователей
 The API SHALL на `GET /api/users` применять пагинацию (`page` ≥ 1, `perPage` 1..100, по умолчанию 1/20), сортировку по `createdAt DESC` и не применять фильтры; невалидные `page`/`perPage` SHALL давать `400` с `codeId = VALIDATION_ERROR`.

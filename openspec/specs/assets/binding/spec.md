@@ -19,7 +19,7 @@ The API SHALL поддерживать `POST /api/tasks/{taskId}/assets/{id}/att
 - **GIVEN** ассет привязан к единственной задаче
 - **WHEN** `DELETE /api/tasks/{taskId}/assets/{id}` владельцем
 - **THEN** `204`; ассет и его изображения удалены из БД и storage
-- **Covers:** `testDetachAssetReturnsNoContent`, `AssetDetachFromTaskServiceTest::testDeletesAssetWhenLastTaskDetached`
+- **Covers:** `testDetachAssetReturnsNoContent`, `AssetDetachFromTaskUseCaseTest::testDeletesAssetWhenLastTaskDetached`
 
 #### Scenario: Отвязка при нескольких задачах
 - **GIVEN** ассет привязан к двум задачам
@@ -37,4 +37,4 @@ The API SHALL поддерживать `POST /api/tasks/{taskId}/assets/{id}/att
 
 - Реализация: перед attach/detach задача лочится `FOR KEY SHARE`, ассет — `FOR KEY SHARE` (attach) или `FOR UPDATE` (detach с перечитыванием задач под локом).
 - Состав ассета — в [assets](../spec.md); флаг активности — в [progress](../progress/spec.md); доступ к задаче — в [tasks/access](../../tasks/access/spec.md).
-- Источники: `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Action/AssetAttachToTaskService.php`, `api/src/Application/Service/Asset/Action/AssetDetachFromTaskService.php`, `api/tests/Integration/Task/TaskAssetControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetAttachToTaskUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetDetachFromTaskUseCase.php`, `api/tests/Integration/Task/TaskAssetControllerTest.php`.

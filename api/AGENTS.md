@@ -5,7 +5,7 @@
 
 | Файл | Про что |
 |------|---------|
-| [`src/Application/AGENTS.md`](src/Application/AGENTS.md) | правила слоя Application: роли Service, три роли Model, VO, Port, оркестрация, delete, масштаб, `Utils` |
+| [`src/Application/AGENTS.md`](src/Application/AGENTS.md) | правила слоя Application: роли UseCase и Service, три роли Model, VO, Port, оркестрация, delete, масштаб, `Utils` |
 | [`src/Infrastructure/AGENTS.md`](src/Infrastructure/AGENTS.md) | Doctrine, кэш, очереди, security, storage, роутинг, notification |
 | [`src/Presentation/AGENTS.md`](src/Presentation/AGENTS.md) | правила слоя Presentation: тонкий вход, границы импортов, маршруты и доступ, маппинг исключений → HTTP, формы команд |
 | [`src/Shared/AGENTS.md`](src/Shared/AGENTS.md) | Shared: какие хелперы имеют право быть общими, что уехало в `Application/Utils` и `Presentation/Http` |
@@ -17,7 +17,7 @@
 
 ```
 api/src/
-├── Application/     # use case'ы: Service, Model, Policy, Port, Mapper, Cache, Event, Exception, Enum, ValueObject, Utils
+├── Application/     # use case'ы: UseCase, Service, Model, Policy, Port, Mapper, Cache, Event, Exception, Enum, ValueObject, Utils
 ├── Infrastructure/  # Doctrine, Redis, RabbitMQ, JWT, storage, адаптеры
 ├── Presentation/    # HTTP-контроллеры, консольные команды, HTTP-край (Http/)
 └── Shared/Utils/    # кросс-слойная техника: UidUtils, DateUtils, CacheKeyUtils, ContainerUtils
@@ -36,8 +36,9 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 
 - `Application` **не импортирует** `Infrastructure` — только `Port/`.
 - `Infrastructure` реализует `Port/`, наружу отдаёт `Application/Model`.
-- `Presentation/Controller` вызывает `Action`/`Query::execute`; `Console` и
-  `MessageHandler` входят в use case (`Action`/`Query`) или технический Service.
+- `Presentation/Controller` вызывает `*UseCase::execute`; `Console` и
+  `MessageHandler` входят в use case (`UseCase/{Entity}/Action|Query`) или
+  технический `Application/Service`.
 - `Shared/Utils` — техника без привязки к слою (`UidUtils`, `DateUtils`,
   `CacheKeyUtils`, `ContainerUtils`); про домен и про wire-форматы не знает,
   `Application` не импортирует. Разбор wire-значений живёт в
@@ -64,7 +65,8 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Event** | Факт для Messenger | `UserUpdatedEvent` |
 | **RepositoryInterface** | Контракт репозитория (Port) | `UserRepositoryInterface` |
 | **Interface** | Прочий контракт | `CacheInterface`, `ArrayableModelInterface` |
-| **Service** | `Action`/`Query` — use case, оркестрация; прочие подпапки — переиспользуемый шаг | `UserUpdateService`, `RefreshTokenService` |
+| **UseCase** | Use case: `UseCase/{Entity}/Action` — запись, `UseCase/{Entity}/Query` — чтение; оркестрация | `UserUpdateUseCase`, `UserListQueryUseCase` |
+| **Service** | Переиспользуемый шаг (`Service/{Entity}/Lifecycle`, `Service/Auth`, `Service/Common`) | `UserLifecycleService`, `RefreshTokenService` |
 | **Policy** | Предусловия use case (auth, uniqueness, exists) без I/O — факты передаёт вызывающий | `UpdateUserPolicy`, `TaskAccessPolicy` |
 | **Cache** | Политика ключей и TTL | `TaskGroupSummaryCache` |
 | **Mapper** | Application `*Model` → response `*Model` | `UserViewModelMapper`, `FileItemModelMapper` |
@@ -109,28 +111,29 @@ change, если понадобится):
 ## Application: вход / выход / внутри
 
 ```
-HTTP         → *Model::fromArray  → Action/Query::execute($model, …context) → response Model | void
-CLI / worker → аргументы/handler  → Service-метод(...)                      → Model | скаляр | void
+HTTP         → *Model::fromArray  → *UseCase::execute($model, …context) → response Model | void
+CLI / worker → аргументы/handler  → UseCase / Service-метод(...)         → Model | скаляр | void
 ```
 
 | Слой | Роль | Выход наружу |
 |------|------|--------------|
 | **Model** | request + response (JSON) | да, response Model |
 | **Enum** | закрытое множество | только как поле Model |
-| **Action** / **Query** | use case (вход из Controller или другого use case) | **только** response Model \| void |
+| **UseCase** (`Action` / `Query`) | use case (вход из Controller или другого use case) | **только** response Model \| void |
 | **Service** | переиспользуемый шаг (вход из use case, Console, MessageHandler) | Model \| скаляр \| void |
 | **Policy** | предусловия по переданным фактам (auth, uniqueness, exists) | ничего (бросает исключение) |
 | **Port** | контракт к Infrastructure | — |
 
-**Use case — это `Action` и `Query`.** Других ролей входа нет; всё остальное в
-`Service/{Entity}/` — Service, имена подпапок (`Lifecycle`, `Auth`, `Common`,
-новые) роли не задают. Граница входа:
+**Use case живёт в `Application/UseCase/{Entity}/Action|Query`.** Имя класса —
+`*UseCase`, у `Query` — `*QueryUseCase`. Других ролей входа нет;
+`Application/Service/**` — только переиспользуемый Service, имена подпапок
+(`Lifecycle`, `Auth`, `Common`, новые) роли не задают. Граница входа:
 
-| Подпапка | Вход | Вход из | Выход |
-|----------|------|---------|-------|
-| **Action** | `execute(*Model?, …context)` | Controller, Action/Query | `*ViewModel` \| void |
-| **Query** | `execute(…)` | Controller, Action/Query | `*ViewModel`, list, page |
-| **Service** (прочие) | свой метод (`after*Persisted`, `recalculate*`) или `execute` для job | Action/Query, Console, `*MessageHandler` | void \| факты для вызывающего |
+| Роль | Вход | Вход из | Выход |
+|------|------|---------|-------|
+| **Action** (`UseCase/{Entity}/Action/*UseCase`) | `execute(*Model?, …context)` | Controller, UseCase | `*ViewModel` \| void |
+| **Query** (`UseCase/{Entity}/Query/*QueryUseCase`) | `execute(…)` | Controller, UseCase | `*ViewModel`, list, page |
+| **Service** (`Service/**`) | свой метод (`after*Persisted`, `recalculate*`) или `execute` для job | UseCase, Console, `*MessageHandler` | void \| факты для вызывающего |
 
 Service не вызывает use case, Controller не вызывает Service. Job входит в use
 case или технический Service. Транзакцию открывает use case, Service — только
@@ -186,7 +189,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 
 | Тема | Раздел |
 |------|--------|
-| Service: Action / Query / Lifecycle, `list` ≠ `query` | [Service](src/Application/AGENTS.md#service) |
+| UseCase и Service: Action / Query / Lifecycle, `list` ≠ `query` | [UseCase и Service](src/Application/AGENTS.md#usecase-и-service) |
 | Model, Enum, ValueObject | [Model](src/Application/AGENTS.md#model) |
 | Port: что и когда возвращает | [Port](src/Application/AGENTS.md#port) |
 | Mapper, Cache, Policy, Event, Exception | [Оркестрация](src/Application/AGENTS.md#оркестрация) |
@@ -200,12 +203,12 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 
 1. Слой и **один** суффикс (кроме framework-coupled имён Infrastructure)
 2. `Presentation → Application → Port ← Infrastructure`: Application не импортирует Infrastructure
-3. Use case — `Action`/`Query`; `execute` наружу — **только** response Model \| void
-4. Граница входа: Controller → `Action`/`Query`, job → `Action`/`Query` или технический Service; Service не зовёт use case; транзакция — у use case (batch use case — по одной на батч), `flush` — один в конце `TransactionManagerInterface::run`
+3. Use case — `Application/UseCase/{Entity}/Action|Query/*UseCase` (`*QueryUseCase` для Query); `execute` наружу — **только** response Model \| void
+4. Граница входа: Controller → `*UseCase`, job → `*UseCase` или технический `Service`; Service не зовёт use case; транзакция — у use case (batch use case — по одной на батч), `flush` — один в конце `TransactionManagerInterface::run`
 5. Persistence `*Model` отдельно от request (`Action/`) и response (`Read/`); Entity не выходит из Infrastructure
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр
-8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции, `dispatch` — только `OutboxRelayService` (claim по lease → доставка вне транзакции → отметка; id интента — idempotency key)
+8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции, `dispatch` — только `OutboxRelayUseCase` (claim по lease → доставка вне транзакции → отметка; id интента — idempotency key)
 9. Каскад в БД — только по белому списку `Infrastructure/AGENTS.md`; `cascade remove` — только внутри одного агрегата
 10. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
 11. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)

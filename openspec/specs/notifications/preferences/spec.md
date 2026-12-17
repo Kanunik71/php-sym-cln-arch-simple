@@ -22,19 +22,19 @@ The API SHALL принимать `PUT /api/users/me/notification-preferences` (`
 - **GIVEN** пользователь присылает `{"preferences":[{"type":"user_updated","enabled":false,"channels":["email"]}]}`
 - **WHEN** `PUT /api/users/me/notification-preferences`
 - **THEN** `200`, настройка сохранена; при отключённом типе отправок не будет
-- **Covers:** `testUpdatePreferencesReturnsOk`, `NotificationUpdateServiceTest::testUpdatesPreferences`
+- **Covers:** `testUpdatePreferencesReturnsOk`, `NotificationUpdateUseCaseTest::testUpdatesPreferences`
 
 #### Scenario: Создание строки при отсутствии
 - **GIVEN** записи для типа нет
 - **WHEN** `PUT` с `user_updated`
 - **THEN** `200`, строка создана и заменяет дефолт каталога, остальные пункты не меняются
-- **Covers:** `NotificationUpdateServiceTest::testCreatesOverrideWhenPreferenceMissing`
+- **Covers:** `NotificationUpdateUseCaseTest::testCreatesOverrideWhenPreferenceMissing`
 
 #### Scenario: Повтор типа в запросе
 - **GIVEN** запрос содержит два пункта с одним и тем же `type`
 - **WHEN** `PUT /api/users/me/notification-preferences`
 - **THEN** `200`, сохранено значение последнего пункта; в ответе тип присутствует один раз
-- **Covers:** `tests/Application/Service/Notification/Action/NotificationUpdateServiceTest::testAppliesLastEntryWhenTypeRepeats`
+- **Covers:** `tests/Application/UseCase/Notification/Action/NotificationUpdateUseCaseTest::testAppliesLastEntryWhenTypeRepeats`
 
 ### Requirement: Транзакционные типы не настраиваются
 The API SHALL отклонять `PUT` с транзакционным типом (`user_registered`) кодом `400 VALIDATION_ERROR`.
@@ -43,10 +43,10 @@ The API SHALL отклонять `PUT` с транзакционным типо�
 - **GIVEN** запрос содержит `user_registered`
 - **WHEN** `PUT /api/users/me/notification-preferences`
 - **THEN** `400 VALIDATION_ERROR`
-- **Covers:** `testUpdatePreferencesRejectsTransactionalType`, `NotificationUpdateServiceTest::testThrowsWhenTypeIsTransactional`
+- **Covers:** `testUpdatePreferencesRejectsTransactionalType`, `NotificationUpdateUseCaseTest::testThrowsWhenTypeIsTransactional`
 
 ## Notes
 
 - Типы, каналы и каталог дефолтов — в [notifications](../spec.md); отправка — в [delivery](../delivery/spec.md).
 - Реализация: `PUT` сохраняет каждый пункт отдельной записью без общей транзакции — при сбое на середине ранее сохранённые пункты остаются применёнными.
-- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/Service/Notification/Action/NotificationUpdateService.php`, `api/src/Application/Service/Notification/Query/NotificationQueryService.php`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.

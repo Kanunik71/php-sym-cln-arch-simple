@@ -23,4 +23,4 @@ The API SHALL отдавать `GET /api/files/{id}` (`200`, `FileViewModel`) т
 ## Notes
 
 - Состав файла — в [files](../spec.md); скачивание по подписанному URL — в [download](../download/spec.md).
-- Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/Service/File/Query/FileQueryService.php`, `api/src/Application/Policy/File/FileAccessPolicy.php`, `api/tests/Integration/File/FileControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/UseCase/File/Query/FileQueryUseCase.php`, `api/src/Application/Policy/File/FileAccessPolicy.php`, `api/tests/Integration/File/FileControllerTest.php`.

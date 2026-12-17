@@ -36,7 +36,7 @@ The API SHALL возвращать профиль пользователя в JS
 - **GIVEN** у пользователя задан аватар
 - **WHEN** клиент читает профиль
 - **THEN** `avatar` — объект `{id, url}`, где `id` — идентификатор файла, `url` — подписанный URL скачивания с `exp` и `sig` (TTL 3600 с, см. [files](../files/spec.md))
-- **Covers:** `tests/Application/Service/User/Query/UserQueryServiceTest::testReturnsMappedUser`
+- **Covers:** `tests/Application/UseCase/User/Query/UserQueryUseCaseTest::testReturnsMappedUser`
 
 ## Notes
 
@@ -45,4 +45,4 @@ The API SHALL возвращать профиль пользователя в JS
 - Хранимые, но не наблюдаемые в ответе поля: `password` (хэш, ≤255 симв.), `updatedAt` (date-time ATOM), `avatarFileId` (uuid, nullable).
 - Домен `users` не содержит операции создания: регистрация живёт в [auth](../auth/spec.md).
 - Маршрут `/api/users/me/notification-preferences` относится к домену [notifications](../notifications/spec.md), а не к `users`.
-- Источники: `api/src/Presentation/Controller/User/UserController.php`, `api/src/Application/Service/User/**`, `api/src/Infrastructure/Persistence/Doctrine/Query/User/**`, `api/tests/Integration/User/UserControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/User/UserController.php`, `api/src/Application/UseCase/User/**`, `api/src/Application/Service/User/**`, `api/src/Infrastructure/Persistence/Doctrine/Query/User/**`, `api/tests/Integration/User/UserControllerTest.php`.

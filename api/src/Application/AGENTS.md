@@ -19,12 +19,13 @@
 ## Форма слоя
 
 Первый уровень — **роль**, второй — сущность (`{Entity}/`). Персистентная
-модель, VO, enum, события и исключения — такие же артефакты слоя, как Service
-и Port; роль артефакта задаёт папка.
+модель, VO, enum, события и исключения — такие же артефакты слоя, как UseCase,
+Service и Port; роль артефакта задают папка и суффикс.
 
 ```
 Application/
-├── Service/        # {Entity}/Action | Query — use case; прочие подпапки — Service
+├── UseCase/        # {Entity}/Action | Query — use case; имя *UseCase (*QueryUseCase для Query)
+├── Service/        # {Entity}/Lifecycle, Auth, Common — переиспользуемый шаг
 ├── Model/          # persistence + request + response
 ├── ValueObject/    # инвариант поля
 ├── Enum/           # закрытое множество
@@ -43,42 +44,43 @@ Application/
   (`UidUtils`, `DateUtils`); хелперы, обслуживающие use case'ы, живут в
   `Application/Utils`.
 
-✅ `Application/Service/{Entity}/Action/FooService.php` — роль → сущность.
+✅ `Application/UseCase/{Entity}/Action/FooUseCase.php` — роль → сущность.
+✅ `Application/UseCase/{Entity}/Query/FooQueryUseCase.php` — Query-имя с суффиксом `QueryUseCase`.
 
-❌ `Application/{Entity}/Service/FooService.php` — сущность на первом уровне ломает
+❌ `Application/{Entity}/UseCase/FooUseCase.php` — сущность на первом уровне ломает
 навигацию «что за класс» и размывает границу роли.
 
 ---
 
-## Service
+## UseCase и Service
 
-**Use case — это `Action` и `Query`.** Других ролей входа нет; имя класса
-`*Service` сохраняется, роль задаёт папка. Всё остальное в
-`Application/Service/**` — **Service**: переиспользуемый шаг. Имена прочих
-подпапок (`Lifecycle`, `Auth`, `Common`, любые новые) роли не задают — это
-навигация по сущности или теме, список открыт.
+**Use case** — входная роль слоя: `Application/UseCase/{Entity}/Action` (запись)
+и `Application/UseCase/{Entity}/Query` (чтение). Имя класса — `*UseCase`, у
+Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
+переиспользуемый шаг; имена подпапок (`Lifecycle`, `Auth`, `Common`, любые
+новые) роли не задают — это навигация по сущности или теме, список открыт.
 
 | Роль | Когда | Вход | Выход |
 |------|-------|------|--------|
 | **Use case** — `Action` | создание, изменение, удаление, аутентификация | request Model + контекст | response Model \| void |
 | **Use case** — `Query` | чтение: одна сущность, список, поиск, meta | Model/контекст | response Model, list, page |
-| **Service** — прочие подпапки | шаг: side effects после persist, batch-обход, техническая операция | свой метод (`after*Persisted`, `recalculate*`) или `execute` для job | void \| факты для вызывающего |
+| **Service** | шаг: side effects после persist, batch-обход, техническая операция | свой метод (`after*Persisted`, `recalculate*`) или `execute` для job | void \| факты для вызывающего |
 
 Правила входа:
 
-- Use case вызывается из `Presentation/Controller`, из другого
-  `Action`/`Query` или из job (`Console`, `*MessageHandler`). Service — из
-  use case или job для технического шага. Controller в Service не входит.
+- Use case вызывается из `Presentation/Controller`, из другого `*UseCase` или
+  из job (`Console`, `*MessageHandler`). Service — из use case или job для
+  технического шага. Controller в Service не входит.
 - Use case может вызывать use case — это межагрегатная оркестрация
-  (`UserDelete → TaskDelete`). Service use case не вызывает: иначе кирпич
-  обрастает сценарием.
+  (`UserDeleteUseCase → TaskDeleteUseCase`). Service use case не вызывает:
+  иначе кирпич обрастает сценарием.
 - `Policy`, `Mapper`, `Cache` use case не вызывают.
 - Транзакцию открывает use case; Service участвует в чужой транзакции и
   `TransactionManagerInterface` не использует. Batch use case, запускаемый job'ом,
   открывает по одной короткой транзакции на батч. Side effects
   (messenger, object storage) — durable-интенты в outbox **внутри** транзакции
   (`OutboxRepositoryInterface`); доставляет их только воркер-джоб
-  `app:outbox:relay` (`OutboxRelayService::relay()`, планировщик — раз в
+  `app:outbox:relay` (`OutboxRelayUseCase::relay()`, планировщик — раз в
   секунду) фазами: claim по lease → доставка вне транзакции → отметка
   результата. Use case и Service доставку не вызывают; внешний мир
   (storage/messenger) видит изменение после доставки воркером. Cache
@@ -104,7 +106,7 @@ Application/
 - Action: Policy → собрать/изменить Model → persist → Service → response Model.
   Форма write-UseCase — паттерн фаз ниже.
 - Query не имеет side effects; чтение и маппинг — вся его работа.
-- Service не вызывается контроллером напрямую: его зовёт Action/Query или
+- Service не вызывается контроллером напрямую: его зовёт use case или
   job для технического шага.
 - Presentation не содержит use-case логики: разобрать вход → `execute`.
   Console разбирает CLI-аргументы и вызывает use case (`Action`/`Query`) или
@@ -114,10 +116,10 @@ Application/
 
 ```php
 // ✅ Presentation только разбирает вход
-$service->execute(FooRequestModel::fromArray($payload), id: $id, currentUserId: $actor);
+$useCase->execute(FooRequestModel::fromArray($payload), id: $id, currentUserId: $actor);
 
 // ✅ без body — контекст, а не пустая Model
-$service->execute(id: $id, currentUserId: $actor);
+$useCase->execute(id: $id, currentUserId: $actor);
 
 // ❌ Controller решает задачу use case
 if ($repo->exists($id)) { ... }
@@ -132,7 +134,7 @@ $repo->save($model);
 
 Тело write-UseCase читается сверху вниз как плоский сценарий: шаги не прячут
 в себе лок другого агрегата и не смешивают фазы. Эталон —
-`AssetCreateService`, `AssetUpdateService`, `UserUpdateService`.
+`AssetCreateUseCase`, `AssetUpdateUseCase`, `UserUpdateUseCase`.
 
 1. **PREPARE** — до `transactionManager->run()`, без DB-состояния и локов:
    разбор/проверки полей запроса (`PasswordPolicy`), value objects, `id`,
@@ -171,7 +173,7 @@ $repo->save($model);
 | Роль | Где | Кто потребитель |
 |------|-----|-----------------|
 | **persistence** | `Model/{Entity}/` | репозиторий, Lifecycle |
-| **request** | `Model/{Entity}/Action/` | `Service::execute` |
+| **request** | `Model/{Entity}/Action/` | `UseCase::execute` |
 | **response** | `Model/{Entity}/Read/` | Presentation, Infrastructure (facts) |
 
 `Action/` и `Read/` — базовая раскладка, а не закрытый список папок. Внутри
@@ -279,7 +281,7 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
   существующей Model.
 - `Port/Messaging/MessageBusInterface` — порт async-доставки; Application пишет
   события в `Port/Outbox/OutboxRepositoryInterface` внутри транзакции, а
-  `dispatch($message, $idempotencyKey)` вызывает только `OutboxRelayService`
+  `dispatch($message, $idempotencyKey)` вызывает только `OutboxRelayUseCase`
   (воркер `app:outbox:relay`); id интента — ключ идемпотентности сообщения.
   Application не знает о Symfony Messenger; адаптер — в Infrastructure.
 
@@ -332,7 +334,7 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 
 - Event пишут Lifecycle или use case в outbox (`OutboxRepositoryInterface`)
   внутри транзакции; доставляет воркер `app:outbox:relay`.
-  Обработчик очереди — Infrastructure `*MessageHandler`, не Action.
+  Обработчик очереди — Infrastructure `*MessageHandler`, не UseCase.
 - Нормализация payload — в конструкторе Event: одинаковый набор значений даёт
   одинаковое сообщение (`ArrayUtils::uniqueSorted`).
 - Исключение use case — `Exception/{Entity}/`, наследник `CodedException`
@@ -365,7 +367,7 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 
 ## Delete orchestration
 
-Удаление агрегата — **явный сценарий в Service**, а не побочный эффект ORM.
+Удаление агрегата — **явный сценарий в UseCase**, а не побочный эффект ORM.
 
 Порядок:
 
@@ -425,7 +427,7 @@ $this->transactionManager->run(
 - **Исключение по контракту** (эндпоинт обязан вернуть все строки) —
   осознанная плата, фиксируется в спеке этого эндпоинта и не тиражируется на
   другие.
-- Batch-оркестрация — в use case (`Action`/`Query`); Console только парсит CLI.
+- Batch-оркестрация — в use case (`UseCase/{Entity}/Action|Query`); Console только парсит CLI.
 
 ```php
 // ✅ обход всех строк: keyset + потоковая обработка
@@ -498,8 +500,8 @@ $service->execute($request->getPayload());
 
 ## Чеклист
 
-1. Use case — `Action`/`Query`; вход — `execute`, выход — response Model \| void
-2. Граница входа: Controller → Action/Query, job (Console/MessageHandler) → Service; Service не зовёт use case
+1. Use case — `Application/UseCase/{Entity}/Action|Query/*UseCase` (`*QueryUseCase` для Query); вход — `execute`, выход — response Model \| void
+2. Граница входа: Controller → `*UseCase`, job (Console/MessageHandler) → `*UseCase` или `Service`; Service не зовёт use case
 3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
@@ -508,7 +510,7 @@ $service->execute($request->getPayload());
 8. Policy не читает данные (Repository/Port/cache/filesystem/HTTP) — факты передаёт use case; Policy не персистит
 9. Delete — явные дети и side effects; cascade только внутри агрегата
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
-11. Async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayService`), обработчик — Service или `*MessageHandler`
+11. Async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase`), обработчик — Service или `*MessageHandler`
 12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
 13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
 

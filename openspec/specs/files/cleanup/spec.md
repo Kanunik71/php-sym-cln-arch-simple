@@ -23,4 +23,4 @@ The API SHALL удалять только `Temporary` файлы старше 24
 
 - Состав файла — в [files](../spec.md); планировщик — в [async](../../async/spec.md).
 - Реализация: при очистке строки удаляются атомарным условным `DELETE … WHERE status = 'Temporary' AND updated_at < :threshold … LIMIT :batch FOR UPDATE SKIP LOCKED RETURNING storage_key` (размер батча — `app.file.cleanup_batch_size`, по умолчанию 500); конкурентно повышенный файл перепроверяется предикатом и не удаляется. Удаление из storage — интент `storage_purge` в outbox (доставляет воркер `app:outbox:relay`).
-- Источники: `api/src/Presentation/Console/File/CleanupTmpFilesConsole.php`, `api/src/Application/Service/File/Action/FileCleanupTmpService.php`.
+- Источники: `api/src/Presentation/Console/File/CleanupTmpFilesConsole.php`, `api/src/Application/UseCase/File/Action/FileCleanupTmpUseCase.php`.

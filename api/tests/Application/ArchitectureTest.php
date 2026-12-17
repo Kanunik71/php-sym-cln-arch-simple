@@ -11,12 +11,13 @@ use PHPUnit\Framework\TestCase;
 /**
  * The Application entry boundary and the cross-layer dependency boundary.
  *
- * Use cases are `Action` and `Query`: they are called from a Controller, another
- * Action/Query, or a job (Console, MessageHandler). Everything else under
+ * Use cases live under `Application/UseCase/{Entity}/Action|Query` and are named
+ * `*UseCase` (`*QueryUseCase` for Query): they are called from a Controller,
+ * another UseCase, or a job (Console, MessageHandler). Everything under
  * `Application/Service/**` is a Service (a reusable step): it runs no Policy,
  * builds no response Model, opens no transaction, and is not called from a use
- * case. Names of the other subfolders (`Lifecycle`, `Auth`, `Common`, new ones)
- * do not define a role — they are navigation.
+ * case. Subfolders of `Service` (`Lifecycle`, `Auth`, `Common`, new ones) are
+ * navigation only.
  *
  * Jobs have no actor, Policy, or response Model, but may enter a use case
  * directly; a batch use case opens one short transaction per batch.
@@ -33,6 +34,8 @@ use PHPUnit\Framework\TestCase;
 final class ArchitectureTest extends TestCase
 {
     private const SOURCE_ROOT = __DIR__.'/../../src';
+
+    private const USE_CASE_NAMESPACE = 'App\\Application\\UseCase\\';
 
     private const SERVICE_NAMESPACE = 'App\\Application\\Service\\';
 
@@ -59,8 +62,42 @@ final class ArchitectureTest extends TestCase
         $useCases = array_filter(array_keys($classes), self::isUseCase(...));
         $services = array_filter(array_keys($classes), self::isService(...));
 
-        self::assertNotEmpty($useCases, 'No use case found: check Action/Query detection.');
+        self::assertNotEmpty($useCases, 'No use case found: check UseCase namespace detection.');
         self::assertNotEmpty($services, 'No service found: check Service detection.');
+    }
+
+    public function testUseCaseFollowsFolderAndSuffixConvention(): void
+    {
+        $violations = [];
+
+        foreach (array_keys(self::classes()) as $class) {
+            if (!self::isUseCase($class)) {
+                continue;
+            }
+
+            $isAction = str_contains($class, '\\Action\\');
+            $isQuery = str_contains($class, '\\Query\\');
+
+            if (!$isAction && !$isQuery) {
+                $violations[] = $class.' (must live in Action/ or Query/)';
+
+                continue;
+            }
+
+            if (!str_ends_with($class, 'UseCase')) {
+                $violations[] = $class.' (name must end with UseCase)';
+            }
+
+            if ($isQuery && !str_ends_with($class, 'QueryUseCase')) {
+                $violations[] = $class.' (Query use case name must end with QueryUseCase)';
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'Use cases live in Application/UseCase/{Entity}/Action|Query and end with UseCase (QueryUseCase for Query).',
+        );
     }
 
     public function testServiceDoesNotDependOnUseCase(): void
@@ -68,7 +105,7 @@ final class ArchitectureTest extends TestCase
         self::assertNoImports(
             from: self::isService(...),
             to: self::isUseCase(...),
-            message: 'Service must not call a use case: orchestration belongs to Action/Query, Service is a reusable step.',
+            message: 'Service must not call a use case: orchestration belongs to UseCase, Service is a reusable step.',
         );
     }
 
@@ -77,7 +114,7 @@ final class ArchitectureTest extends TestCase
         self::assertNoImports(
             from: self::isController(...),
             to: self::isService(...),
-            message: 'Controller must enter through Action/Query: Policy and response model are use-case concerns.',
+            message: 'Controller must enter through UseCase: Policy and response model are use-case concerns.',
         );
     }
 
@@ -160,7 +197,7 @@ final class ArchitectureTest extends TestCase
     public function testOnlyOutboxRelayDispatchesMessages(): void
     {
         $allowed = [
-            'App\\Application\\Service\\Outbox\\Action\\OutboxRelayService',
+            'App\\Application\\UseCase\\Outbox\\Action\\OutboxRelayUseCase',
             'App\\Infrastructure\\Messaging\\MessengerMessageBus',
         ];
         $violations = [];
@@ -174,7 +211,7 @@ final class ArchitectureTest extends TestCase
         self::assertSame(
             [],
             $violations,
-            'Messages must be recorded in the outbox inside the transaction; only OutboxRelayService dispatches them.',
+            'Messages must be recorded in the outbox inside the transaction; only OutboxRelayUseCase dispatches them.',
         );
     }
 
@@ -250,16 +287,10 @@ final class ArchitectureTest extends TestCase
 
     private static function isUseCase(string $class): bool
     {
-        return self::isInServiceNamespace($class)
-            && (str_contains($class, '\\Action\\') || str_contains($class, '\\Query\\'));
+        return str_starts_with($class, self::USE_CASE_NAMESPACE);
     }
 
     private static function isService(string $class): bool
-    {
-        return self::isInServiceNamespace($class) && !self::isUseCase($class);
-    }
-
-    private static function isInServiceNamespace(string $class): bool
     {
         return str_starts_with($class, self::SERVICE_NAMESPACE);
     }

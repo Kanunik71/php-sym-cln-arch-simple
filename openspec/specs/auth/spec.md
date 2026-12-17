@@ -47,4 +47,4 @@ The API SHALL выдавать refresh-токен в формате `rt_` + 32 �
 - Ротация токена — атомарный `UPDATE ... WHERE revoked_at IS NULL`.
 - Access-токен после logout остаётся валиден до истечения TTL (≤900 с).
 - Отзыв refresh-сессий при смене пароля — в [users/update](../users/update/spec.md).
-- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/Service/Auth/**`, `api/src/Application/Service/User/Action/UserRegisterService.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/Service/Auth/**`, `api/src/Application/UseCase/User/Action/UserRegisterUseCase.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.

@@ -13,13 +13,13 @@ The API SHALL допускать переходы `Initial→Active`, `Active→
 - **GIVEN** задача в `Initial`
 - **WHEN** `PATCH /api/tasks/{id}/status` с `status=Active`, `estimateTime`, `userId`, затем `status=Finished`
 - **THEN** `200`; при завершении выставлен `finishedDate`
-- **Covers:** `TaskChangeStatusServiceTest::testActivateAndFinishTask`
+- **Covers:** `TaskChangeStatusUseCaseTest::testActivateAndFinishTask`
 
 #### Scenario: Недопустимый переход
 - **GIVEN** задача в `Initial`
 - **WHEN** `PATCH /api/tasks/{id}/status` с `status=Finished`
 - **THEN** `409 INVALID_TASK_STATUS_TRANSITION`
-- **Covers:** `testInvalidStatusTransitionReturnsConflict`, `TaskChangeStatusServiceTest::testInvalidStatusTransitionIsRejected`
+- **Covers:** `testInvalidStatusTransitionReturnsConflict`, `TaskChangeStatusUseCaseTest::testInvalidStatusTransitionIsRejected`
 
 #### Scenario: Отмена с причиной
 - **GIVEN** задача в `Active`
@@ -46,4 +46,4 @@ The API SHALL при переходе в `Active` с переданным `userI
 - Реализация: задача лочится `FOR UPDATE` внутри транзакции, назначаемый пользователь — `FOR KEY SHARE` до лока задачи.
 - Правила переходов и статусов задачи — в [tasks](../spec.md); доступ к смене статуса — в [access](../access/spec.md).
 - Реализация: `withForcedStatus()` переходы не проверяет — статус участника меняется принудительно.
-- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Action/TaskChangeStatusService.php`, `api/src/Application/Service/Task/Lifecycle/TaskUserListService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Action/TaskChangeStatusUseCase.php`, `api/src/Application/Service/Task/Lifecycle/TaskUserListService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

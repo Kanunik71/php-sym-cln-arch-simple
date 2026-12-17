@@ -17,7 +17,7 @@ use App\Application\Port\Outbox\OutboxRepositoryInterface;
  * - assertAttachable() validates the new file ids (outside the transaction);
  * - apply() promotes new files and queues FileReleasedEvent for removed ones
  *   inside the transaction. Deletion of orphaned files is done asynchronously
- *   by FileReleaseService.
+ *   by FileReleaseUseCase.
  */
 final readonly class FileAssignmentService
 {

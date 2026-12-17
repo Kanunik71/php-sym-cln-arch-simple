@@ -19,4 +19,4 @@ The API SHALL возвращать `GET /api/tasks` как страницу (1 �
 
 - Конверт постраничного ответа — в [query](../../query/spec.md); состав задачи — в [tasks](../spec.md).
 - Реализация: лист задач не кэшируется.
-- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/Service/Task/Query/TaskListQueryService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Query/TaskListQueryUseCase.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

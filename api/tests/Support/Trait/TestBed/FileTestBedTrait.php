@@ -6,7 +6,7 @@ namespace App\Tests\Support\Trait\TestBed;
 
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\Service\File\Action\FileUploadTmpService;
+use App\Application\UseCase\File\Action\FileUploadTmpUseCase;
 use LogicException;
 
 trait FileTestBedTrait
@@ -18,7 +18,7 @@ trait FileTestBedTrait
 
     public function uploadTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel
     {
-        $uploadTmpFile = $this->get(FileUploadTmpService::class);
+        $uploadTmpFile = $this->get(FileUploadTmpUseCase::class);
         $dto = $uploadTmpFile->execute(
             userId: $ownerId,
             originalName: $originalName,

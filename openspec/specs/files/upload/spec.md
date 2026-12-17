@@ -13,7 +13,7 @@ The API SHALL принимать `POST /api/files` (`multipart/form-data`, по�
 - **GIVEN** аутентифицированный пользователь и изображение ≤10 MiB
 - **WHEN** `POST /api/files` с полем `file`
 - **THEN** `201`, `FileViewModel` со `status = Temporary`; файл записан в storage
-- **Covers:** `tests/Application/Service/File/Action/FileUploadTmpServiceTest::testUploadCreatesTemporaryFileInStorage`
+- **Covers:** `tests/Application/UseCase/File/Action/FileUploadTmpUseCaseTest::testUploadCreatesTemporaryFileInStorage`
 
 #### Scenario: Нарушения лимитов
 - **GIVEN** файл > 10 MiB, пустой или с запрещённым MIME
@@ -31,4 +31,4 @@ The API SHALL принимать `POST /api/files` (`multipart/form-data`, по�
 - Состав файла — в [files](../spec.md); правила доступа — в требовании «Модель доступа» в [auth](../../auth/spec.md).
 - Реализация: MIME-тип берётся из заголовка клиента, при пустом — по расширению имени файла; содержимое файла не проверяется.
 - Реализация: при ошибке записи в storage после сохранения строки БД строка БД удаляется (компенсация).
-- Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/Service/File/Action/FileUploadTmpService.php`, `api/src/Application/Policy/File/UploadFilePolicy.php`, `api/tests/Integration/File/FileControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/UseCase/File/Action/FileUploadTmpUseCase.php`, `api/src/Application/Policy/File/UploadFilePolicy.php`, `api/tests/Integration/File/FileControllerTest.php`.

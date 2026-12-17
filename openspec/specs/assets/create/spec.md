@@ -13,7 +13,7 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **GIVEN** пользователь имеет доступ к задачам и владеет загруженными файлами
 - **WHEN** `POST /api/assets` с `name`, `price`, `type`, `taskIds`, `imageFileIds`
 - **THEN** `201`, `AssetViewModel`; задачи привязаны, изображения прикреплены (`Temporary` повышены до `Permanent`)
-- **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetReturnsCreated`, `AssetCreateServiceTest::testCreatesStandaloneAssetWithTaskIds`
+- **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetReturnsCreated`, `AssetCreateUseCaseTest::testCreatesStandaloneAssetWithTaskIds`
 
 #### Scenario: Создание в контексте задачи
 - **GIVEN** пользователь имеет доступ к `taskId`
@@ -30,7 +30,7 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **GIVEN** в `imageFileIds` передан существующий файл, прикрепление которого отклонено (чужой файл)
 - **WHEN** создание ассета
 - **THEN** транзакция откатывается; ассет не создан
-- **Covers:** `tests/Application/Service/Asset/Action/AssetCreateServiceTest::testRollsBackAssetWhenFileAttachFails`
+- **Covers:** `tests/Application/UseCase/Asset/Action/AssetCreateUseCaseTest::testRollsBackAssetWhenFileAttachFails`
 
 ## Notes
 
@@ -39,4 +39,4 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `400`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
 - Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
 - Реализация: повторяющиеся `taskIds`/`imageFileIds` тихо нормализуются конструктором модели (`ArrayUtils::uniquePreservingOrder`) — уникальные id в порядке первого вхождения; в БД связь хранится один раз, дубликат не является ошибкой `400`.
-- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Action/AssetCreateService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

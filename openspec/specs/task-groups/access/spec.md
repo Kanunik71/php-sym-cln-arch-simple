@@ -22,4 +22,4 @@ The API SHALL разрешать `attach`, `removeTask` и `DELETE` группы
 ## Notes
 
 - Доступ к задаче — в [tasks/access](../../tasks/access/spec.md); состав группы — в [task-groups](../spec.md).
-- Источники: `api/src/Application/Policy/TaskGroup/TaskGroupAccessPolicy.php`, `api/src/Application/Policy/Task/TaskAccessPolicy.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupDeleteService.php`, `api/tests/Integration/TaskGroup/TaskGroupControllerTest.php`.
+- Источники: `api/src/Application/Policy/TaskGroup/TaskGroupAccessPolicy.php`, `api/src/Application/Policy/Task/TaskAccessPolicy.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupDeleteUseCase.php`, `api/tests/Integration/TaskGroup/TaskGroupControllerTest.php`.

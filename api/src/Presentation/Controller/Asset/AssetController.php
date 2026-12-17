@@ -7,11 +7,11 @@ namespace App\Presentation\Controller\Asset;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Common\PaginationModel;
-use App\Application\Service\Asset\Action\AssetCreateService;
-use App\Application\Service\Asset\Action\AssetDeleteService;
-use App\Application\Service\Asset\Action\AssetUpdateService;
-use App\Application\Service\Asset\Query\AssetListQueryService;
-use App\Application\Service\Asset\Query\AssetQueryService;
+use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
+use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
+use App\Application\UseCase\Asset\Action\AssetUpdateUseCase;
+use App\Application\UseCase\Asset\Query\AssetListQueryUseCase;
+use App\Application\UseCase\Asset\Query\AssetQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,11 +24,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class AssetController extends BaseController
 {
     public function __construct(
-        private readonly AssetListQueryService $listAssets,
-        private readonly AssetCreateService $createAsset,
-        private readonly AssetQueryService $getAsset,
-        private readonly AssetUpdateService $updateAsset,
-        private readonly AssetDeleteService $deleteAsset,
+        private readonly AssetListQueryUseCase $listAssets,
+        private readonly AssetCreateUseCase $createAsset,
+        private readonly AssetQueryUseCase $getAsset,
+        private readonly AssetUpdateUseCase $updateAsset,
+        private readonly AssetDeleteUseCase $deleteAsset,
     ) {
     }
 

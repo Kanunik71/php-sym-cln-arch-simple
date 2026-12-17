@@ -13,7 +13,7 @@ The API SHALL разрешать чтение и смену статуса, ес
 - **GIVEN** задача с участниками, пользователь не среди них и не владелец
 - **WHEN** `GET /api/tasks/{id}` или `PATCH /api/tasks/{id}/status`
 - **THEN** `403 UNAUTHORIZED_TASK_ACCESS`
-- **Covers:** `testCannotChangeStatusOfAnotherUsersTask`, `TaskQueryServiceTest::testThrowsWhenAccessingAnotherUsersTask`
+- **Covers:** `testCannotChangeStatusOfAnotherUsersTask`, `TaskQueryUseCaseTest::testThrowsWhenAccessingAnotherUsersTask`
 
 #### Scenario: Удаление не-владельцем
 - **GIVEN** участник задачи, не являющийся владельцем
@@ -28,4 +28,4 @@ The API SHALL разрешать чтение и смену статуса, ес
 ## Notes
 
 - Состав задачи — в [tasks](../spec.md); удаление — в [delete](../delete/spec.md).
-- Источники: `api/src/Application/Policy/Task/TaskAccessPolicy.php`, `api/src/Application/Service/Task/Query/TaskQueryService.php`, `api/src/Application/Service/Task/Action/TaskDeleteService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.
+- Источники: `api/src/Application/Policy/Task/TaskAccessPolicy.php`, `api/src/Application/UseCase/Task/Query/TaskQueryUseCase.php`, `api/src/Application/UseCase/Task/Action/TaskDeleteUseCase.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

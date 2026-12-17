@@ -13,13 +13,13 @@ The API SHALL привязывать задачу к группе (`POST /api/ta
 - **GIVEN** задача уже привязана к группе
 - **WHEN** `POST .../{id}/attach` повторно
 - **THEN** `200` без дубликата связи и без пересчёта
-- **Covers:** `TaskGroupAttachTaskServiceTest::testAttachIsIdempotent`
+- **Covers:** `TaskGroupAttachTaskUseCaseTest::testAttachIsIdempotent`
 
 #### Scenario: Несуществующая группа или задача
 - **GIVEN** в пути несуществующая группа или задача
 - **WHEN** `POST .../{id}/attach`
 - **THEN** `404 TASK_GROUP_NOT_FOUND` или `404 TASK_NOT_FOUND`
-- **Covers:** `tests/Application/Service/TaskGroup/Action/TaskGroupAttachTaskServiceTest::testThrowsWhenTaskGroupUnknown`, `testThrowsWhenTaskUnknown`
+- **Covers:** `tests/Application/UseCase/TaskGroup/Action/TaskGroupAttachTaskUseCaseTest::testThrowsWhenTaskGroupUnknown`, `testThrowsWhenTaskUnknown`
 
 #### Scenario: Отвязка задачи
 - **GIVEN** задача входит в группу
@@ -30,4 +30,4 @@ The API SHALL привязывать задачу к группе (`POST /api/ta
 
 - Реализация: задача и группа лочатся `FOR KEY SHARE` внутри транзакции перед attach/detach.
 - Права на изменение группы — в [access](../access/spec.md); пересчёт статуса — в [status](../status/spec.md).
-- Источники: `api/src/Application/Service/TaskGroup/Action/TaskGroupAttachTaskService.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupRemoveTaskService.php`, `api/tests/Application/Service/TaskGroup/Action/TaskGroupAttachTaskServiceTest.php`.
+- Источники: `api/src/Application/UseCase/TaskGroup/Action/TaskGroupAttachTaskUseCase.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupRemoveTaskUseCase.php`, `api/tests/Application/UseCase/TaskGroup/Action/TaskGroupAttachTaskUseCaseTest.php`.

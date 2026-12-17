@@ -32,4 +32,4 @@ The API SHALL возвращать для типа без строки пере�
 - Реализация: SMS отправляется заглушкой — сообщение пишется в лог вместо вызова провайдера.
 - Реализация: письма отправляются в HTML без text-альтернативы.
 - Решения (из старой спеки): новые типы (задачи, дедлайны) не добавляем.
-- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/Service/Notification/**`, `api/src/Enum/Notification/**`, `api/src/Infrastructure/Messaging/User/Handler/**`, `api/tests/Integration/Notification/**`.
+- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/**`, `api/src/Application/Service/Notification/**`, `api/src/Enum/Notification/**`, `api/src/Infrastructure/Messaging/User/Handler/**`, `api/tests/Integration/Notification/**`.

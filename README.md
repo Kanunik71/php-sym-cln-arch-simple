@@ -309,7 +309,7 @@ flowchart TB
   subgraph API["api — Symfony Clean Architecture"]
     direction TB
     Pres["Presentation<br/>Controller / Console"]
-    App["Application<br/>Model → Service::execute<br/>Action · Query · Lifecycle<br/>Policy · ViewModelMapper · Dispatcher · Cache"]
+    App["Application<br/>Model → UseCase::execute<br/>UseCase: Action · Query · Service: Lifecycle<br/>Policy · ViewModelMapper · Dispatcher · Cache"]
     Port["Port<br/>Repository · Storage · Mailer · Token · Cache"]
     Infra["Infrastructure<br/>Doctrine Repository · Mapper · Entity<br/>MessageHandler · Adapter · Provider"]
 
@@ -317,7 +317,7 @@ flowchart TB
     App --> Port
     Port --> Infra
     App -.->|Application Event| Infra
-    Infra -.->|MessageHandler → Service| App
+    Infra -.->|MessageHandler → UseCase / Service| App
   end
 
   NG8080 --> Pres
@@ -348,9 +348,9 @@ flowchart TB
 ### Коротко
 
 1. **Человек** обращается к `nginx` (`:8080` — API) или запускает Console.
-2. **Presentation** собирает запрос `*Model` (`fromArray`) и вызывает `*Service::execute`. Console разбирает CLI и вызывает Lifecycle-`*Service`.
-3. **Application**: Policy → persistence `*Model` → Port. Action / Query возвращают только ответ `*ViewModel` | список | страницу | void. После записи Lifecycle обновляет кэш и публикует Application Event (`*Dispatcher`).
+2. **Presentation** собирает запрос `*Model` (`fromArray`) и вызывает `*UseCase::execute`. Console разбирает CLI и вызывает `*UseCase` или Lifecycle-`*Service`.
+3. **Application**: Policy → persistence `*Model` → Port. `*UseCase` (`Action` / `Query`) возвращает только ответ `*ViewModel` | список | страницу | void. После записи Lifecycle-`*Service` обновляет кэш и публикует Application Event (`*Dispatcher`).
 4. **Infrastructure** реализует Port: PostgreSQL (Doctrine), Redis, файлы. Application Event уходит в очередь RabbitMQ `messages`.
-5. **messenger-worker** читает очередь: `*MessageHandler` вызывает Application-`*Service` (notifications, recalc). Тот же воркер исполняет scheduler.
+5. **messenger-worker** читает очередь: `*MessageHandler` вызывает Application-`*UseCase` или `*Service` (notifications, recalc). Тот же воркер исполняет scheduler.
 
 Соглашения по слоям: [`api/src/Application/AGENTS.md`](api/src/Application/AGENTS.md), [`api/src/Infrastructure/AGENTS.md`](api/src/Infrastructure/AGENTS.md).

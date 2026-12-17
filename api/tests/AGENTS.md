@@ -2,7 +2,7 @@
 
 ```
 tests/
-├── Application/    # Service / Model / ValueObject / Utils — зеркало src/Application/
+├── Application/    # UseCase / Service / Model / ValueObject / Utils — зеркало src/Application/
 ├── Presentation/   # зеркало src/Presentation/Http/: subscriber, контракт ошибок, карта ролей
 ├── Infrastructure/ # зеркало src/Infrastructure/ (lock, messaging, security, routing)
 ├── Utils/          # зеркало src/Shared/Utils/
@@ -26,7 +26,8 @@ tests/
 
 | Слой | Базовый класс | Что проверять |
 |------|----------------|---------------|
-| **`Application/Service/{Entity}/{Action,Query,Lifecycle}`** | `DatabaseTestCase`, если есть БД / cache / messenger; иначе `PHPUnit\Framework\TestCase` | один `*Service` через `$this->bed->get(…)`; ответ `*ViewModel` vs персистентная `*Model` (`Asserts*ModelTrait`); search filter/sort; `clear()` + `find*` |
+| **`Application/UseCase/{Entity}/{Action,Query}`** | `DatabaseTestCase`, если есть БД / cache / messenger; иначе `PHPUnit\Framework\TestCase` | один `*UseCase` через `$this->bed->get(…)`; ответ `*ViewModel` vs персистентная `*Model` (`Asserts*ModelTrait`); search filter/sort; `clear()` + `find*` |
+| **`Application/Service/{Entity}/Lifecycle` и `Application/Service/{Auth,Common}`** | то же | один `*Service` через `$this->bed->get(…)`: side effects после persist, пересчёт, cleanup |
 | **`Application/{Model,ValueObject,Utils}` и `Utils/` (Shared)** | `TestCase` | `fromArray` / whitelist, инварианты VO и утилит — без БД; рендер ошибок проверяем в `Presentation/Http/ApiExceptionSubscriberTest` и `Infrastructure/Security/JwtAuthenticationFailureSubscriberTest`, форма конверта — в `Model/Http/ErrorResponseModelTest`, ответ — в Integration |
 | **`Application/Cache/{Entity}`** | `TestCase` | ключ и TTL, попадание / промах / инвалидация — порт подменяется double'ом |
 | **Integration `{Name}ControllerTest`** | `AuthenticatedWebTestCase` или `DatabaseWebTestCase` | HTTP status + error `codeId` |
@@ -37,10 +38,11 @@ Application/
 ├── ArchitectureTest.php                     # граница входа (сканирует src/, не зеркало)
 ├── Cache/{TaskGroup}/                       # *Cache: ключ, TTL, инвалидация
 ├── Event/{TaskGroup}/                       # *Event: контракт payload
-├── Service/{Asset,File,Notification,Task,TaskGroup,User}/
-│   ├── Action/      # write use case, execute()
-│   ├── Query/       # read use case, execute()
-│   └── Lifecycle/   # Service: side effects после persist, пересчёт, cleanup
+├── UseCase/{Asset,File,Notification,Outbox,Task,TaskGroup,User}/
+│   ├── Action/      # write use case, *UseCase, execute()
+│   └── Query/       # read use case, *QueryUseCase, execute()
+├── Service/{Auth,Common}/                     # Service: технические шаги
+├── Service/{Asset,Notification,Task,User}/Lifecycle/  # Service: side effects после persist, пересчёт, cleanup
 ├── Model/{Asset,File,Task,TaskGroup,User}/   # + SortModelTest в корне Model/
 └── ValueObject/Common/                       # EmailVo, PhoneVo, MoneyVo
 
@@ -60,26 +62,26 @@ Integration/          # один тест на контроллер, зерка�
 └── User/UserControllerTest.php
 ```
 
-| Папка Service | Роль | Вход |
-|---------------|------|------|
-| **Action** | use case, изменение | `execute(*Model?, …context) → *ViewModel \| void` |
-| **Query** | use case, чтение (`list` / `get` / `search`) | `execute(…) → *ViewModel \| list \| page` |
-| **прочие** (`Lifecycle`, `Auth`, …) | Service: переиспользуемый шаг | свой публичный метод (`after*Persisted`, `recalculate*`, иногда `execute`) |
+| Папка | Роль | Вход |
+|-------|------|------|
+| **UseCase/{Entity}/Action** | use case, изменение; имя `*UseCase` | `execute(*Model?, …context) → *ViewModel \| void` |
+| **UseCase/{Entity}/Query** | use case, чтение (`list` / `get` / `search`); имя `*QueryUseCase` | `execute(…) → *ViewModel \| list \| page` |
+| **Service/** (`Lifecycle`, `Auth`, `Common`) | Service: переиспользуемый шаг | свой публичный метод (`after*Persisted`, `recalculate*`, иногда `execute`) |
 
 ## Окружение тестов
 
 - Транспорты `async` и `failed` — `in-memory://`; кэш — array (см. `config/packages/messenger.yaml`, `when@test`).
 - Password cost 4; схема БД пересоздаётся на `setUp` в `DatabaseTestCase`/`DatabaseWebTestCase`.
 - Suites: `Unit` (`tests/Application`, `tests/Presentation`, `tests/Infrastructure`, `tests/Utils`) и `Integration` (`tests/Integration`); интеграционные проверки — HTTP-статус **и** `codeId`.
-- `tests/Application/ArchitectureTest.php` — единственное исключение из «зеркало `src/Application`»: сканирует `src/` целиком и проверяет границу входа (Controller → Action/Query, job → Action/Query или Service, Service не зовёт use case, Service не открывает транзакцию) и границу слоёв (Presentation не импортирует Infrastructure, идентичность — через `UserInterface`). Роль класса определяется по папке: `Action`/`Query` — use case, остальное в `Application/Service/**` — Service.
+- `tests/Application/ArchitectureTest.php` — единственное исключение из «зеркало `src/Application`»: сканирует `src/` целиком и проверяет границу входа (Controller → `*UseCase`, job → `*UseCase` или `Service`, Service не зовёт use case, Service не открывает транзакцию) и границу слоёв (Presentation не импортирует Infrastructure, идентичность — через `UserInterface`). Роль класса определяется по namespace: `Application/UseCase/**` — use case (в `Action`/`Query`, имя `*UseCase` / `*QueryUseCase`), `Application/Service/**` — Service.
 
-### Application Service
+### Application UseCase и Service
 1. С БД, cache или messenger — `extends DatabaseTestCase`. Репозитории, MessageBus и Cache **не** мокать; seed через `$this->bed->…`. Чистая логика без IO (`statusFromMembership`, search meta, `TaskUserListService`) — `PHPUnit\Framework\TestCase`, сервис собирается через `new`.
-2. В тесте вызывается сервис под проверкой: `$this->bed->get(*Service::class)`. У Action/Query точка входа — `execute(…)`. У Lifecycle — его публичный метод. Чужой `*Service` — только чтобы увидеть последствие (list после create, login после смены пароля), не для подготовки состояния.
+2. В тесте вызывается класс под проверкой: `$this->bed->get(*UseCase::class)` для use case, `$this->bed->get(*Service::class)` для Service. У `*UseCase` (`Action`/`Query`) точка входа — `execute(…)`. У Lifecycle Service — его публичный метод. Чужой use case/Service — только чтобы увидеть последствие (list после create, login после смены пароля), не для подготовки состояния.
 3. Прямой доступ к репозиторию — `$this->bed->*Repository()` (`userRepository`, `taskRepository`, `assetRepository`, `fileRepository`, `taskGroupRepository`, `notificationPreferenceRepository`), не `$this->bed->get(*RepositoryInterface::class)`.
 4. Setup состояния — snapshot-хелперы TestBed (`createUser`, `createActiveTask`, `createFinishedTask`, `createTaskGroup`, `uploadTmpImage`, …). Не менять модель в тесте методами перехода, если тест не про этот переход. Seed-хелперы пишут через `$this->bed->run(...)`; прямой `save`/`delete` в тесте тоже оборачивается в `run` — репозитории не флашат, запись вне транзакции не сохраняется.
-5. Выход Action/Query — `*ViewModel` против персистентной `*Model` (`AssertsUserModelTrait`, `AssertsTaskModelTrait`, `AssertsTaskGroupModelTrait`, `AssertsAssetModelTrait`, `AssertsAssetDetailModelTrait`). Persist: `$this->bed->clear()` + `find*ById`.
-6. User `/query` (filter/sort/pagination) — `UserSearchQueryServiceTest`. Whitelist meta без БД — `UserSearchMetaQueryServiceTest`.
+5. Выход `*UseCase` (`Action`/`Query`) — `*ViewModel` против персистентной `*Model` (`AssertsUserModelTrait`, `AssertsTaskModelTrait`, `AssertsTaskGroupModelTrait`, `AssertsAssetModelTrait`, `AssertsAssetDetailModelTrait`). Persist: `$this->bed->clear()` + `find*ById`.
+6. User `/query` (filter/sort/pagination) — `UserSearchQueryUseCaseTest`. Whitelist meta без БД — `UserSearchMetaQueryUseCaseTest`.
 7. Async side effects: `AssertMessengerTrait::assertDispatched($eventClass, times:, predicate:)` по `messenger.transport.async`. По умолчанию транспорт после assert сбрасывается (`resetTransport: true`). События и storage-purge пишутся в outbox внутри транзакции и доставляются воркером: в тесте перед проверкой вызови `$this->bed->relayOutbox()`.
 8. **Typed fixtures:** вход use case — `new *Model(...)`. **Не** `*Model::fromArray`, **не** хелперы с `array $overrides`. `fromArray` / `fromArrayList` — только в `Application/Model` (парсинг wire).
 

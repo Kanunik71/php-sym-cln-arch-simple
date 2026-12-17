@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Presentation\Controller\Task;
 
 use App\Application\Model\Asset\Action\AssetCreateModel;
-use App\Application\Service\Asset\Action\AssetAttachToTaskService;
-use App\Application\Service\Asset\Action\AssetCreateService;
-use App\Application\Service\Asset\Action\AssetDetachFromTaskService;
-use App\Application\Service\Asset\Query\AssetListTaskQueryService;
+use App\Application\UseCase\Asset\Action\AssetAttachToTaskUseCase;
+use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
+use App\Application\UseCase\Asset\Action\AssetDetachFromTaskUseCase;
+use App\Application\UseCase\Asset\Query\AssetListTaskQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,10 +21,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class TaskAssetController extends BaseController
 {
     public function __construct(
-        private readonly AssetListTaskQueryService $listTaskAssets,
-        private readonly AssetCreateService $createAsset,
-        private readonly AssetAttachToTaskService $attachAsset,
-        private readonly AssetDetachFromTaskService $detachAsset,
+        private readonly AssetListTaskQueryUseCase $listTaskAssets,
+        private readonly AssetCreateUseCase $createAsset,
+        private readonly AssetAttachToTaskUseCase $attachAsset,
+        private readonly AssetDetachFromTaskUseCase $detachAsset,
     ) {
     }
 

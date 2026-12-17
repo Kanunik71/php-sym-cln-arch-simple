@@ -13,13 +13,13 @@ The API SHALL для аутентифицированного пользоват
 - **GIVEN** пользователь аутентифицирован
 - **WHEN** `GET /api/users/{id}` существующего пользователя
 - **THEN** `200` с JSON-объектом профиля; состав полей — в [users](../spec.md)
-- **Covers:** `tests/Integration/User/UserControllerTest::testGetUserReturnsOk`, `tests/Application/Service/User/Query/UserQueryServiceTest::testReturnsMappedUser`, `testReturnsAnotherUser`
+- **Covers:** `tests/Integration/User/UserControllerTest::testGetUserReturnsOk`, `tests/Application/UseCase/User/Query/UserQueryUseCaseTest::testReturnsMappedUser`, `testReturnsAnotherUser`
 
 #### Scenario: Неизвестный пользователь
 - **GIVEN** пользователь аутентифицирован
 - **WHEN** `GET /api/users/{id}` с несуществующим идентификатором
 - **THEN** `404` с `codeId = USER_NOT_FOUND`
-- **Covers:** `tests/Integration/User/UserControllerTest::testGetUnknownUserReturnsNotFound`, `tests/Application/Service/User/Query/UserQueryServiceTest::testThrowsWhenUserNotFound`
+- **Covers:** `tests/Integration/User/UserControllerTest::testGetUnknownUserReturnsNotFound`, `tests/Application/UseCase/User/Query/UserQueryUseCaseTest::testThrowsWhenUserNotFound`
 
 ## Notes
 

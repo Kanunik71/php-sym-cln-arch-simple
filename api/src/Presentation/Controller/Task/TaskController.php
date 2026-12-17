@@ -7,11 +7,11 @@ namespace App\Presentation\Controller\Task;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
 use App\Application\Model\Task\Action\TaskCreateModel;
-use App\Application\Service\Task\Action\TaskChangeStatusService;
-use App\Application\Service\Task\Action\TaskCreateService;
-use App\Application\Service\Task\Action\TaskDeleteService;
-use App\Application\Service\Task\Query\TaskListQueryService;
-use App\Application\Service\Task\Query\TaskQueryService;
+use App\Application\UseCase\Task\Action\TaskChangeStatusUseCase;
+use App\Application\UseCase\Task\Action\TaskCreateUseCase;
+use App\Application\UseCase\Task\Action\TaskDeleteUseCase;
+use App\Application\UseCase\Task\Query\TaskListQueryUseCase;
+use App\Application\UseCase\Task\Query\TaskQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,11 +24,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class TaskController extends BaseController
 {
     public function __construct(
-        private readonly TaskListQueryService $listTasks,
-        private readonly TaskCreateService $createTask,
-        private readonly TaskQueryService $getTask,
-        private readonly TaskChangeStatusService $changeTaskStatus,
-        private readonly TaskDeleteService $deleteTask,
+        private readonly TaskListQueryUseCase $listTasks,
+        private readonly TaskCreateUseCase $createTask,
+        private readonly TaskQueryUseCase $getTask,
+        private readonly TaskChangeStatusUseCase $changeTaskStatus,
+        private readonly TaskDeleteUseCase $deleteTask,
     ) {
     }
 

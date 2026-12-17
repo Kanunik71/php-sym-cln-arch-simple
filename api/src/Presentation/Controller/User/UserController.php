@@ -7,12 +7,12 @@ namespace App\Presentation\Controller\User;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\User\Action\UserSearchModel;
 use App\Application\Model\User\Action\UserUpdateModel;
-use App\Application\Service\User\Action\UserDeleteService;
-use App\Application\Service\User\Action\UserUpdateService;
-use App\Application\Service\User\Query\UserListQueryService;
-use App\Application\Service\User\Query\UserQueryService;
-use App\Application\Service\User\Query\UserSearchMetaQueryService;
-use App\Application\Service\User\Query\UserSearchQueryService;
+use App\Application\UseCase\User\Action\UserDeleteUseCase;
+use App\Application\UseCase\User\Action\UserUpdateUseCase;
+use App\Application\UseCase\User\Query\UserListQueryUseCase;
+use App\Application\UseCase\User\Query\UserQueryUseCase;
+use App\Application\UseCase\User\Query\UserSearchMetaQueryUseCase;
+use App\Application\UseCase\User\Query\UserSearchQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,12 +25,12 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class UserController extends BaseController
 {
     public function __construct(
-        private readonly UserListQueryService $listUsers,
-        private readonly UserSearchQueryService $searchUsers,
-        private readonly UserSearchMetaQueryService $searchUsersMeta,
-        private readonly UserQueryService $getUser,
-        private readonly UserUpdateService $updateUser,
-        private readonly UserDeleteService $deleteUser,
+        private readonly UserListQueryUseCase $listUsers,
+        private readonly UserSearchQueryUseCase $searchUsers,
+        private readonly UserSearchMetaQueryUseCase $searchUsersMeta,
+        private readonly UserQueryUseCase $getUser,
+        private readonly UserUpdateUseCase $updateUser,
+        private readonly UserDeleteUseCase $deleteUser,
     ) {
     }
 

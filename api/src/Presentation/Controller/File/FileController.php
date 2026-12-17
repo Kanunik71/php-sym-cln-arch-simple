@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Presentation\Controller\File;
 
 use App\Application\Exception\MalformedRequestException;
-use App\Application\Service\File\Action\FileUploadTmpService;
-use App\Application\Service\File\Query\FileDownloadQueryService;
-use App\Application\Service\File\Query\FileQueryService;
+use App\Application\UseCase\File\Action\FileUploadTmpUseCase;
+use App\Application\UseCase\File\Query\FileDownloadQueryUseCase;
+use App\Application\UseCase\File\Query\FileQueryUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,9 +21,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class FileController extends BaseController
 {
     public function __construct(
-        private readonly FileUploadTmpService $uploadTmpFile,
-        private readonly FileQueryService $getFile,
-        private readonly FileDownloadQueryService $downloadFile,
+        private readonly FileUploadTmpUseCase $uploadTmpFile,
+        private readonly FileQueryUseCase $getFile,
+        private readonly FileDownloadQueryUseCase $downloadFile,
     ) {
     }
 

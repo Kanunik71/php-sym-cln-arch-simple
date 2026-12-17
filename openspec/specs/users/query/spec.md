@@ -13,7 +13,7 @@ The API SHALL для аутентифицированного пользоват
 - **GIVEN** есть пользователи
 - **WHEN** `GET /api/users/query?filter[email][eq]=...&sort=-createdAt&page=1&perPage=20`
 - **THEN** `200`, страница с отфильтрованными и отсортированными `items` (профили)
-- **Covers:** `tests/Application/Service/User/Query/UserSearchQueryServiceTest::testReturnsMappedPage`, `testFilterByEmail`, `testSortByEmail`, `testPagination`, `tests/Integration/User/UserControllerTest::testQueryUsersReturnsOk`
+- **Covers:** `tests/Application/UseCase/User/Query/UserSearchQueryUseCaseTest::testReturnsMappedPage`, `testFilterByEmail`, `testSortByEmail`, `testPagination`, `tests/Integration/User/UserControllerTest::testQueryUsersReturnsOk`
 
 ### Requirement: Фильтруемые поля поиска пользователей
 The API SHALL поддерживать в `GET /api/users/query` фильтры: `email`, `fname`, `lname`, `city` (eq/ne/like/in/isNull/isNotNull), `createdAt` (eq/ne/gt/gte/lt/lte/isNull/isNotNull), `taskId` (eq/in — join `task_users`, `DISTINCT`).
@@ -22,7 +22,7 @@ The API SHALL поддерживать в `GET /api/users/query` фильтры:
 - **GIVEN** в фильтре указано поле
 - **WHEN** поле содержит не ровно один оператор
 - **THEN** `400` с `codeId = VALIDATION_ERROR`
-- **Covers:** `tests/Integration/User/UserControllerTest::testQueryInvalidFilterReturnsBadRequest`, `tests/Application/Service/User/Query/UserSearchQueryServiceTest::testRejectsInvalidSortField`
+- **Covers:** `tests/Integration/User/UserControllerTest::testQueryInvalidFilterReturnsBadRequest`, `tests/Application/UseCase/User/Query/UserSearchQueryUseCaseTest::testRejectsInvalidSortField`
 
 #### Scenario: Подсчёт total
 - **GIVEN** применены фильтры

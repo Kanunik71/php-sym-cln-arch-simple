@@ -8,10 +8,10 @@ use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserLogoutModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserRegisterModel;
-use App\Application\Service\User\Action\UserLoginService;
-use App\Application\Service\User\Action\UserLogoutService;
-use App\Application\Service\User\Action\UserRefreshService;
-use App\Application\Service\User\Action\UserRegisterService;
+use App\Application\UseCase\User\Action\UserLoginUseCase;
+use App\Application\UseCase\User\Action\UserLogoutUseCase;
+use App\Application\UseCase\User\Action\UserRefreshUseCase;
+use App\Application\UseCase\User\Action\UserRegisterUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,10 +22,10 @@ use Symfony\Component\Routing\Attribute\Route;
 final class AuthController extends BaseController
 {
     public function __construct(
-        private readonly UserRegisterService $registerUser,
-        private readonly UserLoginService $loginUser,
-        private readonly UserRefreshService $refreshUser,
-        private readonly UserLogoutService $logoutUser,
+        private readonly UserRegisterUseCase $registerUser,
+        private readonly UserLoginUseCase $loginUser,
+        private readonly UserRefreshUseCase $refreshUser,
+        private readonly UserLogoutUseCase $logoutUser,
     ) {
     }
 
