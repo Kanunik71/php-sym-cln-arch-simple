@@ -6,10 +6,11 @@ namespace App\Application\Model\Asset\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Common\ArrayableModelInterface;
+use App\Application\Model\Common\HasFilesInterface;
 use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Wire\InputAssertUtils;
 
-final readonly class AssetCreateModel implements ArrayableModelInterface
+final readonly class AssetCreateModel implements ArrayableModelInterface, HasFilesInterface
 {
     /** @var list<string> */
     public array $taskIds;
@@ -42,6 +43,12 @@ final readonly class AssetCreateModel implements ArrayableModelInterface
             taskIds: InputAssertUtils::optionalUuidList($data['taskIds'] ?? null, 'taskIds') ?? [],
             imageFileIds: InputAssertUtils::optionalUuidList($data['imageFileIds'] ?? null, 'imageFileIds') ?? [],
         );
+    }
+
+    /** @return list<string> */
+    public function getFileIds(): array
+    {
+        return $this->imageFileIds;
     }
 
     /** @return array<string, mixed> */

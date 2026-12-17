@@ -28,7 +28,18 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function save(AssetModel $asset): AssetModel
     {
-        $entity = $this->assetEntityFetcher->findViewById($asset->id);
+        $entity = $this->assetEntityFetcher->findById($asset->id);
+
+        $entity = $this->assetMapper->toEntity($asset, $entity);
+        $this->entityManager->persist($entity);
+
+        return $this->assetMapper->toModel($entity);
+    }
+
+    public function update(AssetModel $asset): AssetModel
+    {
+        $entity = $this->assetEntityFetcher->findById($asset->id)
+            ?? throw AssetNotFoundException::forResource($asset->id);
 
         $entity = $this->assetMapper->toEntity($asset, $entity);
         $this->entityManager->persist($entity);
@@ -91,7 +102,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         return $this->assetMapper->toModelArray($this->assetEntityFetcher->listByOwnerId($ownerId));
     }
 
-    public function listImageFileIds(string $assetId): array
+    public function listFileIds(string $assetId): array
     {
         $entity = $this->assetEntityFetcher->findViewById($assetId);
 

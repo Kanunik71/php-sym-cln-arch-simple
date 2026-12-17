@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace App\Application\Service\User\Action;
 
 use App\Application\Exception\User\UserNotFoundException;
+use App\Application\Model\File\FileModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
+use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
-use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\Service\Task\Action\TaskDeleteService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
 
@@ -31,8 +32,8 @@ final readonly class UserDeleteService
         private NotificationPreferenceRepositoryInterface $preferenceRepository,
         private RefreshTokenRepositoryInterface $refreshTokenRepository,
         private FileRepositoryInterface $fileRepository,
+        private OutboxRepositoryInterface $outbox,
         private AssetLifecycleService $assetLifecycleService,
-        private FileLifecycleService $fileLifecycleService,
         private TaskDeleteService $deleteTask,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -89,12 +90,19 @@ final readonly class UserDeleteService
             $this->preferenceRepository->delete($preference);
         }
 
-        foreach ($this->fileRepository->listByOwnerId($userId) as $file) {
-            $this->fileLifecycleService->deleteRecords(
-                [$file->id],
-                excludeOwnerId: $userId,
-                excludeUserId: $userId,
+        // Every reference to a file comes from its owner, so deleting the user
+        // deletes all owned files without reference checks.
+        $ownedFiles = $this->fileRepository->listByOwnerId($userId);
+
+        if ($ownedFiles !== []) {
+            $lockedFiles = $this->fileRepository->lockForUpdateByIds(
+                array_map(static fn (FileModel $file): string => $file->id, $ownedFiles),
             );
+
+            foreach ($lockedFiles as $file) {
+                $this->fileRepository->delete($file);
+                $this->outbox->addStoragePurge($file->storageKey);
+            }
         }
 
         $this->taskGroupRepository->deleteByOwnerId($userId);

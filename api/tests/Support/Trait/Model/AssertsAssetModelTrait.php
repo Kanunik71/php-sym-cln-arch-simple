@@ -26,7 +26,7 @@ trait AssertsAssetModelTrait
         $this->assertSame($asset->type, $view->type);
         $this->assertSame(DateUtils::toAtom($asset->createdAt), $view->createdAt);
 
-        $imageFileIds = $repo->listImageFileIds($asset->id);
+        $imageFileIds = $repo->listFileIds($asset->id);
         $firstImageFileId = $imageFileIds[0] ?? null;
 
         if ($firstImageFileId === null) {

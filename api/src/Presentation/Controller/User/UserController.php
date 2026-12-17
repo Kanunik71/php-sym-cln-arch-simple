@@ -71,8 +71,10 @@ final class UserController extends BaseController
     #[Route('/{id}', name: 'update', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['PUT'])]
     public function update(string $id, Request $request): JsonResponse
     {
+        $model = $this->parse(fn () => UserUpdateModel::fromArray($this->requestPayload($request)));
+
         $user = $this->updateUser->execute(
-            $this->parse(fn () => UserUpdateModel::fromArray($this->requestPayload($request))),
+            $model,
             userId: $id,
             currentUserId: $this->getCurrentUserId(),
         );

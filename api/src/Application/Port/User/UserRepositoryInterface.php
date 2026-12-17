@@ -15,6 +15,12 @@ interface UserRepositoryInterface
 {
     public function save(UserModel $user): UserModel;
 
+    /**
+     * Updates an existing user row; never inserts. A missing row is an error
+     * (concurrent delete), so an update cannot resurrect a deleted user.
+     */
+    public function update(UserModel $user): UserModel;
+
     public function findById(string $id): ?UserModel;
 
     public function findByEmail(EmailVo $email): ?UserModel;

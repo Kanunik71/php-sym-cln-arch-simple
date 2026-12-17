@@ -200,6 +200,12 @@ $repo->save($model);
 - `uuid[]`-поля нормализуются в конструкторе модели (`ArrayUtils::uniquePreservingOrder`):
   дубликаты тихо отбрасываются, порядок первых вхождений сохраняется; ошибка
   `400` только за формат элемента. Application дубликаты не обрабатывает.
+- Модели с файлами реализуют `Common\HasFilesInterface::getFileIds()` — модель
+  сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
+  Старый набор файлов сущности даёт репозиторий (`*RepositoryInterface::listFileIds`),
+  UseCase не объединяет поля вручную: `FileAssignmentService::prepare(old, new, userId)`
+  в PREPARE (diff + `AttachFilePolicy`), `apply($changes)` в транзакции
+  (promote + `FileReleasedEvent` на удалённые).
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —

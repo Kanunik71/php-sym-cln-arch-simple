@@ -41,7 +41,7 @@ trait AssertsAssetDetailModelTrait
             $this->assertSame(DateUtils::toAtom($task->getCreatedAt()), $taskModel->createdAt);
         }
 
-        $imageFileIds = $repo->listImageFileIds($asset->id);
+        $imageFileIds = $repo->listFileIds($asset->id);
         $this->assertCount(count($imageFileIds), $model->images);
 
         foreach ($imageFileIds as $index => $fileId) {

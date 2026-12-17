@@ -7,13 +7,13 @@ namespace App\Application\Service\Asset\Lifecycle;
 use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Port\Asset\AssetRepositoryInterface;
-use App\Application\Service\File\Lifecycle\FileLifecycleService;
+use App\Application\Service\File\Lifecycle\FileAssignmentService;
 
 final readonly class AssetLifecycleService
 {
     public function __construct(
         private AssetRepositoryInterface $assetRepository,
-        private FileLifecycleService $fileLifecycleService,
+        private FileAssignmentService $fileAssignmentService,
     ) {
     }
 
@@ -23,15 +23,17 @@ final readonly class AssetLifecycleService
     }
 
     /**
-     * Deletes the asset (+ owned file DB rows) and records storage purges in the outbox.
+     * Deletes the asset (+ owned file links) and releases its image files for
+     * orphan cleanup in the outbox.
      */
     public function deleteRecords(AssetModel $asset): void
     {
         $locked = $this->assetRepository->lockForUpdateByIds([$asset->id])[$asset->id]
             ?? throw AssetNotFoundException::forResource($asset->id);
 
-        $fileIds = $this->assetRepository->listImageFileIds($locked->id);
+        $fileIds = $this->assetRepository->listFileIds($locked->id);
         $this->assetRepository->delete($locked);
-        $this->fileLifecycleService->deleteRecords($fileIds, excludeAssetId: $locked->id);
+
+        $this->fileAssignmentService->apply($this->fileAssignmentService->diff($fileIds, []));
     }
 }

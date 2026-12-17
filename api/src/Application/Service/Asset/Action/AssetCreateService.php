@@ -8,15 +8,13 @@ use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
-use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\File\Lifecycle\FileLifecycleService;
+use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -25,13 +23,11 @@ final readonly class AssetCreateService
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private AttachFilePolicy $attachFilePolicy,
         private TaskRepositoryInterface $taskRepository,
-        private FileRepositoryInterface $fileRepository,
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
         private AssetTaskLinkInterface $assetTaskLink,
-        private FileLifecycleService $fileLifecycleService,
+        private FileAssignmentService $fileAssignmentService,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -52,8 +48,10 @@ final readonly class AssetCreateService
             updatedAt: $now,
         );
 
+        $fileChanges = $this->fileAssignmentService->prepare([], $model->getFileIds(), $userId);
+
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $taskId, $model, $userId): AssetModel {
+            function () use ($asset, $taskIds, $taskId, $model, $userId, $fileChanges): AssetModel {
                 // --- LOCK ---
                 $tasksById = $this->taskRepository->lockForKeyShareByIds($taskIds);
                 $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds($taskIds);
@@ -67,19 +65,11 @@ final readonly class AssetCreateService
                     $userId,
                 );
 
-                $filesById = $this->fileRepository->lockForKeyShareByIds($model->imageFileIds);
-
-                $this->attachFilePolicy->assertCanAttachFiles(
-                    $model->imageFileIds,
-                    $filesById,
-                    $userId,
-                );
-
                 // --- MUTATE ---
                 $saved = $this->assetRepository->save($asset);
                 $this->assetImageLink->replace($saved->id, $model->imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $this->fileLifecycleService->promote($filesById);
+                $this->fileAssignmentService->apply($fileChanges);
 
                 return $saved;
             },

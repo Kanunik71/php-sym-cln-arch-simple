@@ -45,6 +45,15 @@ interface FileRepositoryInterface
     public function lockForKeyShareByIds(array $ids): array;
 
     /**
+     * Promotes the given files from Temporary to Permanent in one conditional
+     * UPDATE (no read/persist): idempotent, a missing or already permanent row
+     * is a no-op and never resurrects a deleted file.
+     *
+     * @param list<string> $fileIds
+     */
+    public function promoteToPermanentByIds(array $fileIds): void;
+
+    /**
      * Atomically deletes one batch of expired Temporary files; rows that became
      * Permanent or were deleted concurrently are re-checked by the DELETE predicate.
      *
@@ -53,15 +62,9 @@ interface FileRepositoryInterface
     public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): array;
 
     /**
-     * Whether any aggregate still references the file, ignoring the given
-     * aggregates that are being modified/deleted in the current transaction.
+     * Whether any aggregate still references the file.
      */
-    public function isReferenced(
-        string $fileId,
-        ?string $excludeAssetId = null,
-        ?string $excludeOwnerId = null,
-        ?string $excludeUserId = null,
-    ): bool;
+    public function isReferenced(string $fileId): bool;
 
     /** @return list<FileModel> */
     public function listByOwnerId(string $ownerId): array;

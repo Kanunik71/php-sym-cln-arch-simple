@@ -22,15 +22,16 @@ The API SHALL разрешать `PUT /api/users/{id}` только самому
 - **Covers:** `tests/Integration/User/UserControllerTest::testCannotUpdateAnotherUser`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testThrowsWhenUpdatingAnotherUser`
 
 ### Requirement: Поля запроса профиля
-The API SHALL принимать на `PUT /api/users/{id}` payload профиля с полями: `email` (обязателен), `fname`, `lname`, `password`, `location` (`{city}`), `avatarFileId`, `phone`; все поля кроме `email` опциональны.
+The API SHALL принимать на `PUT /api/users/{id}` payload профиля с полями: `fname`, `lname`, `password`, `location` (`{city}`), `avatarFileId`, `phone`; все поля опциональны. Поле `email` не принимается и игнорируется, если передано в теле.
 
-#### Scenario: Обязательный email
-- **GIVEN** запрос на обновление профиля без `email`
+#### Scenario: Email в теле игнорируется
+- **GIVEN** `PUT /api/users/{id}` с полем `email` в payload
 - **WHEN** API принимает payload
-- **THEN** `400` с `codeId = VALIDATION_ERROR`, профиль не изменён
+- **THEN** `200`, email пользователя остаётся прежним (и в ответе, и в БД)
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateIgnoresEmailField`, `tests/Application/Model/User/UserUpdateModelTest::testFromArrayIgnoresEmailField`
 
 ### Requirement: Нормализация и валидация полей профиля
-The API SHALL при записи профиля нормализовать и проверять поля: `email` — trim, lower-case, корректный адрес, ≤255 символов; `fname`, `lname`, `location.city` — trim, пусто → `null`, ≤100 символов; `phone` — E.164, ≤20 символов; `password` — 6..72 байта; `avatarFileId` — UUID; нарушение SHALL давать `400` с `codeId = VALIDATION_ERROR`.
+The API SHALL при записи профиля нормализовать и проверять поля: `fname`, `lname`, `location.city` — trim, пусто → `null`, ≤100 символов; `phone` — E.164, ≤20 символов; `password` — 6..72 байта; `avatarFileId` — UUID; нарушение SHALL давать `400` с `codeId = VALIDATION_ERROR`. `email` не меняется.
 
 #### Scenario: Некорректное значение поля
 - **GIVEN** в запросе на запись профиля передано некорректное значение поля
@@ -46,7 +47,7 @@ The API SHALL сохранять незаполненные необязател
 - **THEN** `fname`, `lname`, `city`, `phone` равны `null`, а `id`, `email`, `createdAt` заполнены
 
 ### Requirement: Полная замена профиля
-The API SHALL обнулять отсутствующие или пустые `fname`, `lname`, `location`, `phone` при `PUT`; `email` обязателен; ограничения и нормализация полей — по правилам валидации профиля (см. требование «Нормализация и валидация полей профиля» в этом разделе).
+The API SHALL обнулять отсутствующие или пустые `fname`, `lname`, `location`, `phone` при `PUT`; ограничения и нормализация полей — по правилам валидации профиля (см. требование «Нормализация и валидация полей профиля» в этом разделе). `email` неизменяем после регистрации.
 
 #### Scenario: Очистка полей при полной замене
 - **GIVEN** `PUT` без `fname`/`lname`/`location`/`phone` или с `null`/пустой строкой
@@ -54,14 +55,14 @@ The API SHALL обнулять отсутствующие или пустые `f
 - **THEN** соответствующие поля обнуляются (полная замена)
 - **Covers:** `tests/Application/Service/User/Action/UserUpdateServiceTest::testClearsOptionalFields`
 
-### Requirement: Занятый email
-The API SHALL отвечать `409` с `codeId = USER_ALREADY_EXISTS` на `PUT /api/users/{id}`, если `email` занят другим пользователем.
+### Requirement: Email неизменяем
+The API SHALL сохранять email пользователя неизменным при `PUT /api/users/{id}`: переданное поле `email` игнорируется; `409 USER_ALREADY_EXISTS` на `PUT` не возвращается.
 
-#### Scenario: Конфликт email
-- **GIVEN** `email` занят другим пользователем
-- **WHEN** `PUT /api/users/{id}`
-- **THEN** `409` с `codeId = USER_ALREADY_EXISTS`
-- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateDuplicateEmailReturnsConflict`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testThrowsWhenEmailAlreadyExists`
+#### Scenario: Попытка сменить email
+- **GIVEN** `PUT /api/users/{id}` с полем `email` в payload
+- **WHEN** API принимает payload
+- **THEN** `200`, email не изменён
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateIgnoresEmailField`, `tests/Application/Service/User/Action/UserUpdateServiceTest::testKeepsEmailUnchanged`
 
 ### Requirement: Смена пароля отзывает все refresh-сессии
 The API SHALL при непустом `password` в `PUT /api/users/{id}` заменить хэш пароля и отозвать все refresh-токены пользователя в той же транзакции; `password = null` — «не менять», пустая строка — `400` с `codeId = VALIDATION_ERROR`; длина пароля проверяется по правилам валидации профиля (см. требование «Нормализация и валидация полей профиля» в этом разделе).
@@ -96,4 +97,4 @@ The API SHALL при установке `avatarFileId` требовать, чт�
 
 - Политика пароля и её границы описаны в [auth](../../auth/spec.md); здесь — только поведение `PUT /api/users/{id}`.
 - Реализация: `avatarFileId` проверяется на соответствие виду 36 hex-символов и дефисов; строка такого вида, не разбираемая как UUID, приводит к `400` при сохранении.
-- Реализация: транзакция `PUT` покрывает профиль и отзыв refresh-токенов; повышение аватара меняет только статус файла (`files/{id}` иммутабелен); удаления файлов — интент `storage_purge` в outbox; событие `UserUpdatedEvent` тоже пишется в outbox внутри транзакции. Доставляет воркер `app:outbox:relay`.
+- Реализация: транзакция `PUT` покрывает профиль, повышение нового аватара и событие `FileReleasedEvent` на прежний аватар (если он сменился); `UserUpdatedEvent` пишется в outbox внутри транзакции. `FileReleaseService` асинхронно удаляет прежний файл и пишет `storage_purge`, только если на него не осталось ссылок. Доставку выполняет воркер `app:outbox:relay`.

@@ -10,6 +10,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDeleteService;
+use App\Application\Service\File\Lifecycle\FileReleaseService;
 use App\Tests\DatabaseTestCase;
 
 final class AssetDeleteServiceTest extends DatabaseTestCase
@@ -56,8 +57,10 @@ final class AssetDeleteServiceTest extends DatabaseTestCase
         $this->assertNull($this->bed->findAssetById($asset->id));
         self::assertTrue($storage->exists($storageKey), 'Purge is a durable intent, delivered by the relay.');
 
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
         $this->bed->relayOutbox();
         self::assertFalse($storage->exists($storageKey));
+        self::assertNull($this->bed->findFileById($file->id));
     }
 
     public function testKeepsSharedImageUntilLastAssetDeleted(): void
@@ -86,12 +89,14 @@ final class AssetDeleteServiceTest extends DatabaseTestCase
 
         $deleteAsset = $this->bed->get(AssetDeleteService::class);
         $deleteAsset->execute(userId: $user->getId(), assetId: $first->id);
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
-        self::assertSame([$file->id], $this->bed->assetRepository()->listImageFileIds($second->id));
+        self::assertSame([$file->id], $this->bed->assetRepository()->listFileIds($second->id));
 
         $deleteAsset->execute(userId: $user->getId(), assetId: $second->id);
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));

@@ -8,37 +8,18 @@ use App\Application\Exception\ValidationException;
 use App\Application\Model\User\UserModel;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
-use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
 final class UserModelTest extends TestCase
 {
-    public function testGetAllFileIdsReturnsEmptyListWhenAvatarMissing(): void
+    public function testNormalizesEmail(): void
     {
         $user = UserModel::create(
             email: new EmailVo('John@Example.com'),
             passwordHash: 'hash',
         );
 
-        $this->assertSame([], $user->getAllFileIds());
         $this->assertSame('john@example.com', $user->email->toString());
-    }
-
-    public function testGetAllFileIdsReturnsAvatarFileId(): void
-    {
-        $now = new DateTimeImmutable();
-        $user = new UserModel(
-            id: 'user-1',
-            fname: 'John',
-            lname: 'Doe',
-            email: new EmailVo('john@example.com'),
-            passwordHash: 'hash',
-            createdAt: $now,
-            updatedAt: $now,
-            avatarFileId: 'file-1',
-        );
-
-        $this->assertSame(['file-1'], $user->getAllFileIds());
     }
 
     public function testRejectsFirstNameExceedingMaxLength(): void

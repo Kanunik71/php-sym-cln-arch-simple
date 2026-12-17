@@ -10,8 +10,8 @@ use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\Read\UserPageModel;
+use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserLocationModel;
-use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -96,7 +96,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: 'Jane',
                 lname: 'Smith',
-                email: $this->demoUser->getEmail(),
                 location: new UserLocationModel(city: 'Berlin'),
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -118,7 +117,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: 'Hacked',
                 lname: $otherUser->getLname(),
-                email: $otherUser->getEmail(),
                 avatarFileId: $otherUser->getAvatarFileId(),
             ))->toArray(),
             server: $this->demoAuthorizedServer(),
@@ -128,7 +126,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::UnauthorizedUserAccess, $this->decodeErrorModel($this->client)->codeId);
     }
 
-    public function testUpdateDuplicateEmailReturnsConflict(): void
+    public function testUpdateIgnoresEmailField(): void
     {
         $this->createAuthenticatedClient();
         $this->createUser(email: 'taken@example.com');
@@ -137,17 +135,20 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             $this->client,
             'PUT',
             '/api/users/'.$this->demoUser->getId(),
-            (new UserUpdateModel(
-                fname: $this->demoUser->getFname(),
-                lname: $this->demoUser->getLname(),
-                email: new EmailVo('taken@example.com'),
-                avatarFileId: $this->demoUser->getAvatarFileId(),
-            ))->toArray(),
+            [
+                ...(new UserUpdateModel(
+                    fname: $this->demoUser->getFname(),
+                    lname: $this->demoUser->getLname(),
+                    avatarFileId: $this->demoUser->getAvatarFileId(),
+                ))->toArray(),
+                'email' => 'taken@example.com',
+            ],
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
-        $this->assertSame(ErrorCodeEnum::UserAlreadyExists, $this->decodeErrorModel($this->client)->codeId);
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $updated = $this->decodeModel($this->client, UserViewModel::class);
+        $this->assertSame($this->demoUser->getEmail()->toString(), $updated->email);
     }
 
     public function testCanUpdatePasswordAndLogin(): void
@@ -161,7 +162,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -205,7 +205,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -239,7 +238,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail(),
                 password: '12345',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -261,7 +259,6 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail(),
                 avatarFileId: UidUtils::nil(),
             ))->toArray(),
             server: $this->demoAuthorizedServer(),

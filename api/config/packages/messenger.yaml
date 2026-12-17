@@ -15,6 +15,7 @@ framework:
 
         routing:
             'App\Application\Event\Task\TaskCreatedEvent': async
+            'App\Application\Event\File\FileReleasedEvent': async
             'App\Application\Event\TaskGroup\TaskGroupRecalculationByTaskRequestedEvent': async
             'App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent': async
             'App\Application\Event\User\UserRegisteredEvent': async

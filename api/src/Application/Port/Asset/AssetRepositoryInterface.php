@@ -20,6 +20,12 @@ interface AssetRepositoryInterface
 {
     public function save(AssetModel $asset): AssetModel;
 
+    /**
+     * Updates an existing asset row; never inserts. A missing row is an error
+     * (concurrent delete), so an update cannot resurrect a deleted asset.
+     */
+    public function update(AssetModel $asset): AssetModel;
+
     public function findById(string $id): ?AssetModel;
 
     public function findView(string $id): ?AssetViewModel;
@@ -36,7 +42,7 @@ interface AssetRepositoryInterface
     public function listByOwnerId(string $ownerId): array;
 
     /** @return list<string> */
-    public function listImageFileIds(string $assetId): array;
+    public function listFileIds(string $assetId): array;
 
     /**
      * Pessimistic row lock FOR UPDATE inside the current transaction: the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Model\User;
 
+use App\Application\Model\Common\HasFilesInterface;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
@@ -15,7 +16,7 @@ use DateTimeImmutable;
  *
  * Fields with an invariant are Value Objects (EmailVo, PhoneVo); the rest are scalars.
  */
-final readonly class UserModel
+final readonly class UserModel implements HasFilesInterface
 {
     /** Persisted column max length (users.fname). */
     public const FNAME_MAX_LENGTH = 100;
@@ -91,15 +92,15 @@ final readonly class UserModel
         );
     }
 
-    /** @return list<string> */
-    public function getAllFileIds(): array
-    {
-        return $this->avatarFileId !== null ? [$this->avatarFileId] : [];
-    }
-
     public function getId(): string
     {
         return $this->id;
+    }
+
+    /** @return list<string> */
+    public function getFileIds(): array
+    {
+        return $this->avatarFileId !== null ? [$this->avatarFileId] : [];
     }
 
     public function getFname(): ?string

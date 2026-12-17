@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\User\UserSortFieldEnum;
+use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Common\SortModel;
 use App\Application\Model\User\Read\UserPaginatedModel;
@@ -34,6 +35,17 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
     public function save(UserModel $user): UserModel
     {
         $entity = $this->userEntityFetcher->findById($user->id);
+
+        $entity = $this->userMapper->toEntity($user, $entity);
+        $this->entityManager->persist($entity);
+
+        return $this->userMapper->toModel($entity);
+    }
+
+    public function update(UserModel $user): UserModel
+    {
+        $entity = $this->userEntityFetcher->findById($user->id)
+            ?? throw UserNotFoundException::forResource($user->id);
 
         $entity = $this->userMapper->toEntity($user, $entity);
         $this->entityManager->persist($entity);

@@ -58,6 +58,16 @@ services:
     App\Application\Port\File\FileRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileRepository
 
+    App\Infrastructure\Persistence\Doctrine\Reference\AssetFileReferenceProvider:
+        tags: ['app.file_reference_provider']
+
+    App\Infrastructure\Persistence\Doctrine\Reference\UserAvatarReferenceProvider:
+        tags: ['app.file_reference_provider']
+
+    App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileRepository:
+        arguments:
+            $referenceProviders: !tagged_iterator app.file_reference_provider
+
     App\Application\Port\File\FileStorageInterface:
         alias: App\Infrastructure\Storage\LocalFileStorageAdapter
 

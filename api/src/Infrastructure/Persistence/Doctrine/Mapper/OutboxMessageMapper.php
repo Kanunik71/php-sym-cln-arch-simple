@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Mapper;
 
 use App\Application\Enum\Outbox\OutboxKindEnum;
+use App\Application\Event\File\FileReleasedEvent;
 use App\Application\Event\Task\TaskCreatedEvent;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByTaskRequestedEvent;
@@ -26,6 +27,7 @@ final class OutboxMessageMapper
     /** @var list<class-string> */
     private const MESSAGE_CLASSES = [
         TaskCreatedEvent::class,
+        FileReleasedEvent::class,
         TaskGroupRecalculationByGroupIdsRequestedEvent::class,
         TaskGroupRecalculationByTaskRequestedEvent::class,
         UserRegisteredEvent::class,
@@ -107,6 +109,9 @@ final class OutboxMessageMapper
                 name: $this->stringField($data, 'name'),
                 estimateTime: $this->intOrNullField($data, 'estimateTime'),
                 parentId: $this->stringOrNullField($data, 'parentId'),
+            ),
+            FileReleasedEvent::class => new FileReleasedEvent(
+                fileId: $this->stringField($data, 'fileId'),
             ),
             TaskGroupRecalculationByGroupIdsRequestedEvent::class => new TaskGroupRecalculationByGroupIdsRequestedEvent(
                 taskGroupIds: $this->stringListField($data, 'taskGroupIds'),

@@ -13,6 +13,7 @@ use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDeleteService;
+use App\Application\Service\File\Lifecycle\FileReleaseService;
 use App\Application\Service\Outbox\OutboxRelayService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Shared\Utils\UidUtils;
@@ -205,6 +206,7 @@ final class OutboxRelayServiceTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $asset->id,
         );
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         self::assertTrue($storage->exists($storageKey), 'Purge waits for the relay worker.');
         $this->bed->relayOutbox();

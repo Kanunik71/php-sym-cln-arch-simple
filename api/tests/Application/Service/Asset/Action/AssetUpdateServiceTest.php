@@ -13,6 +13,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetUpdateService;
+use App\Application\Service\File\Lifecycle\FileReleaseService;
 use App\Application\Service\User\Action\UserUpdateService;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
@@ -57,11 +58,12 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $first->id,
         );
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
-        self::assertSame([$file->id], $this->bed->assetRepository()->listImageFileIds($second->id));
-        self::assertSame([], $this->bed->assetRepository()->listImageFileIds($first->id));
+        self::assertSame([$file->id], $this->bed->assetRepository()->listFileIds($second->id));
+        self::assertSame([], $this->bed->assetRepository()->listFileIds($first->id));
     }
 
     public function testDeletesImageWhenNoOtherAggregateReferencesIt(): void
@@ -83,6 +85,7 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $second->id,
         );
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));
@@ -111,7 +114,6 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: $file->id,
             ),
             userId: $user->getId(),
@@ -123,6 +125,7 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $asset->id,
         );
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
@@ -131,12 +134,12 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: null,
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
         );
+        $this->bed->get(FileReleaseService::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));

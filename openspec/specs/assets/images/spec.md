@@ -27,7 +27,7 @@ The API SHALL при указании `imageFileIds` требовать, что�
 ## Notes
 
 - Состав ассета и `mainImage` — в [assets](../spec.md); обновление — в [update](../update/spec.md); статусы файлов — в [files](../../files/spec.md).
-- Дубли `imageFileIds` в теле запроса — `400 VALIDATION_ERROR` (malformed payload); `taskIds` дубли допускают.
+- Повторы `uuid[]` (`imageFileIds`, `taskIds`) тихо нормализуются конструктором модели (уникальные, порядок первого вхождения) — см. [wire](../../wire/spec.md).
 - Файлы локируются `FOR UPDATE` внутри транзакции (в порядке id); существование и владение проверяются под локом. `Temporary` повышается до `Permanent`, `Permanent` допустим (файл можно переиспользовать).
-- При отвязке/удалении файл удаляется из БД и storage только если на него не осталось ссылок других агрегатов (`asset_file`, `users.avatar_file_id`); иначе удаляется только связь.
+- При отвязке/удалении UseCase пишет `FileReleasedEvent` в outbox; `FileReleaseService` после commit'а удаляет строку `files` и (через `storage_purge`) объект storage, только если на файл не осталось ссылок других агрегатов (`asset_file`, `users.avatar_file_id`); иначе удаляется только связь.
 - Источники: `api/src/Application/Service/Asset/Action/AssetCreateService.php`, `api/src/Application/Service/Asset/Action/AssetUpdateService.php`, `api/src/Application/Policy/File/AttachFilePolicy.php`, `api/src/Application/Port/File/FileRepositoryInterface.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

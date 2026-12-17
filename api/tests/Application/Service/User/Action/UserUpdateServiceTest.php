@@ -6,7 +6,6 @@ namespace App\Tests\Application\Service\User\Action;
 
 use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
-use App\Application\Exception\User\UserAlreadyExistsException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\File\FileModel;
 use App\Application\Model\User\Action\UserLoginModel;
@@ -15,6 +14,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Auth\RefreshTokenService;
+use App\Application\Service\File\Lifecycle\FileReleaseService;
 use App\Application\Service\User\Action\UserLoginService;
 use App\Application\Service\User\Action\UserRefreshService;
 use App\Application\Service\User\Action\UserUpdateService;
@@ -49,7 +49,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $update = new UserUpdateModel(
             fname: 'Jane',
             lname: 'Smith',
-            email: $user->getEmail(),
             location: new UserLocationModel(city: 'Berlin'),
             avatarFileId: $user->getAvatarFileId(),
             phone: new PhoneVo('+79001234567'),
@@ -94,7 +93,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $update = new UserUpdateModel(
             fname: null,
             lname: null,
-            email: $user->getEmail(),
             location: null,
             avatarFileId: null,
         );
@@ -123,7 +121,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: $oldFile->id,
             ),
             userId: $user->getId(),
@@ -133,12 +130,12 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: $newFile->id,
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
         );
+        $this->bed->get(FileReleaseService::class)->execute($oldFile->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($oldFile->id));
@@ -160,7 +157,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $user->getAvatarFileId(),
             ),
@@ -207,7 +203,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
                 new UserUpdateModel(
                     fname: $user->getFname(),
                     lname: $user->getLname(),
-                    email: $user->getEmail(),
                     password: 'new-secret123',
                     avatarFileId: $user->getAvatarFileId(),
                 ),
@@ -245,7 +240,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: 'Jane',
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: UidUtils::nil(),
@@ -266,7 +260,6 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: 'Hacked',
                 lname: $user->getLname(),
-                email: $user->getEmail(),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: $user->getId(),
@@ -274,24 +267,25 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         );
     }
 
-    public function testThrowsWhenEmailAlreadyExists(): void
+    public function testKeepsEmailUnchanged(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
-        $this->bed->createUser(email: 'taken@example.com');
 
-        $updateUser = $this->bed->get(UserUpdateService::class);
-
-        $this->expectException(UserAlreadyExistsException::class);
-
-        $updateUser->execute(
+        $result = $this->bed->get(UserUpdateService::class)->execute(
             new UserUpdateModel(
-                fname: $user->getFname(),
+                fname: 'Jane',
                 lname: $user->getLname(),
-                email: new EmailVo('taken@example.com'),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
         );
+
+        self::assertSame('john@example.com', $result->email);
+
+        $this->bed->clear();
+        $persisted = $this->bed->findUserById($user->getId());
+        self::assertNotNull($persisted);
+        self::assertSame('john@example.com', $persisted->getEmail()->toString());
     }
 }

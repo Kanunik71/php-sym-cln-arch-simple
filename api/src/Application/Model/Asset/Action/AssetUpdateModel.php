@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Application\Model\Asset\Action;
 
 use App\Application\Model\Common\ArrayableModelInterface;
+use App\Application\Model\Common\HasFilesInterface;
 use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Wire\InputAssertUtils;
 
-final readonly class AssetUpdateModel implements ArrayableModelInterface
+final readonly class AssetUpdateModel implements ArrayableModelInterface, HasFilesInterface
 {
     /** @var list<string> */
     public array $imageFileIds;
@@ -32,6 +33,12 @@ final readonly class AssetUpdateModel implements ArrayableModelInterface
             price: InputAssertUtils::requiredFloat($data['price'] ?? null, 'price'),
             imageFileIds: InputAssertUtils::optionalUuidList($data['imageFileIds'] ?? null, 'imageFileIds') ?? [],
         );
+    }
+
+    /** @return list<string> */
+    public function getFileIds(): array
+    {
+        return $this->imageFileIds;
     }
 
     /** @return array<string, mixed> */
