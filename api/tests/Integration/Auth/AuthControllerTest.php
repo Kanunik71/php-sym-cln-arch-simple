@@ -9,7 +9,7 @@ use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserLogoutModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserRegisterModel;
-use App\Application\Model\User\Read\UserLoginResponseModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\Read\UserRegisterSuccessModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\ValueObject\Common\EmailVo;
@@ -108,7 +108,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
 
         $this->assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
 
-        $refreshed = $this->decodeModel($client, UserLoginResponseModel::class);
+        $refreshed = $this->decodeModel($client, UserLoginSuccessModel::class);
         $this->assertNotSame($login->refreshToken, $refreshed->refreshToken);
         $this->assertNotEmpty($refreshed->token);
 
@@ -132,7 +132,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
             refreshToken: $login->refreshToken,
         ))->toArray());
 
-        $refreshed = $this->decodeModel($client, UserLoginResponseModel::class);
+        $refreshed = $this->decodeModel($client, UserLoginSuccessModel::class);
 
         $this->requestJson($client, 'POST', '/api/auth/refresh', (new UserRefreshModel(
             refreshToken: $login->refreshToken,
@@ -233,7 +233,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         $this->assertNull($registerModel->lname);
     }
 
-    private function registerAndLogin(KernelBrowser $client, string $email): UserLoginResponseModel
+    private function registerAndLogin(KernelBrowser $client, string $email): UserLoginSuccessModel
     {
         $register = new UserRegisterModel(
             email: new EmailVo($email),
@@ -246,7 +246,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         return $this->login($client, $email, 'secret123');
     }
 
-    private function login(KernelBrowser $client, string $email, string $password): UserLoginResponseModel
+    private function login(KernelBrowser $client, string $email, string $password): UserLoginSuccessModel
     {
         $this->requestJson($client, 'POST', '/api/auth/login', (new UserLoginModel(
             email: new EmailVo($email),
@@ -255,6 +255,6 @@ final class AuthControllerTest extends DatabaseWebTestCase
 
         $this->assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
 
-        return $this->decodeModel($client, UserLoginResponseModel::class);
+        return $this->decodeModel($client, UserLoginSuccessModel::class);
     }
 }

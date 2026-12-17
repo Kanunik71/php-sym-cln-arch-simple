@@ -6,7 +6,7 @@ namespace App\Application\Service\User\Action;
 
 use App\Application\Exception\User\InvalidCredentialsException;
 use App\Application\Model\User\Action\UserLoginModel;
-use App\Application\Model\User\Read\UserLoginResponseModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
@@ -22,7 +22,7 @@ final readonly class UserLoginService
     ) {
     }
 
-    public function execute(UserLoginModel $model): UserLoginResponseModel
+    public function execute(UserLoginModel $model): UserLoginSuccessModel
     {
         $user = $this->userRepository->findByEmail($model->email);
 
@@ -31,7 +31,7 @@ final readonly class UserLoginService
         }
 
         return $this->transactionManager->run(
-            fn (): UserLoginResponseModel => $this->userTokenPairService->issue($user),
+            fn (): UserLoginSuccessModel => $this->userTokenPairService->issue($user),
         );
     }
 }

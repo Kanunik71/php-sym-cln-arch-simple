@@ -7,7 +7,7 @@ namespace App\Application\Model\User\Read;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Utils\Wire\InputAssertUtils;
 
-final readonly class UserLoginResponseModel implements ArrayableModelInterface
+final readonly class UserLoginSuccessModel implements ArrayableModelInterface
 {
     public function __construct(
         public string $token,

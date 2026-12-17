@@ -8,7 +8,7 @@ use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserUpdateModel;
-use App\Application\Model\User\Read\UserLoginResponseModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\Read\UserPageModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\ValueObject\Common\EmailVo;
@@ -196,7 +196,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
                 password: 'secret123',
             ))->toArray(),
         );
-        $login = $this->decodeModel($this->client, UserLoginResponseModel::class);
+        $login = $this->decodeModel($this->client, UserLoginSuccessModel::class);
 
         $this->requestJson(
             $this->client,

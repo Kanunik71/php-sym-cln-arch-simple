@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use App\Application\Model\User\Read\UserLoginResponseModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Tests\Support\TestBed;
 use DateTimeImmutable;
@@ -71,6 +71,6 @@ abstract class AuthenticatedWebTestCase extends DatabaseWebTestCase
         ]);
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        return $this->decodeModel($this->client, UserLoginResponseModel::class)->token;
+        return $this->decodeModel($this->client, UserLoginSuccessModel::class)->token;
     }
 }

@@ -153,7 +153,7 @@ $repo->save($model);
   сериализуется в ответ; response Model не принимается на вход записи.
 - Роли различаются именами: если request и response — разные модели (разный
   состав полей, разное назначение), разные и имена. Суффикс `ResponseModel` —
-  один из равноправных вариантов (`UserLoginResponseModel`), а не обязательный
+  один из равноправных вариантов (`UserLoginSuccessModel`), а не обязательный
   шаблон: `UserViewModel`, `TaskPageModel`, `TaskLightModel` — такие же имена
   роли. Общей Model «на все роли» не бывает.
 - Persistence Model — зеркало состояния, а не форма запроса и не DTO.

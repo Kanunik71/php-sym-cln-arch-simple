@@ -7,7 +7,7 @@ namespace App\Application\Service\User\Action;
 use App\Application\Exception\Auth\InvalidRefreshTokenException;
 use App\Application\Model\Auth\RefreshTokenIssuedModel;
 use App\Application\Model\User\Action\UserRefreshModel;
-use App\Application\Model\User\Read\UserLoginResponseModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
@@ -23,7 +23,7 @@ final readonly class UserRefreshService
     ) {
     }
 
-    public function execute(UserRefreshModel $model): UserLoginResponseModel
+    public function execute(UserRefreshModel $model): UserLoginSuccessModel
     {
         $issued = $this->transactionManager->run(
             fn (): ?RefreshTokenIssuedModel => $this->refreshTokenService->rotate($model->refreshToken),
