@@ -11,7 +11,6 @@ use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\UserTokenPairService;
-use App\Application\ValueObject\Common\EmailVo;
 
 final readonly class UserLoginService
 {
@@ -25,7 +24,7 @@ final readonly class UserLoginService
 
     public function execute(UserLoginModel $model): UserLoginResponseModel
     {
-        $user = $this->userRepository->findByEmail(new EmailVo($model->email));
+        $user = $this->userRepository->findByEmail($model->email);
 
         if ($user === null || !$this->passwordHasher->verify($model->password, $user->passwordHash)) {
             throw InvalidCredentialsException::create();

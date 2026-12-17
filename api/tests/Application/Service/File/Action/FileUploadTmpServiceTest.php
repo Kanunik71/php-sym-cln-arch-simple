@@ -30,7 +30,7 @@ final class FileUploadTmpServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 avatarFileId: $file->id,
             ),
             userId: $user->getId(),

@@ -21,21 +21,39 @@ interface OutboxRepositoryInterface
     public function addStoragePurge(string $storageKey): void;
 
     /**
-     * Claims a batch of pending intents for delivery inside the current DB transaction.
+     * Leases a batch of pending intents for delivery outside the transaction.
+     *
+     * The claim increments `attempts` and sets `claimed_until`; callers deliver
+     * outside a transaction and then report the outcome with `markProcessed` /
+     * `markFailed`, passing the same lease value. Rows whose lease expired are
+     * claimed again by another pass. Intents whose payload cannot be decoded are
+     * marked failed by the repository and omitted from the result.
      *
      * @return list<OutboxIntentModel>
      */
     public function claimBatch(
         DateTimeImmutable $now,
+        DateTimeImmutable $leaseUntil,
         int $limit,
         int $maxAttempts,
         DateTimeImmutable $failureAvailableAt,
     ): array;
 
-    public function markProcessed(string $id): void;
+    /**
+     * Marks the intent processed; no-op when the lease was lost to another pass.
+     */
+    public function markProcessed(string $id, DateTimeImmutable $claimedUntil): void;
 
-    public function markFailed(string $id, string $error, DateTimeImmutable $availableAt): void;
+    /**
+     * Releases the lease for a retry; no-op when the lease was lost.
+     */
+    public function markFailed(
+        string $id,
+        string $error,
+        DateTimeImmutable $availableAt,
+        DateTimeImmutable $claimedUntil,
+    ): void;
 
-    /** Deletes processed rows older than the given moment; returns the deleted count. */
-    public function deleteProcessedBefore(DateTimeImmutable $before): int;
+    /** Deletes up to `limit` processed rows older than the given moment; returns the deleted count. */
+    public function deleteProcessedBefore(DateTimeImmutable $before, int $limit): int;
 }

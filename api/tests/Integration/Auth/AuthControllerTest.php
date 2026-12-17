@@ -10,8 +10,9 @@ use App\Application\Model\User\Action\UserLogoutModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserRegisterModel;
 use App\Application\Model\User\Read\UserLoginResponseModel;
-use App\Application\Model\User\Read\UserRegisterResponseModel;
+use App\Application\Model\User\Read\UserRegisterSuccessModel;
 use App\Application\Model\User\UserLocationModel;
+use App\Application\ValueObject\Common\EmailVo;
 use App\Tests\DatabaseWebTestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +24,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         $client = $this->createClientAndResetDatabase();
 
         $register = new UserRegisterModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',
@@ -33,11 +34,11 @@ final class AuthControllerTest extends DatabaseWebTestCase
 
         $this->assertSame(Response::HTTP_CREATED, $client->getResponse()->getStatusCode());
 
-        $registerModel = $this->decodeModel($client, UserRegisterResponseModel::class);
-        $this->assertSame($register->email, $registerModel->email);
+        $registerModel = $this->decodeModel($client, UserRegisterSuccessModel::class);
+        $this->assertSame($register->email->toString(), $registerModel->email);
         $this->assertNull($registerModel->location);
 
-        $loginModel = $this->login($client, $register->email, $register->password);
+        $loginModel = $this->login($client, $register->email->toString(), $register->password);
 
         $this->assertNotEmpty($loginModel->token);
         $this->assertNotEmpty($loginModel->refreshToken);
@@ -178,7 +179,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         $client = $this->createClientAndResetDatabase();
 
         $register = new UserRegisterModel(
-            email: 'duplicate@example.com',
+            email: new EmailVo('duplicate@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',
@@ -198,7 +199,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         $client = $this->createClientAndResetDatabase();
 
         $register = new UserRegisterModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',
@@ -209,7 +210,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
 
         $this->assertSame(Response::HTTP_CREATED, $client->getResponse()->getStatusCode());
 
-        $registerModel = $this->decodeModel($client, UserRegisterResponseModel::class);
+        $registerModel = $this->decodeModel($client, UserRegisterSuccessModel::class);
         $this->assertSame($register->location?->city, $registerModel->location?->city);
     }
 
@@ -218,7 +219,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
         $client = $this->createClientAndResetDatabase();
 
         $register = new UserRegisterModel(
-            email: 'noname@example.com',
+            email: new EmailVo('noname@example.com'),
             password: 'secret123',
         );
 
@@ -226,8 +227,8 @@ final class AuthControllerTest extends DatabaseWebTestCase
 
         $this->assertSame(Response::HTTP_CREATED, $client->getResponse()->getStatusCode());
 
-        $registerModel = $this->decodeModel($client, UserRegisterResponseModel::class);
-        $this->assertSame($register->email, $registerModel->email);
+        $registerModel = $this->decodeModel($client, UserRegisterSuccessModel::class);
+        $this->assertSame($register->email->toString(), $registerModel->email);
         $this->assertNull($registerModel->fname);
         $this->assertNull($registerModel->lname);
     }
@@ -235,7 +236,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
     private function registerAndLogin(KernelBrowser $client, string $email): UserLoginResponseModel
     {
         $register = new UserRegisterModel(
-            email: $email,
+            email: new EmailVo($email),
             password: 'secret123',
         );
 
@@ -248,7 +249,7 @@ final class AuthControllerTest extends DatabaseWebTestCase
     private function login(KernelBrowser $client, string $email, string $password): UserLoginResponseModel
     {
         $this->requestJson($client, 'POST', '/api/auth/login', (new UserLoginModel(
-            email: $email,
+            email: new EmailVo($email),
             password: $password,
         ))->toArray());
 

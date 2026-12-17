@@ -8,7 +8,7 @@ use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Utils\Wire\InputAssertUtils;
 
-final readonly class UserRegisterResponseModel implements ArrayableModelInterface
+final readonly class UserRegisterSuccessModel implements ArrayableModelInterface
 {
     public function __construct(
         public string $id,

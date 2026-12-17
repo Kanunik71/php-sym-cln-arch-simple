@@ -6,7 +6,7 @@ namespace App\Application\Service\User\Action;
 
 use App\Application\Mapper\User\UserRegisterModelMapper;
 use App\Application\Model\User\Action\UserRegisterModel;
-use App\Application\Model\User\Read\UserRegisterResponseModel;
+use App\Application\Model\User\Read\UserRegisterSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\RegisterUserPolicy;
@@ -14,8 +14,6 @@ use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
-use App\Application\ValueObject\Common\EmailVo;
-use App\Application\ValueObject\Common\PhoneVo;
 
 final readonly class UserRegisterService
 {
@@ -29,20 +27,21 @@ final readonly class UserRegisterService
     ) {
     }
 
-    public function execute(UserRegisterModel $model): UserRegisterResponseModel
+    public function execute(UserRegisterModel $model): UserRegisterSuccessModel
     {
-        $email = new EmailVo($model->email);
-
-        $this->registerUserPolicy->assertEmailAvailable($email, $this->userRepository->existsByEmail($email));
+        $this->registerUserPolicy->assertEmailAvailable(
+            $model->email,
+            $this->userRepository->existsByEmail($model->email),
+        );
         $this->passwordPolicy->assertValid($model->password);
 
         $user = UserModel::create(
-            email: $email,
+            email: $model->email,
             passwordHash: $this->passwordHasher->hash($model->password),
             fname: $model->fname,
             lname: $model->lname,
             city: $model->location?->city,
-            phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
+            phone: $model->phone,
         );
 
         $savedUser = $this->transactionManager->run(

@@ -38,6 +38,7 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
 
     public function claimBatch(
         DateTimeImmutable $now,
+        DateTimeImmutable $leaseUntil,
         int $limit,
         int $maxAttempts,
         DateTimeImmutable $failureAvailableAt,
@@ -47,14 +48,21 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
 
         $sql = strtr(
             <<<'SQL'
-                SELECT {id}, {kind}, {payload}
-                FROM {table}
-                WHERE {processed_at} IS NULL
-                  AND {available_at} <= :now
-                  AND {attempts} < :maxAttempts
-                ORDER BY {created_at}, {id}
-                LIMIT :limit
-                FOR UPDATE SKIP LOCKED
+                UPDATE {table}
+                SET {claimed_until} = :leaseUntil,
+                    {attempts} = {attempts} + 1
+                WHERE {id} IN (
+                    SELECT {id}
+                    FROM {table}
+                    WHERE {processed_at} IS NULL
+                      AND {available_at} <= :now
+                      AND {attempts} < :maxAttempts
+                      AND ({claimed_until} IS NULL OR {claimed_until} <= :now)
+                    ORDER BY {created_at}, {id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING {id}, {kind}, {payload}
                 SQL,
             [
                 '{id}' => OutboxMessageEntity::COLUMN_ID,
@@ -62,6 +70,7 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
                 '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
                 '{table}' => OutboxMessageEntity::TABLE,
                 '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+                '{claimed_until}' => OutboxMessageEntity::COLUMN_CLAIMED_UNTIL,
                 '{available_at}' => OutboxMessageEntity::COLUMN_AVAILABLE_AT,
                 '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
                 '{created_at}' => OutboxMessageEntity::COLUMN_CREATED_AT,
@@ -72,11 +81,13 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         $rows = $connection->fetchAllAssociative(
             $sql,
             [
+                'leaseUntil' => $leaseUntil,
                 'now' => $now,
                 'maxAttempts' => $maxAttempts,
                 'limit' => $limit,
             ],
             [
+                'leaseUntil' => Types::DATETIME_IMMUTABLE,
                 'now' => Types::DATETIME_IMMUTABLE,
                 'maxAttempts' => ParameterType::INTEGER,
                 'limit' => ParameterType::INTEGER,
@@ -93,23 +104,24 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
                     $row[OutboxMessageEntity::COLUMN_ID] ?? null,
                     $platform,
                 );
-                $this->markFailed($id, $exception->getMessage(), $failureAvailableAt);
+                $this->markFailed($id, $exception->getMessage(), $failureAvailableAt, $leaseUntil);
             }
         }
 
         return $intents;
     }
 
-    public function markProcessed(string $id): void
+    public function markProcessed(string $id, DateTimeImmutable $claimedUntil): void
     {
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
         $sql = strtr(
-            'UPDATE {table} SET {processed_at} = :now WHERE {id} = :id AND {processed_at} IS NULL',
+            'UPDATE {table} SET {processed_at} = :now, {claimed_until} = NULL WHERE {id} = :id AND {processed_at} IS NULL AND {claimed_until} = :claimedUntil',
             [
                 '{table}' => OutboxMessageEntity::TABLE,
                 '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+                '{claimed_until}' => OutboxMessageEntity::COLUMN_CLAIMED_UNTIL,
                 '{id}' => OutboxMessageEntity::COLUMN_ID,
             ],
         );
@@ -118,27 +130,33 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
             $sql,
             [
                 'now' => new DateTimeImmutable(),
+                'claimedUntil' => $claimedUntil,
                 'id' => DoctrineUuidUtils::toDatabaseValue($id, $platform),
             ],
             [
                 'now' => Types::DATETIME_IMMUTABLE,
+                'claimedUntil' => Types::DATETIME_IMMUTABLE,
                 'id' => DoctrineUuidUtils::bindingType(),
             ],
         );
     }
 
-    public function markFailed(string $id, string $error, DateTimeImmutable $availableAt): void
-    {
+    public function markFailed(
+        string $id,
+        string $error,
+        DateTimeImmutable $availableAt,
+        DateTimeImmutable $claimedUntil,
+    ): void {
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
         $sql = strtr(
-            'UPDATE {table} SET {attempts} = {attempts} + 1, {last_error} = :error, {available_at} = :availableAt WHERE {id} = :id AND {processed_at} IS NULL',
+            'UPDATE {table} SET {last_error} = :error, {available_at} = :availableAt, {claimed_until} = NULL WHERE {id} = :id AND {processed_at} IS NULL AND {claimed_until} = :claimedUntil',
             [
                 '{table}' => OutboxMessageEntity::TABLE,
-                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
                 '{last_error}' => OutboxMessageEntity::COLUMN_LAST_ERROR,
                 '{available_at}' => OutboxMessageEntity::COLUMN_AVAILABLE_AT,
+                '{claimed_until}' => OutboxMessageEntity::COLUMN_CLAIMED_UNTIL,
                 '{id}' => OutboxMessageEntity::COLUMN_ID,
                 '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
             ],
@@ -149,32 +167,50 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
             [
                 'error' => $error,
                 'availableAt' => $availableAt,
+                'claimedUntil' => $claimedUntil,
                 'id' => DoctrineUuidUtils::toDatabaseValue($id, $platform),
             ],
             [
                 'error' => ParameterType::STRING,
                 'availableAt' => Types::DATETIME_IMMUTABLE,
+                'claimedUntil' => Types::DATETIME_IMMUTABLE,
                 'id' => DoctrineUuidUtils::bindingType(),
             ],
         );
     }
 
-    public function deleteProcessedBefore(DateTimeImmutable $before): int
+    public function deleteProcessedBefore(DateTimeImmutable $before, int $limit): int
     {
         $connection = $this->entityManager->getConnection();
 
         $sql = strtr(
-            'DELETE FROM {table} WHERE {processed_at} IS NOT NULL AND {processed_at} < :before',
+            <<<'SQL'
+                DELETE FROM {table}
+                WHERE {id} IN (
+                    SELECT {id}
+                    FROM {table}
+                    WHERE {processed_at} IS NOT NULL AND {processed_at} < :before
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                SQL,
             [
                 '{table}' => OutboxMessageEntity::TABLE,
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
                 '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
             ],
         );
 
         $deleted = $connection->executeStatement(
             $sql,
-            ['before' => $before],
-            ['before' => Types::DATETIME_IMMUTABLE],
+            [
+                'before' => $before,
+                'limit' => $limit,
+            ],
+            [
+                'before' => Types::DATETIME_IMMUTABLE,
+                'limit' => ParameterType::INTEGER,
+            ],
         );
 
         return is_int($deleted) ? $deleted : 0;

@@ -12,6 +12,9 @@ parameters:
     app.outbox.max_attempts: 10
     app.outbox.retry_delay_seconds: 60
     app.outbox.retention_hours: 168
+    app.outbox.lease_seconds: 300
+    app.outbox.batch_jitter_ms: 100
+    app.outbox.cleanup_batch_size: 1000
     scheduler_file_cleanup_cron_default: '0 3 * * *'
     app.scheduler.file_cleanup_cron: '%env(default:scheduler_file_cleanup_cron_default:SCHEDULER_FILE_CLEANUP_CRON)%'
     scheduler_refresh_token_cleanup_cron_default: '30 3 * * *'
@@ -106,6 +109,9 @@ services:
             $maxAttempts: '%app.outbox.max_attempts%'
             $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
             $retentionHours: '%app.outbox.retention_hours%'
+            $leaseSeconds: '%app.outbox.lease_seconds%'
+            $batchJitterMs: '%app.outbox.batch_jitter_ms%'
+            $cleanupBatchSize: '%app.outbox.cleanup_batch_size%'
 
     App\Application\Port\TaskGroup\TaskGroupLockInterface:
         alias: App\Infrastructure\Lock\TaskGroupLock
@@ -160,3 +166,7 @@ services:
     App\Presentation\Http\ApiExceptionSubscriber:
         arguments:
             $debug: '%kernel.debug%'
+
+when@test:
+    parameters:
+        app.outbox.batch_jitter_ms: 0

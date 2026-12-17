@@ -19,13 +19,18 @@ use Throwable;
  * Relay worker of the transactional outbox.
  *
  * Producer use cases only write intents inside their transaction; this service
- * is called by the `app:outbox:relay` job (scheduled every second) and delivers
- * pending intents in batches. A nested call inside an active transaction is a
- * no-op guard: delivery belongs to the worker, never to the request commit.
+ * is called by the `app:outbox:relay` job (scheduled every second). Each pass
+ * claims a batch with a short lease transaction (`FOR UPDATE SKIP LOCKED`),
+ * delivers outside any DB transaction, and reports the outcome in another
+ * short transaction. A crashed worker leaves the lease to expire, so pending
+ * rows are reclaimed by the next pass (at-least-once, no DB locks on I/O).
  *
- * Delivery is at-least-once; adapters are idempotent (`delete` skips a missing
- * key, recalculation is repeatable). A failed delivery is marked in the outbox
- * and retried with a delay, it never rolls back the committed aggregate change.
+ * Delivery is at-least-once; the intent id travel as the message idempotency
+ * key (`AMQP message_id`) and adapters are idempotent (`delete` skips a
+ * missing key, recalculation is repeatable). A failed delivery is marked in
+ * the outbox and retried with a delay; it never rolls back the committed
+ * aggregate change. Between batches the worker pauses for a random jitter so
+ * parallel workers do not hit the database in lockstep.
  */
 final readonly class OutboxRelayService
 {
@@ -38,6 +43,9 @@ final readonly class OutboxRelayService
         private int $maxAttempts = 10,
         private int $retryDelaySeconds = 60,
         private int $retentionHours = 168,
+        private int $leaseSeconds = 300,
+        private int $batchJitterMs = 100,
+        private int $cleanupBatchSize = 1000,
     ) {
     }
 
@@ -50,60 +58,100 @@ final readonly class OutboxRelayService
             return 0;
         }
 
+        $this->cleanupProcessed();
+
         $delivered = 0;
-        $cleanupPending = true;
 
         while (true) {
-            /** @var int $claimedInBatch */
-            $claimedInBatch = 0;
-            /** @var int $deliveredInBatch */
-            $deliveredInBatch = 0;
+            $now = new DateTimeImmutable();
+            $leaseUntil = $now->add(new DateInterval(sprintf('PT%dS', $this->leaseSeconds)));
+            $failureAvailableAt = $now->add(new DateInterval(sprintf('PT%dS', $this->retryDelaySeconds)));
 
-            $this->transactionManager->run(
-                function () use (&$claimedInBatch, &$deliveredInBatch, &$cleanupPending): void {
-                    $now = new DateTimeImmutable();
-
-                    if ($cleanupPending) {
-                        $this->outboxRepository->deleteProcessedBefore(
-                            $now->sub(new DateInterval(sprintf('PT%dH', $this->retentionHours))),
-                        );
-                        $cleanupPending = false;
-                    }
-
-                    $failureAvailableAt = $now->add(
-                        new DateInterval(sprintf('PT%dS', $this->retryDelaySeconds)),
-                    );
-
-                    $intents = $this->outboxRepository->claimBatch(
-                        $now,
-                        $this->batchSize,
-                        $this->maxAttempts,
-                        $failureAvailableAt,
-                    );
-                    $claimedInBatch = count($intents);
-
-                    foreach ($intents as $intent) {
-                        try {
-                            $this->deliver($intent);
-                            $this->outboxRepository->markProcessed($intent->id);
-                            ++$deliveredInBatch;
-                        } catch (Throwable $exception) {
-                            $this->outboxRepository->markFailed(
-                                $intent->id,
-                                $exception->getMessage(),
-                                $failureAvailableAt,
-                            );
-                        }
-                    }
-                },
+            /** @var list<OutboxIntentModel> $intents */
+            $intents = $this->transactionManager->run(
+                fn (): array => $this->outboxRepository->claimBatch(
+                    $now,
+                    $leaseUntil,
+                    $this->batchSize,
+                    $this->maxAttempts,
+                    $failureAvailableAt,
+                ),
             );
 
-            $delivered += $deliveredInBatch;
-
-            if ($claimedInBatch === 0) {
+            if ($intents === []) {
                 return $delivered;
             }
+
+            $processedIds = [];
+            /** @var array<string, string> $failures */
+            $failures = [];
+
+            foreach ($intents as $intent) {
+                try {
+                    $this->deliver($intent);
+                    $processedIds[] = $intent->id;
+                } catch (Throwable $exception) {
+                    $failures[$intent->id] = $exception->getMessage();
+                }
+            }
+
+            $this->reportOutcome($leaseUntil, $processedIds, $failures);
+            $delivered += count($processedIds);
+
+            $this->jitter();
         }
+    }
+
+    /**
+     * @param list<string>          $processedIds
+     * @param array<string, string> $failures
+     */
+    private function reportOutcome(DateTimeImmutable $leaseUntil, array $processedIds, array $failures): void
+    {
+        if ($processedIds === [] && $failures === []) {
+            return;
+        }
+
+        $this->transactionManager->run(function () use ($leaseUntil, $processedIds, $failures): void {
+            foreach ($processedIds as $id) {
+                $this->outboxRepository->markProcessed($id, $leaseUntil);
+            }
+
+            $failureAvailableAt = (new DateTimeImmutable())
+                ->add(new DateInterval(sprintf('PT%dS', $this->retryDelaySeconds)));
+
+            foreach ($failures as $id => $error) {
+                $this->outboxRepository->markFailed($id, $error, $failureAvailableAt, $leaseUntil);
+            }
+        });
+    }
+
+    private function cleanupProcessed(): void
+    {
+        $before = (new DateTimeImmutable())
+            ->sub(new DateInterval(sprintf('PT%dH', $this->retentionHours)));
+
+        while (true) {
+            /** @var int $deleted */
+            $deleted = $this->transactionManager->run(
+                fn (): int => $this->outboxRepository->deleteProcessedBefore($before, $this->cleanupBatchSize),
+            );
+
+            if ($deleted < $this->cleanupBatchSize) {
+                return;
+            }
+
+            $this->jitter();
+        }
+    }
+
+    private function jitter(): void
+    {
+        if ($this->batchJitterMs <= 0) {
+            return;
+        }
+
+        usleep(random_int(0, $this->batchJitterMs * 1000));
     }
 
     private function deliver(OutboxIntentModel $intent): void
@@ -111,6 +159,7 @@ final readonly class OutboxRelayService
         match ($intent->kind) {
             OutboxKindEnum::DispatchMessage => $this->messageBus->dispatch(
                 $intent->message ?? throw new LogicException(sprintf('Outbox intent "%s" has no message.', $intent->id)),
+                $intent->id,
             ),
             OutboxKindEnum::StoragePurge => $this->fileStorage->delete(
                 $intent->storageKey ?? throw new LogicException(sprintf('Outbox intent "%s" has no storage key.', $intent->id)),

@@ -18,6 +18,8 @@ use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\User\Action\UserLoginService;
 use App\Application\Service\User\Action\UserRefreshService;
 use App\Application\Service\User\Action\UserUpdateService;
+use App\Application\ValueObject\Common\EmailVo;
+use App\Application\ValueObject\Common\PhoneVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
@@ -47,10 +49,10 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $update = new UserUpdateModel(
             fname: 'Jane',
             lname: 'Smith',
-            email: $user->getEmail()->toString(),
+            email: $user->getEmail(),
             location: new UserLocationModel(city: 'Berlin'),
             avatarFileId: $user->getAvatarFileId(),
-            phone: '+79001234567',
+            phone: new PhoneVo('+79001234567'),
         );
 
         $updateUser = $this->bed->get(UserUpdateService::class);
@@ -92,7 +94,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
         $update = new UserUpdateModel(
             fname: null,
             lname: null,
-            email: $user->getEmail()->toString(),
+            email: $user->getEmail(),
             location: null,
             avatarFileId: null,
         );
@@ -121,7 +123,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 avatarFileId: $oldFile->id,
             ),
             userId: $user->getId(),
@@ -131,7 +133,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 avatarFileId: $newFile->id,
             ),
             userId: $user->getId(),
@@ -158,7 +160,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $user->getAvatarFileId(),
             ),
@@ -168,7 +170,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
 
         $loginUser = $this->bed->get(UserLoginService::class);
         $loginResult = $loginUser->execute(new UserLoginModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'new-secret123',
         ));
 
@@ -205,7 +207,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
                 new UserUpdateModel(
                     fname: $user->getFname(),
                     lname: $user->getLname(),
-                    email: $user->getEmail()->toString(),
+                    email: $user->getEmail(),
                     password: 'new-secret123',
                     avatarFileId: $user->getAvatarFileId(),
                 ),
@@ -243,7 +245,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: 'Jane',
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: UidUtils::nil(),
@@ -264,7 +266,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: 'Hacked',
                 lname: $user->getLname(),
-                email: $user->getEmail()->toString(),
+                email: $user->getEmail(),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: $user->getId(),
@@ -285,7 +287,7 @@ final class UserUpdateServiceTest extends DatabaseTestCase
             new UserUpdateModel(
                 fname: $user->getFname(),
                 lname: $user->getLname(),
-                email: 'taken@example.com',
+                email: new EmailVo('taken@example.com'),
                 avatarFileId: $user->getAvatarFileId(),
             ),
             userId: $user->getId(),

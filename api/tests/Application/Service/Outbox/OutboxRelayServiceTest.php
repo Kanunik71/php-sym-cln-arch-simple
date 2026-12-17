@@ -20,6 +20,8 @@ use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
+use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 final class OutboxRelayServiceTest extends DatabaseTestCase
 {
@@ -93,8 +95,72 @@ final class OutboxRelayServiceTest extends DatabaseTestCase
         $row = $this->firstOutboxRow();
         self::assertSame(1, (int) $row['attempts']);
         self::assertNull($row['processed_at']);
+        self::assertNull($row['claimed_until']);
         self::assertNotNull($row['last_error']);
         self::assertSame(0, $this->bed->relayOutbox(), 'Failed intent is not retried before its backoff.');
+    }
+
+    public function testDeliveredMessageCarriesOutboxIdAsIdempotencyKey(): void
+    {
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $this->bed->run(fn () => $this->bed->get(UserLifecycleService::class)
+            ->afterUserPersisted($user, created: false));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $outboxId = $connection->fetchOne('SELECT id FROM outbox_messages LIMIT 1');
+        self::assertIsString($outboxId);
+
+        $this->bed->relayOutbox();
+
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        $messageIds = [];
+        foreach ($transport->get() as $envelope) {
+            if (!$envelope->getMessage() instanceof UserUpdatedEvent) {
+                continue;
+            }
+            foreach ($envelope->all(TransportMessageIdStamp::class) as $stamp) {
+                $messageIds[] = $stamp->getId();
+            }
+        }
+
+        self::assertContains($outboxId, $messageIds);
+    }
+
+    public function testExpiredLeaseIsReclaimedByNextPass(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil())));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(
+            "UPDATE outbox_messages SET claimed_until = now() - interval '1 hour', attempts = 1",
+        );
+
+        self::assertSame(1, $this->bed->relayOutbox());
+        $this->assertDispatched(UserUpdatedEvent::class);
+
+        $row = $this->firstOutboxRow();
+        self::assertSame(2, (int) $row['attempts']);
+        self::assertNotNull($row['processed_at']);
+        self::assertNull($row['claimed_until']);
+    }
+
+    public function testExhaustedIntentIsNotClaimed(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil())));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement('UPDATE outbox_messages SET attempts = 10');
+
+        self::assertSame(0, $this->bed->relayOutbox());
+        $this->assertDispatched(UserUpdatedEvent::class, times: 0);
+
+        $row = $this->firstOutboxRow();
+        self::assertNull($row['processed_at']);
+        self::assertNull($row['claimed_until']);
     }
 
     public function testPromoteKeepsImmutableStorageKeyWithoutOutboxIntent(): void
@@ -158,12 +224,14 @@ final class OutboxRelayServiceTest extends DatabaseTestCase
     }
 
     /**
-     * @return array{attempts: int|string, last_error: string|null, processed_at: mixed}
+     * @return array{attempts: int|string, last_error: string|null, processed_at: mixed, claimed_until: mixed}
      */
     private function firstOutboxRow(): array
     {
         $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
-        $row = $connection->fetchAssociative('SELECT attempts, last_error, processed_at FROM outbox_messages LIMIT 1');
+        $row = $connection->fetchAssociative(
+            'SELECT attempts, last_error, processed_at, claimed_until FROM outbox_messages LIMIT 1',
+        );
         self::assertIsArray($row);
 
         $attempts = $row['attempts'] ?? null;
@@ -180,6 +248,7 @@ final class OutboxRelayServiceTest extends DatabaseTestCase
             'attempts' => $attempts,
             'last_error' => $lastError,
             'processed_at' => $row['processed_at'] ?? null,
+            'claimed_until' => $row['claimed_until'] ?? null,
         ];
     }
 }

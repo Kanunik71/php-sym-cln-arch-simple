@@ -205,7 +205,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 5. Persistence `*Model` отдельно от request (`Action/`) и response (`Read/`); Entity не выходит из Infrastructure
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр
-8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции, `dispatch` — только `OutboxRelayService`
+8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции, `dispatch` — только `OutboxRelayService` (claim по lease → доставка вне транзакции → отметка; id интента — idempotency key)
 9. Каскад в БД — только по белому списку `Infrastructure/AGENTS.md`; `cascade remove` — только внутри одного агрегата
 10. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
 11. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)

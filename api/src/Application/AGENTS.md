@@ -78,7 +78,8 @@ Application/
   (messenger, object storage) — durable-интенты в outbox **внутри** транзакции
   (`OutboxRepositoryInterface`); доставляет их только воркер-джоб
   `app:outbox:relay` (`OutboxRelayService::relay()`, планировщик — раз в
-  секунду). Use case и Service доставку не вызывают; внешний мир
+  секунду) фазами: claim по lease → доставка вне транзакции → отметка
+  результата. Use case и Service доставку не вызывают; внешний мир
   (storage/messenger) видит изменение после доставки воркером. Cache
   (`CacheInterface`) — best-effort после commit, в outbox не идёт.
 - `TransactionManagerInterface::run` — единственное место flush и commit:
@@ -234,7 +235,8 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
   существующей Model.
 - `Port/Messaging/MessageBusInterface` — порт async-доставки; Application пишет
   события в `Port/Outbox/OutboxRepositoryInterface` внутри транзакции, а
-  `dispatch` вызывает только `OutboxRelayService` (воркер `app:outbox:relay`).
+  `dispatch($message, $idempotencyKey)` вызывает только `OutboxRelayService`
+  (воркер `app:outbox:relay`); id интента — ключ идемпотентности сообщения.
   Application не знает о Symfony Messenger; адаптер — в Infrastructure.
 
 ```php
@@ -373,6 +375,9 @@ $this->transactionManager->run(
 - **Streaming, не накопление.** Батч обрабатывается сразу; память —
   O(размер батча), не O(число строк).
 - **Сортировка — в SQL.** Не сортировать собранный массив.
+- **Jitter между батчами.** После каждого батча в цикле — случайная пауза
+  `0..batch_jitter_ms` (величина из конфига, не литерал), чтобы параллельные
+  воркеры не шли синфазно; пустой батч завершает цикл без паузы.
 - **Исключение по контракту** (эндпоинт обязан вернуть все строки) —
   осознанная плата, фиксируется в спеке этого эндпоинта и не тиражируется на
   другие.

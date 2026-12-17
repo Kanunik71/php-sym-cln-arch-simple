@@ -12,5 +12,9 @@ namespace App\Application\Port\Messaging;
  */
 interface MessageBusInterface
 {
-    public function dispatch(object $message): void;
+    /**
+     * @param string|null $idempotencyKey stable id of the logical intent; adapters
+     *                                    transport it to consumers (AMQP `message_id`)
+     */
+    public function dispatch(object $message, ?string $idempotencyKey = null): void;
 }

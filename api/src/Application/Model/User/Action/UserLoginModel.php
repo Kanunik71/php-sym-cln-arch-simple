@@ -6,11 +6,12 @@ namespace App\Application\Model\User\Action;
 
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Utils\Wire\InputAssertUtils;
+use App\Application\ValueObject\Common\EmailVo;
 
 final readonly class UserLoginModel implements ArrayableModelInterface
 {
     public function __construct(
-        public string $email,
+        public EmailVo $email,
         public string $password,
     ) {
     }
@@ -19,7 +20,7 @@ final readonly class UserLoginModel implements ArrayableModelInterface
     public static function fromArray(array $data): static
     {
         return new self(
-            email: InputAssertUtils::requiredString($data['email'] ?? null, 'email'),
+            email: new EmailVo(InputAssertUtils::requiredString($data['email'] ?? null, 'email')),
             password: InputAssertUtils::requiredPassword($data['password'] ?? null, 'password'),
         );
     }
@@ -28,7 +29,7 @@ final readonly class UserLoginModel implements ArrayableModelInterface
     public function toArray(): array
     {
         return [
-            'email' => $this->email,
+            'email' => $this->email->toString(),
             'password' => $this->password,
         ];
     }

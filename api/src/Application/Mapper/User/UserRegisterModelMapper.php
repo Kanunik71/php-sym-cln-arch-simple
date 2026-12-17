@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace App\Application\Mapper\User;
 
-use App\Application\Model\User\Read\UserRegisterResponseModel;
+use App\Application\Model\User\Read\UserRegisterSuccessModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Model\User\UserModel;
 
 final class UserRegisterModelMapper
 {
-    public static function fromModel(UserModel $user): UserRegisterResponseModel
+    public static function fromModel(UserModel $user): UserRegisterSuccessModel
     {
         $city = $user->city;
 
-        return new UserRegisterResponseModel(
+        return new UserRegisterSuccessModel(
             id: $user->id,
             fname: $user->fname,
             lname: $user->lname,

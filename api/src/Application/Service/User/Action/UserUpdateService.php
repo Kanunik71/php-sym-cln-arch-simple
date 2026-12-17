@@ -18,8 +18,6 @@ use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
-use App\Application\ValueObject\Common\EmailVo;
-use App\Application\ValueObject\Common\PhoneVo;
 
 final readonly class UserUpdateService
 {
@@ -45,7 +43,7 @@ final readonly class UserUpdateService
 
                 $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
 
-                $email = new EmailVo($model->email);
+                $email = $model->email;
 
                 $this->updateUserPolicy->assertEmailAvailable(
                     $email,
@@ -67,7 +65,7 @@ final readonly class UserUpdateService
                     passwordHash: $passwordHash,
                     city: $model->location?->city,
                     avatarFileId: $model->avatarFileId,
-                    phone: $model->phone !== null ? new PhoneVo($model->phone) : null,
+                    phone: $model->phone,
                 );
 
                 $updated = $this->userRepository->save($profile);

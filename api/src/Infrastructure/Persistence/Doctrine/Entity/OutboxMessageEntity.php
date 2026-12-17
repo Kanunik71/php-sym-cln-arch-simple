@@ -12,7 +12,8 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-#[ORM\Index(name: 'IDX_OUTBOX_PENDING', columns: [self::COLUMN_PROCESSED_AT, self::COLUMN_AVAILABLE_AT])]
+#[ORM\Index(name: 'IDX_OUTBOX_PENDING', columns: [self::COLUMN_AVAILABLE_AT, self::COLUMN_CREATED_AT, self::COLUMN_ID])]
+#[ORM\Index(name: 'IDX_OUTBOX_PROCESSED', columns: [self::COLUMN_PROCESSED_AT])]
 class OutboxMessageEntity
 {
     public const TABLE = 'outbox_messages';
@@ -23,6 +24,7 @@ class OutboxMessageEntity
     public const COLUMN_CREATED_AT = 'created_at';
     public const COLUMN_AVAILABLE_AT = 'available_at';
     public const COLUMN_PROCESSED_AT = 'processed_at';
+    public const COLUMN_CLAIMED_UNTIL = 'claimed_until';
     public const COLUMN_ATTEMPTS = 'attempts';
     public const COLUMN_LAST_ERROR = 'last_error';
 
@@ -44,6 +46,9 @@ class OutboxMessageEntity
 
     #[ORM\Column(name: self::COLUMN_PROCESSED_AT, nullable: true)]
     private ?DateTimeImmutable $processedAt = null;
+
+    #[ORM\Column(name: self::COLUMN_CLAIMED_UNTIL, nullable: true)]
+    private ?DateTimeImmutable $claimedUntil = null;
 
     #[ORM\Column(name: self::COLUMN_ATTEMPTS)]
     private int $attempts = 0;
@@ -119,6 +124,18 @@ class OutboxMessageEntity
     public function setProcessedAt(?DateTimeImmutable $processedAt): self
     {
         $this->processedAt = $processedAt;
+
+        return $this;
+    }
+
+    public function getClaimedUntil(): ?DateTimeImmutable
+    {
+        return $this->claimedUntil;
+    }
+
+    public function setClaimedUntil(?DateTimeImmutable $claimedUntil): self
+    {
+        $this->claimedUntil = $claimedUntil;
 
         return $this;
     }

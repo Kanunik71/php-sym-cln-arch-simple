@@ -10,6 +10,8 @@ use App\Application\Exception\User\UserAlreadyExistsException;
 use App\Application\Model\User\Action\UserRegisterModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Service\User\Action\UserRegisterService;
+use App\Application\ValueObject\Common\EmailVo;
+use App\Application\ValueObject\Common\PhoneVo;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
 
@@ -22,12 +24,12 @@ final class UserRegisterServiceTest extends DatabaseTestCase
         $registerUser = $this->bed->get(UserRegisterService::class);
 
         $result = $registerUser->execute(new UserRegisterModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',
             location: new UserLocationModel(city: 'Berlin'),
-            phone: '+79001234567',
+            phone: new PhoneVo('+79001234567'),
         ));
 
         $this->assertMatchesRegularExpression('/^[0-9a-fA-F-]{36}$/', $result->id);
@@ -55,7 +57,7 @@ final class UserRegisterServiceTest extends DatabaseTestCase
         $registerUser = $this->bed->get(UserRegisterService::class);
 
         $result = $registerUser->execute(new UserRegisterModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',
@@ -69,7 +71,7 @@ final class UserRegisterServiceTest extends DatabaseTestCase
         $registerUser = $this->bed->get(UserRegisterService::class);
 
         $result = $registerUser->execute(new UserRegisterModel(
-            email: 'noname@example.com',
+            email: new EmailVo('noname@example.com'),
             password: 'secret123',
         ));
 
@@ -91,7 +93,7 @@ final class UserRegisterServiceTest extends DatabaseTestCase
         $this->expectException(UserAlreadyExistsException::class);
 
         $registerUser->execute(new UserRegisterModel(
-            email: 'john@example.com',
+            email: new EmailVo('john@example.com'),
             password: 'secret123',
             fname: 'John',
             lname: 'Doe',

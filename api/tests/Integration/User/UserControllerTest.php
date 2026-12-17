@@ -11,6 +11,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserLoginResponseModel;
 use App\Application\Model\User\Read\UserPageModel;
 use App\Application\Model\User\UserLocationModel;
+use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -95,7 +96,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: 'Jane',
                 lname: 'Smith',
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 location: new UserLocationModel(city: 'Berlin'),
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -117,7 +118,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: 'Hacked',
                 lname: $otherUser->getLname(),
-                email: $otherUser->getEmail()->toString(),
+                email: $otherUser->getEmail(),
                 avatarFileId: $otherUser->getAvatarFileId(),
             ))->toArray(),
             server: $this->demoAuthorizedServer(),
@@ -139,7 +140,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: 'taken@example.com',
+                email: new EmailVo('taken@example.com'),
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
             server: $this->demoAuthorizedServer(),
@@ -160,7 +161,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -174,7 +175,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             'POST',
             '/api/auth/login',
             (new UserLoginModel(
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 password: 'new-secret123',
             ))->toArray(),
         );
@@ -191,7 +192,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             'POST',
             '/api/auth/login',
             (new UserLoginModel(
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 password: 'secret123',
             ))->toArray(),
         );
@@ -204,7 +205,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 password: 'new-secret123',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -238,7 +239,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 password: '12345',
                 avatarFileId: $this->demoUser->getAvatarFileId(),
             ))->toArray(),
@@ -260,7 +261,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             (new UserUpdateModel(
                 fname: $this->demoUser->getFname(),
                 lname: $this->demoUser->getLname(),
-                email: $this->demoUser->getEmail()->toString(),
+                email: $this->demoUser->getEmail(),
                 avatarFileId: UidUtils::nil(),
             ))->toArray(),
             server: $this->demoAuthorizedServer(),

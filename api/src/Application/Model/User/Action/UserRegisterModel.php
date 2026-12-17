@@ -7,24 +7,28 @@ namespace App\Application\Model\User\Action;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Utils\Wire\InputAssertUtils;
+use App\Application\ValueObject\Common\EmailVo;
+use App\Application\ValueObject\Common\PhoneVo;
 
 final readonly class UserRegisterModel implements ArrayableModelInterface
 {
     public function __construct(
-        public string $email,
+        public EmailVo $email,
         public string $password,
         public ?string $fname = null,
         public ?string $lname = null,
         public ?UserLocationModel $location = null,
-        public ?string $phone = null,
+        public ?PhoneVo $phone = null,
     ) {
     }
 
     /** @param array<string, mixed> $data */
     public static function fromArray(array $data): static
     {
+        $phone = InputAssertUtils::optionalString($data['phone'] ?? null, 'phone');
+
         return new self(
-            email: InputAssertUtils::requiredString($data['email'] ?? null, 'email'),
+            email: new EmailVo(InputAssertUtils::requiredString($data['email'] ?? null, 'email')),
             password: InputAssertUtils::requiredPassword($data['password'] ?? null, 'password'),
             fname: InputAssertUtils::optionalString($data['fname'] ?? null, 'fname'),
             lname: InputAssertUtils::optionalString($data['lname'] ?? null, 'lname'),
@@ -33,7 +37,7 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
                 'location',
                 UserLocationModel::fromArray(...),
             ),
-            phone: InputAssertUtils::optionalString($data['phone'] ?? null, 'phone'),
+            phone: $phone !== null ? new PhoneVo($phone) : null,
         );
     }
 
@@ -41,12 +45,12 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
     public function toArray(): array
     {
         return [
-            'email' => $this->email,
+            'email' => $this->email->toString(),
             'password' => $this->password,
             'fname' => $this->fname,
             'lname' => $this->lname,
             'location' => $this->location?->toArray(),
-            'phone' => $this->phone,
+            'phone' => $this->phone?->toString(),
         ];
     }
 }

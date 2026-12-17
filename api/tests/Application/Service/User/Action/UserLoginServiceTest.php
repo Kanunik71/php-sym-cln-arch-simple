@@ -7,6 +7,7 @@ namespace App\Tests\Application\Service\User\Action;
 use App\Application\Exception\User\InvalidCredentialsException;
 use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Service\User\Action\UserLoginService;
+use App\Application\ValueObject\Common\EmailVo;
 use App\Tests\DatabaseTestCase;
 
 final class UserLoginServiceTest extends DatabaseTestCase
@@ -16,7 +17,7 @@ final class UserLoginServiceTest extends DatabaseTestCase
         $this->bed->createUser(email: 'john@example.com', password: 'secret123');
 
         $result = $this->bed->get(UserLoginService::class)->execute(
-            new UserLoginModel(email: 'john@example.com', password: 'secret123'),
+            new UserLoginModel(email: new EmailVo('john@example.com'), password: 'secret123'),
         );
 
         $this->assertNotEmpty($result->token);
@@ -32,7 +33,7 @@ final class UserLoginServiceTest extends DatabaseTestCase
         $this->expectException(InvalidCredentialsException::class);
 
         $this->bed->get(UserLoginService::class)->execute(
-            new UserLoginModel(email: 'john@example.com', password: 'wrong-password'),
+            new UserLoginModel(email: new EmailVo('john@example.com'), password: 'wrong-password'),
         );
     }
 
@@ -41,7 +42,7 @@ final class UserLoginServiceTest extends DatabaseTestCase
         $this->expectException(InvalidCredentialsException::class);
 
         $this->bed->get(UserLoginService::class)->execute(
-            new UserLoginModel(email: 'nobody@example.com', password: 'secret123'),
+            new UserLoginModel(email: new EmailVo('nobody@example.com'), password: 'secret123'),
         );
     }
 }
