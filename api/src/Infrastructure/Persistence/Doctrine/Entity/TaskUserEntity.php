@@ -10,10 +10,14 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'task_users')]
+#[ORM\Table(name: self::TABLE)]
 #[ORM\UniqueConstraint(name: 'UNIQ_TASK_USER', columns: ['task_id', 'user_id'])]
 class TaskUserEntity
 {
+    public const TABLE = 'task_users';
+    public const COLUMN_ID = 'id';
+    public const COLUMN_TASK_ID = 'task_id';
+
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
     public const FIELD_TASK = 'task';

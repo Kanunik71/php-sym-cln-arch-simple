@@ -46,6 +46,9 @@ services:
     App\Application\Port\Asset\AssetTaskLinkInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineAssetTaskLink
 
+    App\Application\Port\Asset\AssetImageLinkInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineAssetImageLink
+
     App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineTaskGroupTaskLink
 

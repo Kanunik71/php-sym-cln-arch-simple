@@ -21,4 +21,4 @@ The API SHALL при прикреплении файла к ассету или 
 
 - Состав файла — в [files](../spec.md); привязка к ассету — в [assets/images](../../assets/images/spec.md); обновление профиля — в [users/update](../../users/update/spec.md).
 - Реализация: повышение — только `UPDATE` статуса на `Permanent` в существующей транзакции; `storageKey` иммутабелен (`files/{id}`), объект в storage не перемещается.
-- Источники: `api/src/Application/Service/File/Lifecycle/FileLifecycleService.php`, `api/src/Application/Policy/File/AttachFilePolicy.php`, `api/tests/Application/Service/File/Action/FileUploadTmpServiceTest.php`.
+- Источники: `api/src/Application/Service/Asset/Action/AssetCreateService.php`, `api/src/Application/Service/Asset/Action/AssetUpdateService.php`, `api/src/Application/Service/User/Action/UserUpdateService.php`, `api/src/Application/Policy/File/AttachFilePolicy.php`, `api/tests/Application/Service/File/Action/FileUploadTmpServiceTest.php`.

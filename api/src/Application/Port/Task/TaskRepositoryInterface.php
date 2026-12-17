@@ -48,6 +48,16 @@ interface TaskRepositoryInterface
     public function listUsersByTaskIds(array $taskIds): array;
 
     /**
+     * Locks existing task_users rows of the given tasks FOR KEY SHARE (blocks
+     * their deletion until commit) and returns the membership snapshot.
+     *
+     * @param list<string> $taskIds
+     *
+     * @return array<string, list<TaskUserModel>> map keyed by task id; an open task maps to an empty list
+     */
+    public function lockUsersForKeyShareByTaskIds(array $taskIds): array;
+
+    /**
      * @param list<string> $ids
      *
      * @return array<string, TaskStatusEnum>

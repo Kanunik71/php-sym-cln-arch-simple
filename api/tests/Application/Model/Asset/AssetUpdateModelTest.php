@@ -6,22 +6,21 @@ namespace App\Tests\Application\Model\Asset;
 
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Shared\Utils\UidUtils;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class AssetUpdateModelTest extends TestCase
 {
-    public function testRejectsDuplicateImageFileIds(): void
+    public function testNormalizesDuplicateImageFileIdsKeepingFirstOccurrenceOrder(): void
     {
-        $fileId = UidUtils::generateString();
+        $first = UidUtils::generateString();
+        $second = UidUtils::generateString();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Field "imageFileIds" must not contain duplicates.');
-
-        AssetUpdateModel::fromArray([
+        $model = AssetUpdateModel::fromArray([
             'name' => 'Laptop',
             'price' => 999.99,
-            'imageFileIds' => [$fileId, $fileId],
+            'imageFileIds' => [$first, $second, $first],
         ]);
+
+        self::assertSame([$first, $second], $model->imageFileIds);
     }
 }

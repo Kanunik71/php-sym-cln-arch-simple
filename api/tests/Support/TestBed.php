@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Application\Model\User\UserModel;
+use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\File\FileRepositoryInterface;
@@ -53,6 +54,8 @@ final class TestBed
 
     private AssetTaskLinkInterface $assetTaskLinks;
 
+    private AssetImageLinkInterface $assetImageLinks;
+
     private TaskGroupTaskLinkInterface $taskGroupTaskLinks;
 
     private PasswordHasherInterface $passwordHasher;
@@ -73,6 +76,7 @@ final class TestBed
         $this->files = ContainerUtils::get($container, FileRepositoryInterface::class);
         $this->taskGroups = ContainerUtils::get($container, TaskGroupRepositoryInterface::class);
         $this->assetTaskLinks = ContainerUtils::get($container, AssetTaskLinkInterface::class);
+        $this->assetImageLinks = ContainerUtils::get($container, AssetImageLinkInterface::class);
         $this->taskGroupTaskLinks = ContainerUtils::get($container, TaskGroupTaskLinkInterface::class);
         $this->passwordHasher = ContainerUtils::get($container, PasswordHasherInterface::class);
     }

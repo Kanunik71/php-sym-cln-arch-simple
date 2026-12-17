@@ -36,6 +36,21 @@ final class ArrayUtils
     }
 
     /**
+     * Drops duplicates silently, keeping the order of the first occurrence.
+     *
+     * The standard normalization for `uuid[]` fields on Model construction:
+     * Application never sees duplicate ids.
+     *
+     * @param list<string> $items
+     *
+     * @return list<string>
+     */
+    public static function uniquePreservingOrder(array $items): array
+    {
+        return array_values(array_unique($items));
+    }
+
+    /**
      * Canonical list: no duplicates, in a deterministic order.
      *
      * The same set of values yields the same list — the message payload

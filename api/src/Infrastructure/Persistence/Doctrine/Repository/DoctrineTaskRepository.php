@@ -12,6 +12,7 @@ use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
@@ -116,6 +117,32 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         }
 
         return $usersByTaskId;
+    }
+
+    public function lockUsersForKeyShareByTaskIds(array $taskIds): array
+    {
+        if ($taskIds === []) {
+            return [];
+        }
+
+        $taskIds = array_values(array_unique($taskIds));
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskIds, $platform, 'taskId');
+
+        $sql = strtr(
+            'SELECT {id} FROM {table} WHERE {task} IN ({placeholders}) ORDER BY {id} FOR KEY SHARE',
+            [
+                '{id}' => TaskUserEntity::COLUMN_ID,
+                '{table}' => TaskUserEntity::TABLE,
+                '{task}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{placeholders}' => implode(', ', $placeholders),
+            ],
+        );
+
+        $connection->fetchFirstColumn($sql, $params, $types);
+
+        return $this->listUsersByTaskIds($taskIds);
     }
 
     public function listStatusesByIds(array $ids): array

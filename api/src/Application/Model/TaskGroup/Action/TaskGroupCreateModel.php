@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace App\Application\Model\TaskGroup\Action;
 
 use App\Application\Model\Common\ArrayableModelInterface;
+use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Wire\InputAssertUtils;
 
 final readonly class TaskGroupCreateModel implements ArrayableModelInterface
 {
+    /** @var list<string> */
+    public array $taskIds;
+
     /**
      * @param list<string> $taskIds
      */
     public function __construct(
         public string $name,
-        public array $taskIds = [],
+        array $taskIds = [],
     ) {
+        $this->taskIds = ArrayUtils::uniquePreservingOrder($taskIds);
     }
 
     /** @param array<string, mixed> $data */

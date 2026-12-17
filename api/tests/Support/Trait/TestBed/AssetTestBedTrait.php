@@ -6,6 +6,7 @@ namespace App\Tests\Support\Trait\TestBed;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Asset\AssetModel;
+use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
@@ -17,6 +18,11 @@ trait AssetTestBedTrait
     public function assetRepository(): AssetRepositoryInterface
     {
         return $this->assets;
+    }
+
+    public function assetImageLink(): AssetImageLinkInterface
+    {
+        return $this->assetImageLinks;
     }
 
     /**
@@ -36,18 +42,25 @@ trait AssetTestBedTrait
         array $imageFileIds = [],
     ): AssetModel {
         $now = $createdAt ?? new DateTimeImmutable();
-        $saved = $this->run(fn (): AssetModel => $this->assets->save(
-            new AssetModel(
-                id: $id ?? UidUtils::generateString(),
-                name: $name,
-                price: new MoneyVo($price),
-                type: $type,
-                ownerId: $ownerId,
-                createdAt: $now,
-                updatedAt: $now,
-            ),
-            imageFileIds: $imageFileIds,
-        ));
+        $saved = $this->run(function () use ($id, $name, $price, $type, $ownerId, $now, $imageFileIds): AssetModel {
+            $saved = $this->assets->save(
+                new AssetModel(
+                    id: $id ?? UidUtils::generateString(),
+                    name: $name,
+                    price: new MoneyVo($price),
+                    type: $type,
+                    ownerId: $ownerId,
+                    createdAt: $now,
+                    updatedAt: $now,
+                ),
+            );
+
+            if ($imageFileIds !== []) {
+                $this->assetImageLink()->replace($saved->id, $imageFileIds);
+            }
+
+            return $saved;
+        });
 
         if ($taskIds !== []) {
             $this->run(function () use ($saved, $taskIds): void {

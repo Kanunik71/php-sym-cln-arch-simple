@@ -26,11 +26,11 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
     ) {
     }
 
-    public function save(AssetModel $asset, ?array $imageFileIds = null): AssetModel
+    public function save(AssetModel $asset): AssetModel
     {
         $entity = $this->assetEntityFetcher->findViewById($asset->id);
 
-        $entity = $this->assetMapper->toEntity($asset, $entity, $imageFileIds);
+        $entity = $this->assetMapper->toEntity($asset, $entity);
         $this->entityManager->persist($entity);
 
         return $this->assetMapper->toModel($entity);

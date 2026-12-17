@@ -33,6 +33,18 @@ interface FileRepositoryInterface
     public function lockForUpdateByIds(array $ids): array;
 
     /**
+     * Pessimistic key-share row lock FOR KEY SHARE inside the current
+     * transaction: the file is only referenced; ordinary updates are not
+     * blocked, but delete/PK update waits. Missing ids are absent from the
+     * result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, FileModel> map keyed by file id
+     */
+    public function lockForKeyShareByIds(array $ids): array;
+
+    /**
      * Atomically deletes one batch of expired Temporary files; rows that became
      * Permanent or were deleted concurrently are re-checked by the DELETE predicate.
      *

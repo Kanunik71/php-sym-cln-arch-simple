@@ -8,11 +8,15 @@ use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
+use App\Application\Policy\File\AttachFilePolicy;
+use App\Application\Policy\Task\TaskAccessPolicy;
+use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
+use App\Application\Port\File\FileRepositoryInterface;
+use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
-use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -20,8 +24,12 @@ use DateTimeImmutable;
 final readonly class AssetCreateService
 {
     public function __construct(
-        private TaskReferenceService $taskReferenceService,
+        private TaskAccessPolicy $taskAccessPolicy,
+        private AttachFilePolicy $attachFilePolicy,
+        private TaskRepositoryInterface $taskRepository,
+        private FileRepositoryInterface $fileRepository,
         private AssetRepositoryInterface $assetRepository,
+        private AssetImageLinkInterface $assetImageLink,
         private AssetTaskLinkInterface $assetTaskLink,
         private FileLifecycleService $fileLifecycleService,
         private TransactionManagerInterface $transactionManager,
@@ -32,18 +40,7 @@ final readonly class AssetCreateService
     {
         $taskIds = $taskId === null ? $model->taskIds : [$taskId];
 
-        return $this->process($model, $taskIds, $taskId, $userId);
-    }
-
-    /**
-     * @param list<string> $taskIds
-     */
-    private function process(
-        AssetCreateModel $model,
-        array $taskIds,
-        ?string $routeTaskId,
-        string $userId,
-    ): AssetViewModel {
+        // PREPARE: no DB state, no locks.
         $now = new DateTimeImmutable();
         $asset = new AssetModel(
             id: UidUtils::generateString(),
@@ -56,12 +53,33 @@ final readonly class AssetCreateService
         );
 
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $model, $routeTaskId, $userId): AssetModel {
-                $this->taskReferenceService->lockForUpdateAndAssertAccessible($taskIds, $routeTaskId, $userId);
-                $this->fileLifecycleService->promoteAttachedFiles($model->imageFileIds, $userId);
+            function () use ($asset, $taskIds, $taskId, $model, $userId): AssetModel {
+                // --- LOCK ---
+                $tasksById = $this->taskRepository->lockForKeyShareByIds($taskIds);
+                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds($taskIds);
 
-                $saved = $this->assetRepository->save($asset, imageFileIds: $model->imageFileIds);
+                // --- CHECK ---
+                $this->taskAccessPolicy->assertTasksAccessible(
+                    $taskIds,
+                    $tasksById,
+                    $usersByTaskId,
+                    $taskId,
+                    $userId,
+                );
+
+                $filesById = $this->fileRepository->lockForKeyShareByIds($model->imageFileIds);
+
+                $this->attachFilePolicy->assertCanAttachFiles(
+                    $model->imageFileIds,
+                    $filesById,
+                    $userId,
+                );
+
+                // --- MUTATE ---
+                $saved = $this->assetRepository->save($asset);
+                $this->assetImageLink->replace($saved->id, $model->imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
+                $this->fileLifecycleService->promote($filesById);
 
                 return $saved;
             },

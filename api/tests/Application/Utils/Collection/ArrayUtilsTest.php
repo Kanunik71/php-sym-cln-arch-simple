@@ -41,6 +41,11 @@ final class ArrayUtilsTest extends TestCase
         $this->assertSame([], ArrayUtils::valuesMap([], static fn (mixed $item): mixed => $item));
     }
 
+    public function testUniquePreservingOrderDropsDuplicatesKeepingFirstOrder(): void
+    {
+        $this->assertSame(['b', 'a', 'c'], ArrayUtils::uniquePreservingOrder(['b', 'a', 'b', 'c', 'a']));
+    }
+
     public function testUniqueSortedRemovesDuplicatesAndSorts(): void
     {
         $this->assertSame(['a', 'b', 'c'], ArrayUtils::uniqueSorted(['c', 'a', 'b', 'a']));

@@ -59,6 +59,14 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($ids));
     }
 
+    public function lockForKeyShareByIds(array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        sort($ids, SORT_STRING);
+
+        return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForKeyShareByIds($ids));
+    }
+
     public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): array
     {
         if ($limit < 1) {

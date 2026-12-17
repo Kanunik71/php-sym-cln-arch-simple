@@ -4,29 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Model\Asset;
 
+use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Shared\Utils\UidUtils;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class AssetCreateModelTest extends TestCase
 {
-    public function testRejectsDuplicateImageFileIds(): void
+    public function testNormalizesDuplicateImageFileIdsKeepingFirstOccurrenceOrder(): void
     {
-        $fileId = UidUtils::generateString();
+        $first = UidUtils::generateString();
+        $second = UidUtils::generateString();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Field "imageFileIds" must not contain duplicates.');
-
-        AssetCreateModel::fromArray([
+        $model = AssetCreateModel::fromArray([
             'name' => 'Laptop',
             'price' => 999.99,
             'type' => 'Physical',
-            'imageFileIds' => [$fileId, $fileId],
+            'imageFileIds' => [$first, $second, $first],
         ]);
+
+        self::assertSame([$first, $second], $model->imageFileIds);
     }
 
-    public function testAllowsDuplicateTaskIds(): void
+    public function testNormalizesDuplicateTaskIds(): void
     {
         $taskId = UidUtils::generateString();
 
@@ -37,6 +37,23 @@ final class AssetCreateModelTest extends TestCase
             'taskIds' => [$taskId, $taskId],
         ]);
 
-        self::assertSame([$taskId, $taskId], $model->taskIds);
+        self::assertSame([$taskId], $model->taskIds);
+    }
+
+    public function testConstructorNormalizesDuplicateIds(): void
+    {
+        $fileId = UidUtils::generateString();
+        $taskId = UidUtils::generateString();
+
+        $model = new AssetCreateModel(
+            name: 'Laptop',
+            price: 999.99,
+            type: AssetTypeEnum::Physical,
+            taskIds: [$taskId, $taskId],
+            imageFileIds: [$fileId, $fileId],
+        );
+
+        self::assertSame([$taskId], $model->taskIds);
+        self::assertSame([$fileId], $model->imageFileIds);
     }
 }

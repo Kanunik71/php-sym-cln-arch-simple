@@ -5,34 +5,32 @@ declare(strict_types=1);
 namespace App\Application\Model\Asset\Action;
 
 use App\Application\Model\Common\ArrayableModelInterface;
+use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Wire\InputAssertUtils;
-use InvalidArgumentException;
 
 final readonly class AssetUpdateModel implements ArrayableModelInterface
 {
+    /** @var list<string> */
+    public array $imageFileIds;
+
     /**
      * @param list<string> $imageFileIds
      */
     public function __construct(
         public string $name,
         public float $price,
-        public array $imageFileIds = [],
+        array $imageFileIds = [],
     ) {
+        $this->imageFileIds = ArrayUtils::uniquePreservingOrder($imageFileIds);
     }
 
     /** @param array<string, mixed> $data */
     public static function fromArray(array $data): static
     {
-        $imageFileIds = InputAssertUtils::optionalUuidList($data['imageFileIds'] ?? null, 'imageFileIds') ?? [];
-
-        if (count($imageFileIds) !== count(array_unique($imageFileIds))) {
-            throw new InvalidArgumentException('Field "imageFileIds" must not contain duplicates.');
-        }
-
         return new self(
             name: InputAssertUtils::requiredString($data['name'] ?? null, 'name'),
             price: InputAssertUtils::requiredFloat($data['price'] ?? null, 'price'),
-            imageFileIds: $imageFileIds,
+            imageFileIds: InputAssertUtils::optionalUuidList($data['imageFileIds'] ?? null, 'imageFileIds') ?? [],
         );
     }
 

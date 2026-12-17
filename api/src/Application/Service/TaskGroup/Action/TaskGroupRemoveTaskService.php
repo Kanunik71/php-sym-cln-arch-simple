@@ -9,17 +9,19 @@ use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
+use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 
 final readonly class TaskGroupRemoveTaskService
 {
     public function __construct(
-        private TaskReferenceService $taskReferenceService,
+        private TaskAccessPolicy $taskAccessPolicy,
+        private TaskRepositoryInterface $taskRepository,
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
@@ -36,16 +38,27 @@ final readonly class TaskGroupRemoveTaskService
     ): TaskGroupViewModel {
         $taskGroup = $this->transactionManager->run(
             function () use ($userId, $taskId, $taskGroupId, $removeTaskId): TaskGroupModel {
-                $this->taskReferenceService->lockForUpdateAndAssertAccessible([$taskId], $taskId, $userId);
-
+                // --- LOCK ---
+                $tasksById = $this->taskRepository->lockForKeyShareByIds([$taskId]);
+                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds([$taskId]);
                 $taskGroup = $this->taskGroupRepository->lockForKeyShareByIds([$taskGroupId])[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
+
+                // --- CHECK ---
+                $this->taskAccessPolicy->assertTasksAccessible(
+                    [$taskId],
+                    $tasksById,
+                    $usersByTaskId,
+                    $taskId,
+                    $userId,
+                );
                 $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
                 $this->taskGroupAccessPolicy->assertContainsTask(
                     $taskGroupId,
                     $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
                 );
 
+                // --- MUTATE ---
                 if (!$this->taskGroupTaskLink->contains($taskGroupId, $removeTaskId)) {
                     return $taskGroup;
                 }

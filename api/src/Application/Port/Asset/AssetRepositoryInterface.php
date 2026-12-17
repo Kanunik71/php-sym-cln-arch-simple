@@ -13,15 +13,12 @@ use App\Application\Model\Common\PaginationModel;
 /**
  * Asset aggregate persistence.
  *
- * AssetModel mirrors assets row scalars only; image files are owned children
- * passed on save. Task links are a separate association — see AssetTaskLinkInterface.
+ * AssetModel mirrors assets row scalars only; image links live behind
+ * AssetImageLinkInterface and task links behind AssetTaskLinkInterface.
  */
 interface AssetRepositoryInterface
 {
-    /**
-     * @param list<string>|null $imageFileIds null = leave existing files unchanged
-     */
-    public function save(AssetModel $asset, ?array $imageFileIds = null): AssetModel;
+    public function save(AssetModel $asset): AssetModel;
 
     public function findById(string $id): ?AssetModel;
 

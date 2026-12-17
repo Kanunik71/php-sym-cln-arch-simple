@@ -38,5 +38,5 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
 - Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `400`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
 - Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
-- Реализация: повторяющиеся `taskIds` не отбрасываются — в БД связь хранится один раз, но в ответе `taskIds` задача присутствует столько раз, сколько указано в запросе.
+- Реализация: повторяющиеся `taskIds`/`imageFileIds` тихо нормализуются конструктором модели (`ArrayUtils::uniquePreservingOrder`) — уникальные id в порядке первого вхождения; в БД связь хранится один раз, дубликат не является ошибкой `400`.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/Service/Asset/Action/AssetCreateService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

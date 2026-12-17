@@ -104,6 +104,7 @@ Application/
 - Наружу из Action/Query — **только response Model \| void**. Persistence
   `*Model` — внутренний факт, вход репозитория, а не JSON ответа.
 - Action: Policy → собрать/изменить Model → persist → Service → response Model.
+  Форма write-UseCase — паттерн фаз ниже.
 - Query не имеет side effects; чтение и маппинг — вся его работа.
 - Service не вызывается контроллером напрямую: его зовёт Action/Query,
   Console или `*MessageHandler`.
@@ -127,6 +128,40 @@ $repo->save($model);
 **list ≠ query.** `list` — простой список без критериев; фильтры, сортировка и
 пагинация — отдельный use case поиска. Расширять `list` фильтрами нельзя:
 иначе появляются два места, где живёт выборка.
+
+### Паттерн write-UseCase: PREPARE → LOCK → CHECK → MUTATE → PRESENT
+
+Тело write-UseCase читается сверху вниз как плоский сценарий: шаги не прячут
+в себе лок другого агрегата и не смешивают фазы. Эталон —
+`AssetCreateService`, `AssetUpdateService`, `UserUpdateService`.
+
+1. **PREPARE** — до `transactionManager->run()`, без DB-состояния и локов:
+   разбор/проверки полей запроса (`PasswordPolicy`), value objects, `id`,
+   время, дорогие вычисления (хеширование пароля), проверки по одним id
+   (`assertCanUpdate`). Всё, что не зависит от залоченного состояния, живёт
+   здесь.
+2. **TRANSACTION** — ровно один `transactionManager->run()` на write-UseCase:
+   - **LOCK** — все блокировки одним блоком в начале, в глобальном порядке
+     `users → tasks → task_groups → assets → files` (внутри типа — по id,
+     репозиторий сортирует сам). Режим лока по назначению: строку меняем/
+     удаляем — `lockForUpdateByIds` (`FOR UPDATE`); только ссылаемся (не дать
+     удалить) — `lockForKeyShareByIds` (`FOR KEY SHARE`), который блокирует
+     `DELETE`/смену PK и конфликтует с `FOR UPDATE` писателей. Идемпотентную
+     мутацию (`promote` временного файла: уже `Permanent` — no-op) допустимо
+     выполнять под `FOR KEY SHARE`. Существование проверяется сразу после лока
+     (`forResource` / `forPayload`), никаких проверок «до лока» как источника
+     истины.
+   - **CHECK** — Policy по уже залоченным фактам, до первой мутации; Policy не
+     делает I/O, UseCase передаёт ей факты (например, `existsByEmail`,
+     `isReferenced`).
+   - **MUTATE** — только `persist`/`remove`, link-адаптеры, outbox-интенты;
+     без I/O наружу, кеша и хеширования. `flush`/`commit` — в конце `run()`.
+3. **PRESENT** — после commit: `findView` + mapper, best-effort кеш.
+
+Между шагами в `run()` — только локальные вычисления; новые локи после первой
+мутации запрещены. Если логика переиспользуется — выносится отдельный
+однофазный шаг (например, «лок + проверка» одного агрегата), а не сервис-сценарий
+с несколькими фазами.
 
 ---
 
@@ -162,6 +197,9 @@ $repo->save($model);
   фильтра, направления сортировки).
 - Нетипизированный `array` в полях Model допустим только на wire-границе
   (см. «Границы типизации»).
+- `uuid[]`-поля нормализуются в конструкторе модели (`ArrayUtils::uniquePreservingOrder`):
+  дубликаты тихо отбрасываются, порядок первых вхождений сохраняется; ошибка
+  `400` только за формат элемента. Application дубликаты не обрабатывает.
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —
@@ -212,9 +250,10 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 
 - Контракт к внешнему миру — только `Application/Port/`, реализация — Infrastructure.
 - Один `*RepositoryInterface` на агрегат: persist, lookup, search.
-- Межагрегатные M2M-связи — отдельный порт (`*TaskLinkInterface`), а не `save` агрегата:
-  `replace(taskIds)` задаёт полный набор связей, `attach`/`detach` — идемпотентные
-  операции над одной связью.
+- Межагрегатные M2M-связи — отдельный порт (`AssetImageLinkInterface`,
+  `AssetTaskLinkInterface`, `TaskGroupTaskLinkInterface`), а не `save` агрегата:
+  `replace(ids)` задаёт полный набор связей, `attach`/`detach` — идемпотентные
+  операции над одной связью. В UseCase любая связь — явный шаг `link->replace`.
 - Lookup по id — `findById(): ?Model`; read-модели — `findView()` / `findDetail()`
   тоже nullable: «не найдено» — это `null`, а смысл отказа (404 для ресурса
   маршрута, 400 для ссылки из тела, 500 для инварианта после записи) выбирает

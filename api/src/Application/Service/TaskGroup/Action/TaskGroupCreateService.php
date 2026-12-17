@@ -9,16 +9,18 @@ use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
+use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\Task\Lifecycle\TaskReferenceService;
 
 final readonly class TaskGroupCreateService
 {
     public function __construct(
-        private TaskReferenceService $taskReferenceService,
+        private TaskAccessPolicy $taskAccessPolicy,
+        private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxRepositoryInterface $outbox,
@@ -38,8 +40,20 @@ final readonly class TaskGroupCreateService
 
         $savedTaskGroup = $this->transactionManager->run(
             function () use ($taskGroup, $taskIds, $taskId, $userId): TaskGroupModel {
-                $this->taskReferenceService->lockForUpdateAndAssertAccessible($taskIds, $taskId, $userId);
+                // --- LOCK ---
+                $tasksById = $this->taskRepository->lockForKeyShareByIds($taskIds);
+                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds($taskIds);
 
+                // --- CHECK ---
+                $this->taskAccessPolicy->assertTasksAccessible(
+                    $taskIds,
+                    $tasksById,
+                    $usersByTaskId,
+                    $taskId,
+                    $userId,
+                );
+
+                // --- MUTATE ---
                 $saved = $this->taskGroupRepository->save($taskGroup);
                 $this->taskGroupTaskLink->replace($saved->id, $taskIds);
 

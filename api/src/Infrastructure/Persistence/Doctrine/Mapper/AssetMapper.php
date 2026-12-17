@@ -11,8 +11,6 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
-use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
-use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
@@ -144,29 +142,12 @@ final readonly class AssetMapper
         );
     }
 
-    /**
-     * @param list<string>|null $imageFileIds
-     */
     public function toEntity(
         AssetModel $asset,
         ?AssetEntity $entity = null,
-        ?array $imageFileIds = null,
     ): AssetEntity {
         $entity ??= new AssetEntity();
         $entity->setId(Uuid::fromString($asset->id));
-
-        if ($imageFileIds !== null) {
-            $entity->getAssetFiles()->clear();
-
-            foreach ($imageFileIds as $position => $fileId) {
-                $assetFile = new AssetFileEntity();
-                $assetFile
-                    ->setAsset($entity)
-                    ->setFile($this->entityReference->getReference(FileEntity::class, Uuid::fromString($fileId)))
-                    ->setPosition($position);
-                $entity->getAssetFiles()->add($assetFile);
-            }
-        }
 
         $entity
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($asset->ownerId)))

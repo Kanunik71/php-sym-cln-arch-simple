@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\File;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -96,6 +97,33 @@ final readonly class FileEntityFetcher
             ->getResult();
 
         return $entities;
+    }
+
+    /**
+     * Locks the given file rows FOR KEY SHARE inside the current transaction
+     * (blocks delete/PK update, allows ordinary updates), ordered by id.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<FileEntity>
+     */
+    public function lockForKeyShareByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        DoctrineLockUtils::lockForKeyShare(
+            $this->entityManager,
+            FileEntity::TABLE,
+            FileEntity::COLUMN_ID,
+            $ids,
+        );
+
+        $ids = array_values(array_unique($ids));
+        sort($ids, SORT_STRING);
+
+        return $this->listByIds($ids);
     }
 
     /** @return list<FileEntity> */
