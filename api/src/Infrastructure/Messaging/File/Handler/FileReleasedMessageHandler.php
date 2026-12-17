@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Messaging\File\Handler;
 
 use App\Application\Event\File\FileReleasedEvent;
-use App\Application\Service\File\Lifecycle\FileReleaseService;
+use App\Application\Service\File\Action\FileReleaseService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]

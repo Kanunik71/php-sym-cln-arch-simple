@@ -18,4 +18,4 @@ The API SHALL предоставлять `app:task-groups:recalculate <id>` дл
 ## Notes
 
 - Правила вычисления статуса и lock пересчёта — в [status](../status/spec.md); планировщик — в [async](../../async/spec.md).
-- Источники: `api/src/Presentation/Console/TaskGroup/RecalculateTaskGroupsConsole.php`, `api/src/Application/Service/TaskGroup/Lifecycle/TaskGroupRecalculateService.php`.
+- Источники: `api/src/Presentation/Console/TaskGroup/RecalculateTaskGroupsConsole.php`, `api/src/Application/Service/TaskGroup/Action/TaskGroupRecalculateService.php`.

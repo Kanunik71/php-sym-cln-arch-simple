@@ -11,14 +11,15 @@ use PHPUnit\Framework\TestCase;
 /**
  * The Application entry boundary and the cross-layer dependency boundary.
  *
- * Use cases are `Action` and `Query`: they are called from a Controller and from
- * another Action/Query. Everything else under `Application/Service/**` is a Service
- * (a reusable step): it runs no Policy, builds no response Model, opens no
- * transaction, and is not called from a use case. Names of the other subfolders
- * (`Lifecycle`, `Auth`, `Common`, new ones) do not define a role — they are navigation.
+ * Use cases are `Action` and `Query`: they are called from a Controller, another
+ * Action/Query, or a job (Console, MessageHandler). Everything else under
+ * `Application/Service/**` is a Service (a reusable step): it runs no Policy,
+ * builds no response Model, opens no transaction, and is not called from a use
+ * case. Names of the other subfolders (`Lifecycle`, `Auth`, `Common`, new ones)
+ * do not define a role — they are navigation.
  *
- * Jobs (Console, MessageHandler) enter a Service directly: they have no actor,
- * Policy, or response Model.
+ * Jobs have no actor, Policy, or response Model, but may enter a use case
+ * directly; a batch use case opens one short transaction per batch.
  *
  * A Policy reads no data: a use case loads it and passes facts to the Policy.
  *
@@ -34,17 +35,6 @@ final class ArchitectureTest extends TestCase
     private const SOURCE_ROOT = __DIR__.'/../../src';
 
     private const SERVICE_NAMESPACE = 'App\\Application\\Service\\';
-
-    /**
-     * Services entered by a job (Console / MessageHandler) that process data in
-     * batches: the job unit opens one transaction per batch. A use case still
-     * owns a single transaction.
-     */
-    private const JOB_UNIT_SERVICES = [
-        'App\\Application\\Service\\File\\Lifecycle\\FileCleanupTmpService',
-        'App\\Application\\Service\\Outbox\\OutboxRelayService',
-        'App\\Application\\Service\\TaskGroup\\Lifecycle\\TaskGroupRecalculationService',
-    ];
 
     /** Repository writes an entry point must wrap in a transaction. */
     private const MUTATION_PATTERNS = [
@@ -91,15 +81,6 @@ final class ArchitectureTest extends TestCase
         );
     }
 
-    public function testJobEntersThroughService(): void
-    {
-        self::assertNoImports(
-            from: self::isJobEntry(...),
-            to: self::isUseCase(...),
-            message: 'Console/MessageHandler must enter through a Service: a use case has a single entry (HTTP).',
-        );
-    }
-
     public function testCollaboratorsDoNotDependOnUseCase(): void
     {
         self::assertNoImports(
@@ -131,10 +112,9 @@ final class ArchitectureTest extends TestCase
     public function testServiceDoesNotOpenTransactions(): void
     {
         self::assertNoImports(
-            from: static fn (string $class): bool => self::isService($class)
-                && !in_array($class, self::JOB_UNIT_SERVICES, true),
+            from: self::isService(...),
             to: static fn (string $class): bool => $class === TransactionManagerInterface::class,
-            message: 'Transaction boundary belongs to the entry point: Service participates in a transaction, never opens one. A job-unit Service opens one transaction per batch.',
+            message: 'Transaction boundary belongs to the use case: Service participates in a transaction, never opens one.',
         );
     }
 
@@ -180,7 +160,7 @@ final class ArchitectureTest extends TestCase
     public function testOnlyOutboxRelayDispatchesMessages(): void
     {
         $allowed = [
-            'App\\Application\\Service\\Outbox\\OutboxRelayService',
+            'App\\Application\\Service\\Outbox\\Action\\OutboxRelayService',
             'App\\Infrastructure\\Messaging\\MessengerMessageBus',
         ];
         $violations = [];
@@ -287,12 +267,6 @@ final class ArchitectureTest extends TestCase
     private static function isController(string $class): bool
     {
         return str_starts_with($class, 'App\\Presentation\\Controller\\');
-    }
-
-    private static function isJobEntry(string $class): bool
-    {
-        return str_starts_with($class, 'App\\Presentation\\Console\\')
-            || str_starts_with($class, 'App\\Infrastructure\\Messaging\\');
     }
 
     private static function isCollaborator(string $class): bool

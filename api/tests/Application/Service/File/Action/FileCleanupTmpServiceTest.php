@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Application\Service\File\Lifecycle;
+namespace App\Tests\Application\Service\File\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Enum\File\FileStatusEnum;
@@ -11,7 +11,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
-use App\Application\Service\File\Lifecycle\FileCleanupTmpService;
+use App\Application\Service\File\Action\FileCleanupTmpService;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
@@ -66,6 +66,7 @@ final class FileCleanupTmpServiceTest extends DatabaseTestCase
             $this->bed->get(TransactionManagerInterface::class),
             tmpTtlHours: 24,
             batchSize: 2,
+            batchJitterMs: 0,
         );
 
         self::assertSame(3, $cleanup->execute());

@@ -81,4 +81,11 @@ interface TaskGroupRepositoryInterface
     public function lockForKeyShareByIds(array $ids): array;
 
     public function deleteByOwnerId(string $ownerId): void;
+
+    /**
+     * Keyset batch of task groups owned by the user, ordered by id ascending.
+     *
+     * @return list<TaskGroupModel>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
 }

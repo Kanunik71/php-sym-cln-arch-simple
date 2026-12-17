@@ -102,6 +102,13 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         return $this->assetMapper->toModelArray($this->assetEntityFetcher->listByOwnerId($ownerId));
     }
 
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        return $this->assetMapper->toModelArray(
+            $this->assetEntityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        );
+    }
+
     public function listFileIds(string $assetId): array
     {
         $entity = $this->assetEntityFetcher->findViewById($assetId);

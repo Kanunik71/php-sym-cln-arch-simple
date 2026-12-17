@@ -29,5 +29,6 @@ The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `image
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
+- Реализация: `AssetUpdateModel` хранит `price` как `MoneyVo`; проверка цены и сборка новой модели ассета (`withNameAndPrice`) выполняются в PREPARE до транзакции, в транзакции — только запись.
 - Реализация: `PUT` заменяет набор изображений в одной транзакции; повышение файлов меняет только статус (`files/{id}` иммутабелен); отвязанные файлы получают `FileReleasedEvent` в outbox, `FileReleaseService` удаляет строку и пишет `storage_purge`, только если на файл не осталось ссылок. `DELETE` удаляет строки в транзакции и также пишет `FileReleasedEvent` на изображения.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Application/Service/Asset/Action/AssetUpdateService.php`, `api/src/Application/Service/Asset/Action/AssetDeleteService.php`, `api/src/Application/Service/Asset/Lifecycle/AssetLifecycleService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

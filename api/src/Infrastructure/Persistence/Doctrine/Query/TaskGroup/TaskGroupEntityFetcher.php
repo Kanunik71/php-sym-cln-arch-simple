@@ -129,6 +129,31 @@ final readonly class TaskGroupEntityFetcher
         return $entities;
     }
 
+    /**
+     * Keyset batch of task groups owned by the user, ordered by id ascending.
+     *
+     * @return list<TaskGroupEntity>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        /** @var list<TaskGroupEntity> $entities */
+        $entities = $this->baseQuery()
+            ->where(self::ALIAS.'.'.TaskGroupEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' > :cursor')
+            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
     private function baseQuery(): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()

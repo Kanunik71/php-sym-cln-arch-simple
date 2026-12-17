@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Application\Service\Outbox;
+namespace App\Tests\Application\Service\Outbox\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Enum\File\FileStatusEnum;
@@ -13,8 +13,8 @@ use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDeleteService;
-use App\Application\Service\File\Lifecycle\FileReleaseService;
-use App\Application\Service\Outbox\OutboxRelayService;
+use App\Application\Service\File\Action\FileReleaseService;
+use App\Application\Service\Outbox\Action\OutboxRelayService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;

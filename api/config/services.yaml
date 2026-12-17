@@ -13,12 +13,15 @@ parameters:
     app.outbox.retry_delay_seconds: 60
     app.outbox.retention_hours: 168
     app.outbox.lease_seconds: 300
-    app.outbox.batch_jitter_ms: 100
+    app.batch_jitter_ms: 100
     app.outbox.cleanup_batch_size: 1000
+    app.user_deletion.batch_size: 500
     scheduler_file_cleanup_cron_default: '0 3 * * *'
     app.scheduler.file_cleanup_cron: '%env(default:scheduler_file_cleanup_cron_default:SCHEDULER_FILE_CLEANUP_CRON)%'
     scheduler_refresh_token_cleanup_cron_default: '30 3 * * *'
     app.scheduler.refresh_token_cleanup_cron: '%env(default:scheduler_refresh_token_cleanup_cron_default:SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON)%'
+    scheduler_user_cleanup_cron_default: '* * * * *'
+    app.scheduler.user_cleanup_cron: '%env(default:scheduler_user_cleanup_cron_default:SCHEDULER_USER_CLEANUP_CRON)%'
     app.mailer_from_default: 'noreply@example.com'
     app.mailer_from: '%env(default:app.mailer_from_default:MAILER_FROM)%'
     app.log_mail_to_default: 'dev@example.com'
@@ -116,15 +119,50 @@ services:
     App\Application\Port\Outbox\OutboxRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
 
-    App\Application\Service\Outbox\OutboxRelayService:
+    App\Application\Service\Outbox\Action\OutboxRelayService:
         arguments:
             $batchSize: '%app.outbox.batch_size%'
             $maxAttempts: '%app.outbox.max_attempts%'
             $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
             $retentionHours: '%app.outbox.retention_hours%'
             $leaseSeconds: '%app.outbox.lease_seconds%'
-            $batchJitterMs: '%app.outbox.batch_jitter_ms%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
             $cleanupBatchSize: '%app.outbox.cleanup_batch_size%'
+
+    App\Application\Service\User\Action\UserDeletionCleanupService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\Task\Action\TaskDeleteOwnedByUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\Task\Action\TaskUnassignUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\Asset\Action\AssetDeleteOwnedByUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\File\Action\FileDeleteOwnedByUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\TaskGroup\Action\TaskGroupDeleteOwnedByUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\Service\Notification\Action\NotificationPreferenceDeleteOwnedByUserService:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Application\Port\TaskGroup\TaskGroupLockInterface:
         alias: App\Infrastructure\Lock\TaskGroupLock
@@ -171,10 +209,11 @@ services:
                 - image/webp
                 - image/gif
 
-    App\Application\Service\File\Lifecycle\FileCleanupTmpService:
+    App\Application\Service\File\Action\FileCleanupTmpService:
         arguments:
             $tmpTtlHours: '%app.file.tmp_ttl_hours%'
             $batchSize: '%app.file.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Presentation\Http\ApiExceptionSubscriber:
         arguments:
@@ -182,4 +221,4 @@ services:
 
 when@test:
     parameters:
-        app.outbox.batch_jitter_ms: 0
+        app.batch_jitter_ms: 0

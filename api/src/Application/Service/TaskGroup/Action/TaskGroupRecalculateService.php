@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Service\TaskGroup\Lifecycle;
+namespace App\Application\Service\TaskGroup\Action;
 
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 

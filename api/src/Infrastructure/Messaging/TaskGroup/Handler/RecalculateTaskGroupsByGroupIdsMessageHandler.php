@@ -6,7 +6,7 @@ namespace App\Infrastructure\Messaging\TaskGroup\Handler;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
-use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
+use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**

@@ -11,8 +11,8 @@ use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
-use App\Application\Service\Task\Lifecycle\TaskUserListService;
 use App\Application\Service\User\Action\UserDeleteService;
+use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
@@ -23,84 +23,22 @@ use RuntimeException;
 
 final class UserDeleteServiceTest extends DatabaseTestCase
 {
-    public function testDeletesOwnAccount(): void
+    public function testSoftDeletesOwnAccount(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
         $deletedUserId = $user->getId();
-
-        $deleteUser = $this->bed->get(UserDeleteService::class);
-
-        $deleteUser->execute(
-            userId: $deletedUserId,
-            currentUserId: $deletedUserId,
-        );
-
-        $this->bed->clear();
-        $this->assertNull($this->bed->findUserById($deletedUserId));
-    }
-
-    public function testDeletesOwnedAssetsTaskLinksPreferencesAndFiles(): void
-    {
-        $user = $this->bed->createUser(email: 'john@example.com');
-        $other = $this->bed->createUser(email: 'other@example.com');
-        $deletedUserId = $user->getId();
-
-        $task = $this->bed->createTask(
-            ownerId: $other->getId(),
-            name: 'Shared task',
-            users: [
-                TaskUserModel::create($deletedUserId, TaskUserStatusEnum::Initial),
-                TaskUserModel::create($other->getId(), TaskUserStatusEnum::Initial),
-            ],
-        );
-        $asset = $this->bed->createAssetForTask($task->getId(), $deletedUserId, 'Laptop', 999.99);
-        $assetId = $asset->id;
-        $taskId = $task->getId();
-
-        $this->assertNotNull(
-            $this->bed->findNotificationPreference($deletedUserId, NotificationTypeEnum::UserUpdated),
-        );
-
-        $deleteUser = $this->bed->get(UserDeleteService::class);
-
-        $deleteUser->execute(
-            userId: $deletedUserId,
-            currentUserId: $deletedUserId,
-        );
-
-        $this->bed->clear();
-
-        $this->assertNull($this->bed->findUserById($deletedUserId));
-        $this->assertNull($this->bed->findAssetById($assetId));
-        $this->assertNull(
-            $this->bed->findNotificationPreference($deletedUserId, NotificationTypeEnum::UserUpdated),
-        );
-
-        $remainingTask = $this->bed->findTaskById($taskId);
-        $this->assertNotNull($remainingTask);
-        $remainingUsers = $this->bed->taskRepository()->listUsers($remainingTask->id);
-        $this->assertFalse(TaskUserListService::has($remainingUsers, $deletedUserId));
-        $this->assertTrue(TaskUserListService::has($remainingUsers, $other->getId()));
-    }
-
-    public function testDeletesOwnedTaskGroupsAndKeepsTasks(): void
-    {
-        $user = $this->bed->createUser(email: 'john@example.com');
-        $other = $this->bed->createUser(email: 'other@example.com');
-        $task = $this->bed->createTask(ownerId: $other->getId(), name: 'Shared task');
-        $ownGroup = $this->bed->createTaskGroupForTask($task->getId(), $user->getId(), 'Own');
-        $foreignGroup = $this->bed->createTaskGroupForTask($task->getId(), $other->getId(), 'Foreign');
 
         $this->bed->get(UserDeleteService::class)->execute(
-            userId: $user->getId(),
-            currentUserId: $user->getId(),
+            userId: $deletedUserId,
+            currentUserId: $deletedUserId,
         );
 
         $this->bed->clear();
-
-        $this->assertNull($this->bed->findTaskGroupById($ownGroup->id));
-        $this->assertNotNull($this->bed->findTaskGroupById($foreignGroup->id));
-        $this->assertNotNull($this->bed->findTaskById($task->getId()));
+        $this->assertNull($this->bed->findUserById($deletedUserId));
+        $this->assertContains(
+            $deletedUserId,
+            $this->bed->userRepository()->listDeletedIdsBatch(BatchUtils::FIRST_CURSOR, 10),
+        );
     }
 
     public function testDeletesRefreshTokensAndKeepsOtherUsersTokens(): void
@@ -124,23 +62,46 @@ final class UserDeleteServiceTest extends DatabaseTestCase
         $this->assertNotNull($repository->findByHash(RefreshTokenService::hash($foreign->token)));
     }
 
-    public function testRollsBackWhenDeleteFailsMidway(): void
+    public function testKeepsUserEntitiesForBackgroundCleanup(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
         $other = $this->bed->createUser(email: 'other@example.com');
-        $userId = $user->getId();
+        $deletedUserId = $user->getId();
 
         $task = $this->bed->createTask(
             ownerId: $other->getId(),
             name: 'Shared task',
             users: [
-                TaskUserModel::create($userId, TaskUserStatusEnum::Initial),
+                TaskUserModel::create($deletedUserId, TaskUserStatusEnum::Initial),
                 TaskUserModel::create($other->getId(), TaskUserStatusEnum::Initial),
             ],
         );
-        $asset = $this->bed->createAssetForTask($task->getId(), $userId, 'Laptop', 999.99);
+        $asset = $this->bed->createAssetForTask($task->getId(), $deletedUserId, 'Laptop', 999.99);
         $assetId = $asset->id;
         $taskId = $task->getId();
+
+        $this->bed->get(UserDeleteService::class)->execute(
+            userId: $deletedUserId,
+            currentUserId: $deletedUserId,
+        );
+
+        $this->bed->clear();
+
+        $this->assertNull($this->bed->findUserById($deletedUserId));
+        $this->assertNotNull($this->bed->findAssetById($assetId));
+        $this->assertNotNull($this->bed->findTaskById($taskId));
+        $this->assertNotNull(
+            $this->bed->findNotificationPreference($deletedUserId, NotificationTypeEnum::UserUpdated),
+        );
+    }
+
+    public function testRollsBackWhenDeleteFails(): void
+    {
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $userId = $user->getId();
+        $refreshTokens = $this->bed->get(RefreshTokenService::class);
+        $issued = $this->bed->run(fn () => $refreshTokens->issue($userId));
+        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class {
@@ -150,10 +111,8 @@ final class UserDeleteServiceTest extends DatabaseTestCase
             }
         });
 
-        $deleteUser = $this->bed->get(UserDeleteService::class);
-
         try {
-            $deleteUser->execute(
+            $this->bed->get(UserDeleteService::class)->execute(
                 userId: $userId,
                 currentUserId: $userId,
             );
@@ -167,45 +126,7 @@ final class UserDeleteServiceTest extends DatabaseTestCase
         $this->bed = TestBed::create(static::getContainer());
 
         $this->assertNotNull($this->bed->findUserById($userId));
-        $this->assertNotNull($this->bed->findAssetById($assetId));
-        $this->assertNotNull(
-            $this->bed->findNotificationPreference($userId, NotificationTypeEnum::UserUpdated),
-        );
-
-        $remainingTask = $this->bed->findTaskById($taskId);
-        $this->assertNotNull($remainingTask);
-        $remainingUsers = $this->bed->taskRepository()->listUsers($remainingTask->id);
-        $this->assertTrue(TaskUserListService::has($remainingUsers, $userId));
-        $this->assertTrue(TaskUserListService::has($remainingUsers, $other->getId()));
-    }
-
-    public function testDeletesTasksOwnedByTheUser(): void
-    {
-        $user = $this->bed->createUser(email: 'john@example.com');
-        $other = $this->bed->createUser(email: 'other@example.com');
-        $owned = $this->bed->createTask(ownerId: $user->getId(), name: 'Mine');
-        $foreign = $this->bed->createTask(
-            ownerId: $other->getId(),
-            name: 'Theirs',
-            users: [
-                TaskUserModel::create($user->getId(), TaskUserStatusEnum::Initial),
-                TaskUserModel::create($other->getId(), TaskUserStatusEnum::Initial),
-            ],
-        );
-
-        $this->bed->get(UserDeleteService::class)->execute(
-            userId: $user->getId(),
-            currentUserId: $user->getId(),
-        );
-
-        $this->bed->clear();
-        $this->assertNull($this->bed->findTaskById($owned->getId()));
-
-        $remaining = $this->bed->findTaskById($foreign->getId());
-        $this->assertNotNull($remaining);
-        $users = $this->bed->taskRepository()->listUsers($remaining->id);
-        $this->assertFalse(TaskUserListService::has($users, $user->getId()));
-        $this->assertTrue(TaskUserListService::has($users, $other->getId()));
+        $this->assertNotNull($repository->findByHash(RefreshTokenService::hash($issued->token)));
     }
 
     public function testThrowsWhenUserNotFound(): void

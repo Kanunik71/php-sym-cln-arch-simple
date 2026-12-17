@@ -2,24 +2,30 @@
 
 ## Purpose
 
-Удаление собственного аккаунта: `DELETE /api/users/{id}` удаляет пользователя вместе со связанными данными в одной транзакции; чужие аккаунты удалить нельзя.
+Удаление собственного аккаунта: `DELETE /api/users/{id}` мягко удаляет пользователя и удаляет его refresh-токены; связанные сущности вычищаются отдельным фоновым процессом.
 
 ## Requirements
 
 ### Requirement: Удаление своего аккаунта
-The API SHALL удалять только self (`DELETE /api/users/{id}`) и в одной транзакции удалять связанные данные: user'овые assets, task_users, preferences, files, refresh-токены и его task groups; задачи остаются, refresh-токены удаляются явно (FK без `ON DELETE CASCADE`); успех — `204`, событие не публикуется.
+The API SHALL удалять только self (`DELETE /api/users/{id}`): в одной транзакции пользователь помечается soft-deleted (`deleted_at`), его refresh-токены удаляются; успех — `204`, событие не публикуется. Soft-deleted пользователь не виден в API, не может логиниться/обновлять токены/обновлять профиль. Связанные данные (owned-задачи, участия в чужих задачах, assets, preferences, files, task groups) удаляются отдельным фоновым job'ом батчами, после чего строка `users` удаляется физически.
 
 #### Scenario: Удаление self
 - **GIVEN** пользователь удаляет свой аккаунт
 - **WHEN** `DELETE /api/users/{id}`
-- **THEN** `204`; assets, task users, preferences, files, refresh-токены и его task groups удалены; задачи остались
-- **Covers:** `tests/Integration/User/UserControllerTest::testDeleteUserReturnsNoContent`, `tests/Application/Service/User/Action/UserDeleteServiceTest::testDeletesOwnAccount`
+- **THEN** `204`; пользователь soft-deleted и скрыт из API; refresh-токены удалены; связанные сущности остаются до фоновой очистки
+- **Covers:** `tests/Integration/User/UserControllerTest::testDeleteUserReturnsNoContent`, `tests/Application/Service/User/Action/UserDeleteServiceTest::testSoftDeletesOwnAccount`
+
+#### Scenario: Фоновая очистка удалённого пользователя
+- **GIVEN** soft-deleted пользователь со связанными сущностями
+- **WHEN** выполняется job `app:users:cleanup-deleted`
+- **THEN** owned-задачи, участия в чужих задачах, assets, preferences, files и task groups удалены; чужие данные сохранены; строка `users` удалена физически
+- **Covers:** `tests/Application/Service/User/Action/UserDeletionCleanupServiceTest::testPurgesSoftDeletedUserAndKeepsForeignData`, `tests/Application/Service/User/Action/UserDeletionCleanupServiceTest::testProcessesOwnedTasksInConfiguredBatches`
 
 #### Scenario: Откат при сбое удаления
-- **GIVEN** удаление связанных данных прерывается ошибкой
+- **GIVEN** удаление прерывается ошибкой
 - **WHEN** выполняется `DELETE /api/users/{id}`
-- **THEN** транзакция откатывается, удалённые записи восстановлены
-- **Covers:** `tests/Application/Service/User/Action/UserDeleteServiceTest::testRollsBackWhenDeleteFailsMidway`
+- **THEN** транзакция откатывается, пользователь остаётся активным, refresh-токены восстановлены
+- **Covers:** `tests/Application/Service/User/Action/UserDeleteServiceTest::testRollsBackWhenDeleteFails`
 
 ### Requirement: Чужой аккаунт не удаляется
 The API SHALL отвечать `403` с `codeId = UNAUTHORIZED_USER_ACCESS` на `DELETE /api/users/{id}` для аккаунта, отличного от текущего пользователя.
@@ -34,4 +40,4 @@ The API SHALL отвечать `403` с `codeId = UNAUTHORIZED_USER_ACCESS` на
 
 - Событие `UserUpdatedEvent` при удалении не публикуется — см. [notifications](../../notifications/spec.md).
 - Ограничение self — см. [update](../update/spec.md); правила валидации профиля — там же.
-- Реализация: удаление строк идёт одной транзакцией; удаление файлов из storage — интенты `storage_purge` в outbox, доставляет воркер `app:outbox:relay`.
+- Реализация: soft delete — `SoftDeletableInterface` + `SoftDeletableTrait` (`users.deleted_at`), запросы скрывают удалённых (`SoftDeleteQueryTrait`); refresh-токены удаляются в HTTP-транзакции. Очистка сущностей — use case `UserDeletionCleanupService` по расписанию (`app:users:cleanup-deleted`), keyset-батчами с отдельной короткой транзакцией на батч и jitter через `JitterUtils`; доменные операции делегируются use case'ам зон (`TaskDeleteOwnedByUserService`, `TaskUnassignUserService`, `AssetDeleteOwnedByUserService`, `FileDeleteOwnedByUserService`, `TaskGroupDeleteOwnedByUserService`, `NotificationPreferenceDeleteOwnedByUserService`), которые вызывают lifecycle-шаги; удаление файлов из storage — интенты `storage_purge` в outbox, доставляет воркер `app:outbox:relay`.

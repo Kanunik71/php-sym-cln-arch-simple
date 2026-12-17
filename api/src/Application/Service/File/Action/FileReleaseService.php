@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Service\File\Lifecycle;
+namespace App\Application\Service\File\Action;
 
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\File\Lifecycle\FileLifecycleService;
 
 /**
  * Handles FileReleasedEvent: deletes the file row and queues its storage purge

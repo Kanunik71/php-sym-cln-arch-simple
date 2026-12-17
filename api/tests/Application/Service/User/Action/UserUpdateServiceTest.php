@@ -14,7 +14,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Auth\RefreshTokenService;
-use App\Application\Service\File\Lifecycle\FileReleaseService;
+use App\Application\Service\File\Action\FileReleaseService;
 use App\Application\Service\User\Action\UserLoginService;
 use App\Application\Service\User\Action\UserRefreshService;
 use App\Application\Service\User\Action\UserUpdateService;

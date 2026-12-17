@@ -9,6 +9,7 @@ use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -114,7 +115,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             $this->client,
             'PUT',
             '/api/assets/'.$asset->id,
-            (new AssetUpdateModel(name: 'Desktop', price: 1299.99))->toArray(),
+            (new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 
@@ -171,7 +172,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             $this->client,
             'PUT',
             '/api/assets/'.UidUtils::nil(),
-            (new AssetUpdateModel(name: 'Desktop', price: 1299.99))->toArray(),
+            (new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 
@@ -191,7 +192,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             '/api/assets/'.$asset->id,
             (new AssetUpdateModel(
                 name: 'Desktop',
-                price: 1299.99,
+                price: new MoneyVo(1299.99),
                 imageFileIds: [UidUtils::nil()],
             ))->toArray(),
             server: $this->demoAuthorizedServer(),

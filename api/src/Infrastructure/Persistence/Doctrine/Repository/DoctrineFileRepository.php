@@ -182,6 +182,13 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByOwnerId($ownerId));
     }
 
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        return $this->fileMapper->toModelArray(
+            $this->fileEntityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        );
+    }
+
     public function delete(FileModel $file): void
     {
         $entity = $this->fileEntityFetcher->findById($file->id);

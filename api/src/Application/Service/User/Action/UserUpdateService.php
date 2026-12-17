@@ -45,16 +45,13 @@ final readonly class UserUpdateService
 
         $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
 
-        $changePassword = $model->password !== null;
+        $changePassword = $model->changePassword();
         $passwordHash = null;
 
         if ($changePassword) {
             $this->passwordPolicy->assertValid($model->password ?? '');
             $passwordHash = $this->passwordHasher->hash($model->password ?? '');
         }
-
-        $oldFileIds = $user->getFileIds();
-        $newFileIds = $model->getFileIds();
 
         // Email is immutable after registration: copied from the loaded row.
         $profile = $user->withProfile(
@@ -67,7 +64,7 @@ final readonly class UserUpdateService
             phone: $model->phone,
         );
 
-        $fileChanges = $this->fileAssignmentService->prepare($oldFileIds, $newFileIds, $userId);
+        $fileChanges = $this->fileAssignmentService->prepare($user->getFileIds(), $model->getFileIds(), $userId);
 
         // TRANSACTION: writes only.
         $updatedUser = $this->transactionManager->run(

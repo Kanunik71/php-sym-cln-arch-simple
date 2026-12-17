@@ -41,6 +41,13 @@ interface AssetRepositoryInterface
     /** @return list<AssetModel> */
     public function listByOwnerId(string $ownerId): array;
 
+    /**
+     * Keyset batch of assets owned by the user, ordered by id ascending.
+     *
+     * @return list<AssetModel>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+
     /** @return list<string> */
     public function listFileIds(string $assetId): array;
 

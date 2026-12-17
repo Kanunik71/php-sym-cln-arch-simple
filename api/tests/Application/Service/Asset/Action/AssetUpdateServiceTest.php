@@ -13,8 +13,9 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetUpdateService;
-use App\Application\Service\File\Lifecycle\FileReleaseService;
+use App\Application\Service\File\Action\FileReleaseService;
 use App\Application\Service\User\Action\UserUpdateService;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
 
@@ -31,7 +32,7 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
         $updateAsset = $this->bed->get(AssetUpdateService::class);
 
         $result = $updateAsset->execute(
-            new AssetUpdateModel(name: 'Desktop', price: 1299.99),
+            new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)),
             userId: $user->getId(),
             assetId: $asset->id,
         );
@@ -54,7 +55,7 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
         $second = $this->createAssetWithImage($createAsset, $user->getId(), 'Phone', $file->id);
 
         $this->bed->get(AssetUpdateService::class)->execute(
-            new AssetUpdateModel(name: $first->name, price: $first->price, imageFileIds: []),
+            new AssetUpdateModel(name: $first->name, price: new MoneyVo($first->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $first->id,
         );
@@ -76,12 +77,12 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
         $updateAsset = $this->bed->get(AssetUpdateService::class);
 
         $updateAsset->execute(
-            new AssetUpdateModel(name: $first->name, price: $first->price, imageFileIds: []),
+            new AssetUpdateModel(name: $first->name, price: new MoneyVo($first->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $first->id,
         );
         $updateAsset->execute(
-            new AssetUpdateModel(name: $second->name, price: $second->price, imageFileIds: []),
+            new AssetUpdateModel(name: $second->name, price: new MoneyVo($second->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $second->id,
         );
@@ -121,7 +122,7 @@ final class AssetUpdateServiceTest extends DatabaseTestCase
         );
 
         $this->bed->get(AssetUpdateService::class)->execute(
-            new AssetUpdateModel(name: $asset->name, price: $asset->price, imageFileIds: []),
+            new AssetUpdateModel(name: $asset->name, price: new MoneyVo($asset->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $asset->id,
         );

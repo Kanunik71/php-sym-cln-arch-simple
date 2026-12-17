@@ -43,6 +43,16 @@ final readonly class FileLifecycleService
     }
 
     /**
+     * Deletes a locked file row and queues its storage purge unconditionally
+     * (used when the whole owner is being purged).
+     */
+    public function deleteRecords(FileModel $file): void
+    {
+        $this->fileRepository->delete($file);
+        $this->outbox->addStoragePurge($file->storageKey);
+    }
+
+    /**
      * Deletes one batch of expired Temporary files and records storage purges
      * in the outbox. Must be called inside the current transaction.
      */

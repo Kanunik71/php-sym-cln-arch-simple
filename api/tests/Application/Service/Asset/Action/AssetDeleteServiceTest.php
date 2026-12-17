@@ -10,7 +10,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Asset\Action\AssetCreateService;
 use App\Application\Service\Asset\Action\AssetDeleteService;
-use App\Application\Service\File\Lifecycle\FileReleaseService;
+use App\Application\Service\File\Action\FileReleaseService;
 use App\Tests\DatabaseTestCase;
 
 final class AssetDeleteServiceTest extends DatabaseTestCase

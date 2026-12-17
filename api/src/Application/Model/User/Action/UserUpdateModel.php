@@ -41,6 +41,11 @@ final readonly class UserUpdateModel implements ArrayableModelInterface, HasFile
         );
     }
 
+    public function changePassword(): bool
+    {
+        return $this->password !== null;
+    }
+
     /** @return list<string> */
     public function getFileIds(): array
     {

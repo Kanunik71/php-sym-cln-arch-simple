@@ -37,6 +37,20 @@ interface TaskRepositoryInterface
     /** @return list<TaskModel> */
     public function listByOwnerId(string $ownerId): array;
 
+    /**
+     * Keyset batch of ids of tasks owned by the user, ordered by id ascending.
+     *
+     * @return list<string>
+     */
+    public function listOwnedTaskIdsBatch(string $ownerId, string $cursor, int $limit): array;
+
+    /**
+     * Keyset batch of ids of tasks where the user is a participant, ordered by id ascending.
+     *
+     * @return list<string>
+     */
+    public function listParticipantTaskIdsBatch(string $userId, string $cursor, int $limit): array;
+
     /** @return list<TaskUserModel> */
     public function listUsers(string $taskId): array;
 

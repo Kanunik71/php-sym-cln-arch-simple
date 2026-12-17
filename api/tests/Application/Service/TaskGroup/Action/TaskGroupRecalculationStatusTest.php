@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Application\Service\TaskGroup\Lifecycle;
+namespace App\Tests\Application\Service\TaskGroup\Action;
 
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
-use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
+use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
 use App\Shared\Utils\UidUtils;
 use PHPUnit\Framework\TestCase;
 

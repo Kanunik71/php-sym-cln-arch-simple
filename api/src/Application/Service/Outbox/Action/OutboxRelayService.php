@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Service\Outbox;
+namespace App\Application\Service\Outbox\Action;
 
 use App\Application\Enum\Outbox\OutboxKindEnum;
 use App\Application\Model\Outbox\OutboxIntentModel;
@@ -10,6 +10,7 @@ use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Shared\Utils\JitterUtils;
 use DateInterval;
 use DateTimeImmutable;
 use LogicException;
@@ -98,7 +99,7 @@ final readonly class OutboxRelayService
             $this->reportOutcome($leaseUntil, $processedIds, $failures);
             $delivered += count($processedIds);
 
-            $this->jitter();
+            JitterUtils::pause($this->batchJitterMs);
         }
     }
 
@@ -141,17 +142,8 @@ final readonly class OutboxRelayService
                 return;
             }
 
-            $this->jitter();
+            JitterUtils::pause($this->batchJitterMs);
         }
-    }
-
-    private function jitter(): void
-    {
-        if ($this->batchJitterMs <= 0) {
-            return;
-        }
-
-        usleep(random_int(0, $this->batchJitterMs * 1000));
     }
 
     private function deliver(OutboxIntentModel $intent): void

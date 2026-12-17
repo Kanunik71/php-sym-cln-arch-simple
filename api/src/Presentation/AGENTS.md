@@ -19,17 +19,17 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 ✅ `Controller/Task/TaskAssetController`
 для `/api/tasks/{taskId}/assets`, ❌ `Controller/Asset/TaskAssetController`.
 
-Можно: `Application/Service/**/{Action,Query}` (единственный вход HTTP),
+Можно: `Application/Service/**/{Action,Query}` (вход use case из Controller и
+job), технические `Application/Service/**` для job-шагов,
 `Application/Model/**` (`fromArray` на входе, response Model на выходе),
 `Application/Exception/**`, `Application/Utils/Wire/**` (`InputAssertUtils`:
 разбор payload и CLI-аргументов), Symfony
 (`HttpFoundation`, `Route`, `IsGranted`, `HttpKernel\Event\*`, `KernelEvents`,
 `Console\*`). Нельзя:
-`Application/Service/**` вне `Action`/`Query`, `Port/`, `Policy/`, `Cache/`,
-`TransactionManagerInterface`, Doctrine, `Infrastructure/**`,
-`Application/Utils/Collection/**` (это внутренность use case'ов). Проверки —
-`ArchitectureTest` (`testControllerEntersThroughUseCase`,
-`testJobEntersThroughService`, `testPresentationDoesNotDependOnInfrastructure`).
+`Port/`, `Policy/`, `Cache/`, `TransactionManagerInterface`, Doctrine,
+`Infrastructure/**`, `Application/Utils/Collection/**` (это внутренность
+use case'ов). Проверки — `ArchitectureTest`
+(`testControllerEntersThroughUseCase`, `testPresentationDoesNotDependOnInfrastructure`).
 
 Идентичность приходит через контракт Symfony: `BaseController::getCurrentUserId()`
 берёт `UserInterface::getUserIdentifier()`, чей инвариант «identifier — id
@@ -70,13 +70,13 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 ## Console
 
 Имя `app:{domain}:{action}`, `description` — одно предложение; `#[AsCommand]` +
-`extends Command`, в конструкторе `parent::__construct()`. Вход только в
-`*Service` (`Lifecycle`, технический шаг): у job нет актора, Policy и response
-Model, поэтому `Action`/`Query` не вызываются. Аргументы — в `configure()`, разбор
-через `InputAssertUtils::requiredString`; размер батча и retention — параметр
+`extends Command`, в конструкторе `parent::__construct()`. Job входит в use case
+(`Action`/`Query`) или в технический `Service`: у job нет актора, Policy и
+response Model. Аргументы — в `configure()`, разбор через
+`InputAssertUtils::requiredString`; размер батча и retention — параметр
 конфигурации, не литерал. Итог — одна строка `writeln` и `Command::SUCCESS`,
 `FAILURE` — когда задача не выполнена по данным, а не по исключению. Оркестрация,
-keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в команде);
+keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в команде);
 расписание задаёт `Infrastructure/Scheduler` через `RunCommandMessage`.
 
 ## Ошибки → HTTP
@@ -126,7 +126,7 @@ keyset и `BatchUtils::stream` — в Service (❌ `while` с батчами в 
 
 ## Чеклист
 
-1. Контроллер — только `Action`/`Query`, один `execute` на метод; Console — только `*Service`.
+1. Контроллер — только `Action`/`Query`, один `execute` на метод; Console — `Action`/`Query` или технический `*Service`.
 2. Вход: `requestPayload` / `*Model::fromArray($request->query->all())` / именованный контекст.
 3. Выход: `$this->json($viewModel)` | 201 | 204 | StreamedResponse из готового Model; response Model не правится.
 4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface`.

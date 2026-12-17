@@ -223,4 +223,11 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
             ->getQuery()
             ->execute();
     }
+
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        return $this->taskGroupMapper->toModelArray(
+            $this->taskGroupEntityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        );
+    }
 }

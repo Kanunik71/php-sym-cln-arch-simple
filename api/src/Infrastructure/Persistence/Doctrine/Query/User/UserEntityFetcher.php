@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\User;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * Loads UserEntity root only — avatarFileId is a scalar column (no avatar join).
  * Inverse taskUsers is not part of Domain User — not loaded here.
+ * Soft-deleted users are hidden from all regular queries.
  */
 final readonly class UserEntityFetcher
 {
+    use SoftDeleteQueryTrait;
+
     private const ALIAS = 'u';
 
     public function __construct(
@@ -27,7 +32,7 @@ final readonly class UserEntityFetcher
     {
         /** @var UserEntity|null $entity */
         $entity = $this->baseQuery()
-            ->where(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
@@ -39,12 +44,70 @@ final readonly class UserEntityFetcher
     {
         /** @var UserEntity|null $entity */
         $entity = $this->baseQuery()
-            ->where(self::ALIAS.'.'.UserEntity::FIELD_EMAIL.' = :email')
+            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_EMAIL.' = :email')
             ->setParameter('email', $email)
             ->getQuery()
             ->getOneOrNullResult();
 
         return $entity;
+    }
+
+    /**
+     * Checks the whole table including soft-deleted rows: users.email is
+     * unique at the database level, so a deleted row still reserves the email
+     * until it is purged.
+     */
+    public function existsByEmail(string $email): bool
+    {
+        $count = $this->entityManager->createQueryBuilder()
+            ->select('COUNT('.self::ALIAS.'.'.UserEntity::FIELD_ID.')')
+            ->from(UserEntity::class, self::ALIAS)
+            ->where(self::ALIAS.'.'.UserEntity::FIELD_EMAIL.' = :email')
+            ->setParameter('email', $email)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int) $count > 0;
+    }
+
+    /**
+     * Maintenance lookup: soft-deleted row by id, bypassing the active-user filter.
+     */
+    public function findDeletedById(string $id): ?UserEntity
+    {
+        /** @var UserEntity|null $entity */
+        $entity = $this->unfilteredBaseQuery()
+            ->where(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_DELETED_AT.' IS NOT NULL')
+            ->setParameter('id', Uuid::fromString($id), 'uuid')
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $entity;
+    }
+
+    /**
+     * Maintenance keyset walk over soft-deleted users, ordered by id ascending.
+     *
+     * @return list<UserEntity>
+     */
+    public function listDeletedBatch(string $cursor, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        /** @var list<UserEntity> $entities */
+        $entities = $this->unfilteredBaseQuery()
+            ->where(self::ALIAS.'.'.UserEntity::FIELD_DELETED_AT.' IS NOT NULL')
+            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_ID.' > :cursor')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.UserEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
     }
 
     /**
@@ -70,7 +133,7 @@ final readonly class UserEntityFetcher
 
         /** @var list<UserEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
@@ -126,6 +189,15 @@ final readonly class UserEntityFetcher
     }
 
     private function baseQuery(): QueryBuilder
+    {
+        return $this->applyNotDeleted(
+            $this->unfilteredBaseQuery(),
+            self::ALIAS,
+            UserEntity::FIELD_DELETED_AT,
+        );
+    }
+
+    private function unfilteredBaseQuery(): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()
             ->select(self::ALIAS)

@@ -66,15 +66,16 @@ Application/
 
 Правила входа:
 
-- Use case вызывается из `Presentation/Controller` или из другого
-  `Action`/`Query`. Service — из use case, `Console` или `*MessageHandler`.
-  Controller в Service не входит; use case из job'а — тоже.
+- Use case вызывается из `Presentation/Controller`, из другого
+  `Action`/`Query` или из job (`Console`, `*MessageHandler`). Service — из
+  use case или job для технического шага. Controller в Service не входит.
 - Use case может вызывать use case — это межагрегатная оркестрация
   (`UserDelete → TaskDelete`). Service use case не вызывает: иначе кирпич
   обрастает сценарием.
 - `Policy`, `Mapper`, `Cache` use case не вызывают.
-- Транзакцию открывает вход — use case или job; Service участвует в чужой
-  транзакции и `TransactionManagerInterface` не использует. Side effects
+- Транзакцию открывает use case; Service участвует в чужой транзакции и
+  `TransactionManagerInterface` не использует. Batch use case, запускаемый job'ом,
+  открывает по одной короткой транзакции на батч. Side effects
   (messenger, object storage) — durable-интенты в outbox **внутри** транзакции
   (`OutboxRepositoryInterface`); доставляет их только воркер-джоб
   `app:outbox:relay` (`OutboxRelayService::relay()`, планировщик — раз в
@@ -88,11 +89,8 @@ Application/
   и link-адаптеры только `persist`/`remove` и не флашат никогда — вне `run`
   запись не сохраняется. `isActive()` отличает вложенный вызов: `relay()` внутри
   активной транзакции — no-op.
-- Единственное исключение из «Service не открывает транзакцию» — job-юнит,
-  который обрабатывает данные батчами: Console/MessageHandler входит в Service,
-  а Service открывает по одной транзакции на батч (`TaskGroupRecalculationService`,
-  `FileCleanupTmpService`, `OutboxRelayService`). Длинная транзакция на весь
-  обход запрещена.
+- Длинная транзакция на весь батч-обход запрещена: batch use case открывает
+  отдельную короткую транзакцию на батч и делает jitter через `JitterUtils`.
 - У метода Service один класс входов: если его зовут из use case, его не
   зовёт Console/MessageHandler, и наоборот — иначе Policy проверяется через
   раз.
@@ -106,10 +104,11 @@ Application/
 - Action: Policy → собрать/изменить Model → persist → Service → response Model.
   Форма write-UseCase — паттерн фаз ниже.
 - Query не имеет side effects; чтение и маппинг — вся его работа.
-- Service не вызывается контроллером напрямую: его зовёт Action/Query,
-  Console или `*MessageHandler`.
+- Service не вызывается контроллером напрямую: его зовёт Action/Query или
+  job для технического шага.
 - Presentation не содержит use-case логики: разобрать вход → `execute`.
-  Console разбирает CLI-аргументы и вызывает `*Service`.
+  Console разбирает CLI-аргументы и вызывает use case (`Action`/`Query`) или
+  технический Service.
 - Чтение/удаление без body не заводит request Model: контекст передаётся
   именованными аргументами.
 
@@ -420,13 +419,13 @@ $this->transactionManager->run(
 - **Streaming, не накопление.** Батч обрабатывается сразу; память —
   O(размер батча), не O(число строк).
 - **Сортировка — в SQL.** Не сортировать собранный массив.
-- **Jitter между батчами.** После каждого батча в цикле — случайная пауза
-  `0..batch_jitter_ms` (величина из конфига, не литерал), чтобы параллельные
-  воркеры не шли синфазно; пустой батч завершает цикл без паузы.
+- **Jitter между батчами.** После каждого батча в цикле — `JitterUtils::pause($batchJitterMs)`
+  (случайная пауза `0..app.batch_jitter_ms`, величина из конфига, не литерал), чтобы
+  параллельные воркеры не шли синфазно; пустой батч завершает цикл без паузы.
 - **Исключение по контракту** (эндпоинт обязан вернуть все строки) —
   осознанная плата, фиксируется в спеке этого эндпоинта и не тиражируется на
   другие.
-- Batch-оркестрация — в Lifecycle Service; Console только парсит CLI.
+- Batch-оркестрация — в use case (`Action`/`Query`); Console только парсит CLI.
 
 ```php
 // ✅ обход всех строк: keyset + потоковая обработка
@@ -501,7 +500,7 @@ $service->execute($request->getPayload());
 
 1. Use case — `Action`/`Query`; вход — `execute`, выход — response Model \| void
 2. Граница входа: Controller → Action/Query, job (Console/MessageHandler) → Service; Service не зовёт use case
-3. Транзакцию открывает вход (use case или job); Service участвует, но не открывает (исключение — job-юнит: по транзакции на батч); `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`
+3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант

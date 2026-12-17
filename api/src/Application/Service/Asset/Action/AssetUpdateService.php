@@ -13,7 +13,6 @@ use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
-use App\Application\ValueObject\Common\MoneyVo;
 
 final readonly class AssetUpdateService
 {
@@ -34,6 +33,8 @@ final readonly class AssetUpdateService
 
         $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
 
+        $updated = $asset->withNameAndPrice($model->name, $model->price);
+
         $fileChanges = $this->fileAssignmentService->prepare(
             $this->assetRepository->listFileIds($assetId),
             $model->getFileIds(),
@@ -42,8 +43,7 @@ final readonly class AssetUpdateService
 
         // TRANSACTION: writes only.
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $model, $fileChanges): AssetModel {
-                $updated = $asset->withNameAndPrice($model->name, new MoneyVo($model->price));
+            function () use ($updated, $fileChanges): AssetModel {
                 $saved = $this->assetRepository->update($updated);
                 $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);
                 $this->fileAssignmentService->apply($fileChanges);

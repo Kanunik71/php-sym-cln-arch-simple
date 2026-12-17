@@ -93,6 +93,22 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
         return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByOwnerId($ownerId));
     }
 
+    public function listOwnedTaskIdsBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        return array_map(
+            static fn (TaskEntity $entity): string => UidUtils::toString($entity->getId()),
+            $this->taskEntityFetcher->listOwnedBatch($ownerId, $cursor, $limit),
+        );
+    }
+
+    public function listParticipantTaskIdsBatch(string $userId, string $cursor, int $limit): array
+    {
+        return array_map(
+            static fn (TaskEntity $entity): string => UidUtils::toString($entity->getId()),
+            $this->taskEntityFetcher->listParticipantBatch($userId, $cursor, $limit),
+        );
+    }
+
     public function listUsers(string $taskId): array
     {
         $entity = $this->taskEntityFetcher->findViewById($taskId);

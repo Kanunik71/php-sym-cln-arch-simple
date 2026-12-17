@@ -7,6 +7,8 @@ namespace App\Infrastructure\Persistence\Doctrine\Entity;
 use App\Application\Model\User\UserModel;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableInterface;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableTrait;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -16,8 +18,10 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-class UserEntity
+class UserEntity implements SoftDeletableInterface
 {
+    use SoftDeletableTrait;
+
     public const TABLE = 'users';
 
     /** Doctrine property names for DQL (not SQL column names). */
@@ -32,9 +36,11 @@ class UserEntity
     public const FIELD_AVATAR_FILE = 'avatarFile';
     public const FIELD_AVATAR_FILE_ID = 'avatarFileId';
     public const FIELD_TASK_USERS = 'taskUsers';
+    public const FIELD_DELETED_AT = 'deletedAt';
 
     public const COLUMN_ID = 'id';
     public const COLUMN_AVATAR_FILE_ID = 'avatar_file_id';
+    public const COLUMN_DELETED_AT = 'deleted_at';
 
     #[ORM\Id]
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]

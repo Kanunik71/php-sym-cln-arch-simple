@@ -10,6 +10,18 @@ use PHPUnit\Framework\TestCase;
 
 final class BatchUtilsTest extends TestCase
 {
+    public function testLastReturnsFinalItem(): void
+    {
+        $this->assertSame('c', BatchUtils::last(['a', 'b', 'c']));
+    }
+
+    public function testLastRejectsEmptyInput(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        BatchUtils::last([]);
+    }
+
     public function testChunkSplitsItemsBySize(): void
     {
         $chunks = iterator_to_array(BatchUtils::chunk([1, 2, 3, 4, 5], 2), false);

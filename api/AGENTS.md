@@ -37,7 +37,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 - `Application` **не импортирует** `Infrastructure` — только `Port/`.
 - `Infrastructure` реализует `Port/`, наружу отдаёт `Application/Model`.
 - `Presentation/Controller` вызывает `Action`/`Query::execute`; `Console` и
-  `MessageHandler` входят в Service.
+  `MessageHandler` входят в use case (`Action`/`Query`) или технический Service.
 - `Shared/Utils` — техника без привязки к слою (`UidUtils`, `DateUtils`,
   `CacheKeyUtils`, `ContainerUtils`); про домен и про wire-форматы не знает,
   `Application` не импортирует. Разбор wire-значений живёт в
@@ -132,9 +132,9 @@ CLI / worker → аргументы/handler  → Service-метод(...)        
 | **Query** | `execute(…)` | Controller, Action/Query | `*ViewModel`, list, page |
 | **Service** (прочие) | свой метод (`after*Persisted`, `recalculate*`) или `execute` для job | Action/Query, Console, `*MessageHandler` | void \| факты для вызывающего |
 
-Service не вызывает use case, Controller не вызывает Service, job не вызывает
-use case. Транзакцию открывает вход (use case или job), Service — только
-участвует. Проверяется тестом `tests/Application/ArchitectureTest.php`.
+Service не вызывает use case, Controller не вызывает Service. Job входит в use
+case или технический Service. Транзакцию открывает use case, Service — только
+участвует; batch use case открывает по одной короткой транзакции на батч. Проверяется тестом `tests/Application/ArchitectureTest.php`.
 
 Подробности — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md).
 
@@ -201,7 +201,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 1. Слой и **один** суффикс (кроме framework-coupled имён Infrastructure)
 2. `Presentation → Application → Port ← Infrastructure`: Application не импортирует Infrastructure
 3. Use case — `Action`/`Query`; `execute` наружу — **только** response Model \| void
-4. Граница входа: Controller → `Action`/`Query`, job → Service; Service не зовёт use case; транзакция — у входа, `flush` — один в конце `TransactionManagerInterface::run`
+4. Граница входа: Controller → `Action`/`Query`, job → `Action`/`Query` или технический Service; Service не зовёт use case; транзакция — у use case (batch use case — по одной на батч), `flush` — один в конце `TransactionManagerInterface::run`
 5. Persistence `*Model` отдельно от request (`Action/`) и response (`Read/`); Entity не выходит из Infrastructure
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр

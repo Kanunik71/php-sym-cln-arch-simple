@@ -13,7 +13,7 @@ use App\Application\Port\LockHandleInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
+use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
 use App\Infrastructure\Messaging\TaskGroup\Handler\RecalculateTaskGroupsByTaskMessageHandler;
 use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;

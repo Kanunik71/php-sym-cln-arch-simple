@@ -19,6 +19,8 @@ use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationAppli
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserListCriteriaApplier;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserSortFieldDoctrineMap;
+use App\Shared\Utils\UidUtils;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineUserRepository implements UserRepositoryInterface
@@ -69,7 +71,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
 
     public function existsByEmail(EmailVo $email): bool
     {
-        return $this->findByEmail($email) !== null;
+        return $this->userEntityFetcher->existsByEmail($email->toString());
     }
 
     public function listByIds(array $ids): array
@@ -100,10 +102,9 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
 
         $this->userListCriteriaApplier->apply($qb, $criteria, $alias);
 
-        $countQb = $this->entityManager->createQueryBuilder()
-            ->select('COUNT(DISTINCT u.'.UserEntity::FIELD_ID.')')
-            ->from(UserEntity::class, 'u');
-        $this->userListCriteriaApplier->apply($countQb, $criteria, 'u');
+        $countQb = $this->userEntityFetcher->createListQueryBuilder()
+            ->select('COUNT(DISTINCT '.$alias.'.'.UserEntity::FIELD_ID.')');
+        $this->userListCriteriaApplier->apply($countQb, $criteria, $alias);
         $total = (int) $countQb->getQuery()->getSingleScalarResult();
 
         $fieldEnum = UserSortFieldEnum::from($sort->field);
@@ -127,6 +128,26 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
     public function delete(UserModel $user): void
     {
         $entity = $this->userEntityFetcher->findById($user->id);
+
+        if ($entity === null) {
+            return;
+        }
+
+        $entity->markDeleted(new DateTimeImmutable());
+        $this->entityManager->persist($entity);
+    }
+
+    public function listDeletedIdsBatch(string $cursor, int $limit): array
+    {
+        return array_map(
+            static fn (UserEntity $entity): string => UidUtils::toString($entity->getId()),
+            $this->userEntityFetcher->listDeletedBatch($cursor, $limit),
+        );
+    }
+
+    public function deletePermanently(string $id): void
+    {
+        $entity = $this->userEntityFetcher->findDeletedById($id);
 
         if ($entity === null) {
             return;

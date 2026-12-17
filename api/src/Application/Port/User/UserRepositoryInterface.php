@@ -25,6 +25,9 @@ interface UserRepositoryInterface
 
     public function findByEmail(EmailVo $email): ?UserModel;
 
+    /**
+     * Checks all rows including soft-deleted ones: email is unique table-wide.
+     */
     public function existsByEmail(EmailVo $email): bool;
 
     /**
@@ -66,5 +69,21 @@ interface UserRepositoryInterface
      */
     public function lockForKeyShareByIds(array $ids): array;
 
+    /**
+     * Soft-deletes an active user row: the row stays for FK integrity until
+     * the background cleanup removes the user's aggregates.
+     */
     public function delete(UserModel $user): void;
+
+    /**
+     * Keyset batch of soft-deleted user ids, ordered by id ascending.
+     *
+     * @return list<string>
+     */
+    public function listDeletedIdsBatch(string $cursor, int $limit): array;
+
+    /**
+     * Hard-deletes a soft-deleted user row after its aggregates are cleaned.
+     */
+    public function deletePermanently(string $id): void;
 }

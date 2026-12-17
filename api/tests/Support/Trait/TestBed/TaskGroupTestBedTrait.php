@@ -7,7 +7,7 @@ namespace App\Tests\Support\Trait\TestBed;
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
-use App\Application\Service\TaskGroup\Lifecycle\TaskGroupRecalculationService;
+use App\Application\Service\TaskGroup\Action\TaskGroupRecalculationService;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use LogicException;

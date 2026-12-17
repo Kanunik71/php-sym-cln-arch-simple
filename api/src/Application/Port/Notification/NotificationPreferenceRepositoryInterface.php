@@ -16,5 +16,12 @@ interface NotificationPreferenceRepositoryInterface
     /** @return list<NotificationPreferenceModel> */
     public function listByOwnerId(string $ownerId): array;
 
+    /**
+     * Keyset batch of preferences owned by the user, ordered by id ascending.
+     *
+     * @return list<NotificationPreferenceModel>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+
     public function delete(NotificationPreferenceModel $preference): void;
 }

@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -133,6 +134,31 @@ final readonly class FileEntityFetcher
         $entities = $this->baseQuery()
             ->where(self::ALIAS.'.'.FileEntity::FIELD_OWNER_ID.' = :ownerId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * Keyset batch of files owned by the user, ordered by id ascending.
+     *
+     * @return list<FileEntity>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        /** @var list<FileEntity> $entities */
+        $entities = $this->baseQuery()
+            ->where(self::ALIAS.'.'.FileEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.FileEntity::FIELD_ID.' > :cursor')
+            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.FileEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 

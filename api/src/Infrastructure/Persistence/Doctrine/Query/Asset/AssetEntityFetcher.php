@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -141,6 +142,31 @@ final readonly class AssetEntityFetcher
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
             ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_CREATED_AT, 'DESC')
             ->addOrderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * Keyset batch of assets owned by the user, ordered by id ascending.
+     *
+     * @return list<AssetEntity>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        /** @var list<AssetEntity> $entities */
+        $entities = $this->baseQuery()
+            ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ID.' > :cursor')
+            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 

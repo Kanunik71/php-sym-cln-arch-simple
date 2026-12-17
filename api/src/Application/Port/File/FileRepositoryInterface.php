@@ -69,5 +69,12 @@ interface FileRepositoryInterface
     /** @return list<FileModel> */
     public function listByOwnerId(string $ownerId): array;
 
+    /**
+     * Keyset batch of files owned by the user, ordered by id ascending.
+     *
+     * @return list<FileModel>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+
     public function delete(FileModel $file): void;
 }

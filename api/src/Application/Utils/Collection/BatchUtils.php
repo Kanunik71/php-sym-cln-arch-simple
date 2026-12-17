@@ -26,6 +26,24 @@ final class BatchUtils
     public const LAST_CURSOR = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
 
     /**
+     * Returns the last item of a non-empty list.
+     *
+     * @template T
+     *
+     * @param list<T> $items
+     *
+     * @return T
+     */
+    public static function last(array $items): mixed
+    {
+        if ($items === []) {
+            throw new InvalidArgumentException('Batch must not be empty.');
+        }
+
+        return $items[count($items) - 1];
+    }
+
+    /**
      * @template T
      *
      * @param list<T> $items

@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -190,6 +191,60 @@ final readonly class TaskEntityFetcher
             ->getResult();
 
         return $entities;
+    }
+
+    /**
+     * Keyset batch of tasks owned by the user, ordered by id ascending.
+     *
+     * @return list<TaskEntity>
+     */
+    public function listOwnedBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        $this->assertLimit($limit);
+
+        /** @var list<TaskEntity> $entities */
+        $entities = $this->baseQuery()
+            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' > :cursor')
+            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * Keyset batch of tasks where the user is a participant, ordered by id ascending.
+     *
+     * @return list<TaskEntity>
+     */
+    public function listParticipantBatch(string $userId, string $cursor, int $limit): array
+    {
+        $this->assertLimit($limit);
+
+        /** @var list<TaskEntity> $entities */
+        $entities = $this->baseQuery()
+            ->innerJoin(self::ALIAS.'.'.TaskEntity::FIELD_TASK_USERS, self::ALIAS_TASK_USER)
+            ->andWhere(self::ALIAS_TASK_USER.'.'.TaskUserEntity::FIELD_USER_ID.' = :userId')
+            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' > :cursor')
+            ->setParameter('userId', Uuid::fromString($userId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $this->uniqueById($entities);
+    }
+
+    private function assertLimit(int $limit): void
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
     }
 
     /**

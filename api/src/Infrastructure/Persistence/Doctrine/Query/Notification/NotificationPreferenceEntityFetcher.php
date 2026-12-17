@@ -8,6 +8,7 @@ use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserNotificationPreferenceEntity;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -56,6 +57,31 @@ final readonly class NotificationPreferenceEntityFetcher
             ->andWhere(self::ALIAS.'.'.UserNotificationPreferenceEntity::FIELD_USER_ID.' = :ownerId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
             ->orderBy(self::ALIAS.'.'.UserNotificationPreferenceEntity::FIELD_TYPE, 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * Keyset batch of preferences owned by the user, ordered by id ascending.
+     *
+     * @return list<UserNotificationPreferenceEntity>
+     */
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        /** @var list<UserNotificationPreferenceEntity> $entities */
+        $entities = $this->baseQuery()
+            ->andWhere(self::ALIAS.'.'.UserNotificationPreferenceEntity::FIELD_USER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.UserNotificationPreferenceEntity::FIELD_ID.' > :cursor')
+            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
+            ->orderBy(self::ALIAS.'.'.UserNotificationPreferenceEntity::FIELD_ID, 'ASC')
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 

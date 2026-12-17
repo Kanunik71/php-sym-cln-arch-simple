@@ -47,6 +47,13 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
         return $this->mapper->toModelArray($this->entityFetcher->listByOwnerId($ownerId));
     }
 
+    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    {
+        return $this->mapper->toModelArray(
+            $this->entityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        );
+    }
+
     public function delete(NotificationPreferenceModel $preference): void
     {
         $entity = $this->entityManager->find(
