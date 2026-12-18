@@ -15,6 +15,7 @@ use App\Application\Model\User\UserLocationModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\UseCase\File\Action\FileReleaseUseCase;
+use App\Application\UseCase\User\Action\UserDeleteUseCase;
 use App\Application\UseCase\User\Action\UserLoginUseCase;
 use App\Application\UseCase\User\Action\UserRefreshUseCase;
 use App\Application\UseCase\User\Action\UserUpdateUseCase;
@@ -178,7 +179,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $userId = $user->getId();
         $originalHash = $user->getPasswordHash();
-        $issued = $this->bed->run(fn () => $this->bed->get(RefreshTokenService::class)->issue($userId));
+        $created = $this->bed->run(fn () => $this->bed->get(RefreshTokenService::class)->create($userId));
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class($userId) {
@@ -223,7 +224,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         $this->assertSame($originalHash, $persisted->getPasswordHash());
 
         $refreshed = $this->bed->get(UserRefreshUseCase::class)->execute(
-            new UserRefreshModel(refreshToken: $issued->token),
+            new UserRefreshModel(refreshToken: $created->token),
         );
         $this->assertNotSame('', $refreshed->token);
     }
@@ -264,6 +265,40 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $other->getId(),
+        );
+    }
+
+    public function testDeniesForeignUserBeforeCheckingExistence(): void
+    {
+        $updateUser = $this->bed->get(UserUpdateUseCase::class);
+
+        $this->expectException(UnauthorizedUserAccessException::class);
+
+        $updateUser->execute(
+            new UserUpdateModel(fname: 'Jane', lname: null),
+            userId: UidUtils::nil(),
+            currentUserId: UidUtils::generateString(),
+        );
+    }
+
+    public function testThrowsWhenUpdatingSoftDeletedUser(): void
+    {
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $userId = $user->getId();
+        $updateUser = $this->bed->get(UserUpdateUseCase::class);
+
+        $this->bed->get(UserDeleteUseCase::class)->execute(userId: $userId, currentUserId: $userId);
+
+        $this->expectException(UserNotFoundException::class);
+
+        $updateUser->execute(
+            new UserUpdateModel(
+                fname: 'Jane',
+                lname: $user->getLname(),
+                avatarFileId: $user->getAvatarFileId(),
+            ),
+            userId: $userId,
+            currentUserId: $userId,
         );
     }
 

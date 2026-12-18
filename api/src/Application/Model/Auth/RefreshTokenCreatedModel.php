@@ -6,7 +6,7 @@ namespace App\Application\Model\Auth;
 
 use DateTimeImmutable;
 
-final readonly class RefreshTokenIssuedModel
+final readonly class RefreshTokenCreatedModel
 {
     public function __construct(
         public string $userId,

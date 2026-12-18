@@ -21,5 +21,12 @@ interface RefreshTokenRepositoryInterface
 
     public function deleteAllForUser(string $userId): void;
 
-    public function deleteExpiredBefore(DateTimeImmutable $threshold): int;
+    /**
+     * Atomically deletes one batch of refresh tokens whose `expiresAt` or
+     * `revokedAt` is before the threshold. Rows locked by a concurrent
+     * rotation are skipped and picked up by a later run.
+     *
+     * @return int number of deleted rows
+     */
+    public function deleteExpiredBatchBefore(DateTimeImmutable $threshold, int $limit): int;
 }

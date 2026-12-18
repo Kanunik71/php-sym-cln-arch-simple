@@ -7,6 +7,7 @@ parameters:
     app.jwt.access_ttl: 900
     app.refresh_token.ttl_seconds: 2592000
     app.refresh_token.cleanup_retention_seconds: 604800
+    app.refresh_token.cleanup_batch_size: 1000
     app.cache.task_group_summary_ttl_seconds: 60
     app.outbox.batch_size: 100
     app.outbox.max_attempts: 10
@@ -94,7 +95,12 @@ services:
     App\Application\Service\Auth\RefreshTokenService:
         arguments:
             $ttlSeconds: '%app.refresh_token.ttl_seconds%'
+
+    App\Application\UseCase\User\Action\UserRefreshTokenCleanupUseCase:
+        arguments:
             $cleanupRetentionSeconds: '%app.refresh_token.cleanup_retention_seconds%'
+            $batchSize: '%app.refresh_token.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Application\Service\Auth\UserTokenPairService:
         arguments:

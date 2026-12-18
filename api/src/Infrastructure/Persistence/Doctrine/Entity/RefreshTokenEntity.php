@@ -10,13 +10,16 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'refresh_tokens')]
+#[ORM\Table(name: self::TABLE)]
 #[ORM\UniqueConstraint(name: 'UNIQ_REFRESH_TOKEN_HASH', columns: ['token_hash'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_USER', columns: ['user_id'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_FAMILY', columns: ['family_id'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_EXPIRES', columns: ['expires_at'])]
+#[ORM\Index(name: 'IDX_REFRESH_TOKEN_REVOKED_AT', columns: [self::COLUMN_REVOKED_AT])]
 class RefreshTokenEntity
 {
+    public const TABLE = 'refresh_tokens';
+
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
     public const FIELD_USER = 'user';
@@ -27,6 +30,7 @@ class RefreshTokenEntity
     public const FIELD_EXPIRES_AT = 'expiresAt';
     public const FIELD_REVOKED_AT = 'revokedAt';
 
+    public const COLUMN_ID = 'id';
     public const COLUMN_USER_ID = 'user_id';
     public const COLUMN_TOKEN_HASH = 'token_hash';
     public const COLUMN_FAMILY_ID = 'family_id';

@@ -12,7 +12,7 @@ use App\Tests\DatabaseTestCase;
 
 final class UserLoginUseCaseTest extends DatabaseTestCase
 {
-    public function testIssuesTokenPairForValidCredentials(): void
+    public function testCreatesTokenPairForValidCredentials(): void
     {
         $this->bed->createUser(email: 'john@example.com', password: 'secret123');
 

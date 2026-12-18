@@ -39,11 +39,11 @@ final readonly class UserUpdateUseCase
      */
     public function execute(UserUpdateModel $model, string $userId, string $currentUserId): UserViewModel
     {
+        $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
+
         // PREPARE: no locks, checks on immutable facts.
         $user = $this->userRepository->findById($userId)
             ?? throw UserNotFoundException::forResource($userId);
-
-        $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
 
         $changePassword = $model->changePassword();
         $passwordHash = null;
@@ -69,6 +69,11 @@ final readonly class UserUpdateUseCase
         // TRANSACTION: writes only.
         $updatedUser = $this->transactionManager->run(
             function () use ($profile, $userId, $changePassword, $fileChanges): UserModel {
+                // Re-check under the row lock: a concurrent delete (soft delete
+                // is an UPDATE on the same row) must not be overwritten.
+                $this->userRepository->lockForUpdateByIds([$userId])[$userId]
+                    ?? throw UserNotFoundException::forResource($userId);
+
                 $saved = $this->userRepository->update($profile);
 
                 if ($changePassword) {

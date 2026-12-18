@@ -34,10 +34,13 @@ The API SHALL отвечать `403` с `codeId = UNAUTHORIZED_USER_ACCESS` на
 - **GIVEN** пользователь пытается удалить другого
 - **WHEN** `DELETE /api/users/{id}`
 - **THEN** `403` с `codeId = UNAUTHORIZED_USER_ACCESS`
-- **Covers:** `tests/Integration/User/UserControllerTest::testCannotDeleteAnotherUser`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testThrowsWhenDeletingAnotherUser`
+- **Covers:** `tests/Integration/User/UserControllerTest::testCannotDeleteAnotherUser`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testThrowsWhenDeletingAnotherUser`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testDeniesForeignUserBeforeCheckingExistence`
 
 ## Notes
 
 - Событие `UserUpdatedEvent` при удалении не публикуется — см. [notifications](../../notifications/spec.md).
 - Ограничение self — см. [update](../update/spec.md); правила валидации профиля — там же.
+- Self-доступ проверяется до загрузки пользователя: чужой id даёт `403` независимо от существования аккаунта (оракул существования закрыт).
+- Email soft-deleted пользователя остаётся зарезервированным: `existsByEmail` проверяет таблицу целиком, поэтому повторная регистрация с тем же email до физической очистки строки — `409 USER_ALREADY_EXISTS` (см. [auth/register](../../auth/register/spec.md)).
 - Реализация: soft delete — `SoftDeletableInterface` + `SoftDeletableTrait` (`users.deleted_at`), запросы скрывают удалённых (`SoftDeleteQueryTrait`); refresh-токены удаляются в HTTP-транзакции. Очистка сущностей — use case `UserDeletionCleanupUseCase` по расписанию (`app:users:cleanup-deleted`), keyset-батчами с отдельной короткой транзакцией на батч и jitter через `JitterUtils`; доменные операции делегируются use case'ам зон (`TaskDeleteOwnedByUserUseCase`, `TaskUnassignUserUseCase`, `AssetDeleteOwnedByUserUseCase`, `FileDeleteOwnedByUserUseCase`, `TaskGroupDeleteOwnedByUserUseCase`, `NotificationPreferenceDeleteOwnedByUserUseCase`), которые вызывают lifecycle-шаги; удаление файлов из storage — интенты `storage_purge` в outbox, доставляет воркер `app:outbox:relay`.
+- Реализация: `UserDeleteUseCase` не берёт пессимистичную блокировку строки пользователя: soft delete (`deleted_at`) и удаление refresh-токенов идемпотентны, поэтому параллельные `DELETE` одного и того же аккаунта безопасны (оба могут получить `204`), а последовательный повторный `DELETE` по уже удалённому пользователю отвечает `404` с `codeId = USER_NOT_FOUND` (soft-deleted скрыт запросами). Блокировка здесь не нужна — отсутствие лока не ломает бизнес-результат.

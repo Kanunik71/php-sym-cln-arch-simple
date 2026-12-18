@@ -47,4 +47,5 @@ The API SHALL после регистрации публиковать `UserRegi
 ## Notes
 
 - Политика пароля — в [auth](../spec.md); состав профиля пользователя — в [users](../../users/spec.md).
+- Уникальность email проверяется по всей таблице, включая soft-deleted строки: email удалённого пользователя освобождается только после физической очистки (`app:users:cleanup-deleted`); до этого регистрация с ним отвечает `409 USER_ALREADY_EXISTS`.
 - Источники: `api/src/Presentation/Controller/Auth/AuthController.php`, `api/src/Application/UseCase/User/Action/UserRegisterUseCase.php`, `api/src/Infrastructure/Messaging/User/Handler/UserRegisteredMessageHandler.php`, `api/tests/Integration/Auth/AuthControllerTest.php`.

@@ -13,17 +13,17 @@ use DateTimeImmutable;
 
 final class RefreshTokenServiceTest extends DatabaseTestCase
 {
-    public function testIssueAndRotate(): void
+    public function testCreatesAndRotates(): void
     {
         $user = $this->bed->createUser(email: 'refresh@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $this->bed->run(fn () => $service->issue($user->id));
-        $this->assertStringStartsWith('rt_', $issued->token);
+        $created = $this->bed->run(fn () => $service->create($user->id));
+        $this->assertStringStartsWith('rt_', $created->token);
 
-        $rotated = $this->bed->run(fn () => $service->rotate($issued->token));
+        $rotated = $this->bed->run(fn () => $service->rotate($created->token));
         $this->assertNotNull($rotated);
-        $this->assertNotSame($issued->token, $rotated->token);
+        $this->assertNotSame($created->token, $rotated->token);
         $this->assertSame($user->id, $rotated->userId);
     }
 
@@ -32,12 +32,12 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'reuse@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $this->bed->run(fn () => $service->issue($user->id));
-        $rotated = $this->bed->run(fn () => $service->rotate($issued->token));
+        $created = $this->bed->run(fn () => $service->create($user->id));
+        $rotated = $this->bed->run(fn () => $service->rotate($created->token));
         $this->assertNotNull($rotated);
 
         $this->assertNull(
-            $this->bed->run(fn () => $service->rotate($issued->token)),
+            $this->bed->run(fn () => $service->rotate($created->token)),
             'Reused token must be rejected.',
         );
         $this->assertNull(
@@ -68,10 +68,10 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'logout@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $issued = $this->bed->run(fn () => $service->issue($user->id));
-        $this->bed->run(fn () => $service->revoke($issued->token));
+        $created = $this->bed->run(fn () => $service->create($user->id));
+        $this->bed->run(fn () => $service->revoke($created->token));
 
-        $this->assertNull($this->bed->run(fn () => $service->rotate($issued->token)));
+        $this->assertNull($this->bed->run(fn () => $service->rotate($created->token)));
     }
 
     public function testRevokeAllForUser(): void
@@ -79,30 +79,12 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'password-change@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $first = $this->bed->run(fn () => $service->issue($user->id));
-        $second = $this->bed->run(fn () => $service->issue($user->id));
+        $first = $this->bed->run(fn () => $service->create($user->id));
+        $second = $this->bed->run(fn () => $service->create($user->id));
         $this->bed->run(fn () => $service->revokeAllForUser($user->id));
 
-        foreach ([$first, $second] as $issued) {
-            $this->assertNull($this->bed->run(fn () => $service->rotate($issued->token)));
+        foreach ([$first, $second] as $created) {
+            $this->assertNull($this->bed->run(fn () => $service->rotate($created->token)));
         }
-    }
-
-    public function testCleanupDeletesExpiredTokens(): void
-    {
-        $user = $this->bed->createUser(email: 'cleanup@example.com');
-        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
-        $service = $this->bed->get(RefreshTokenService::class);
-
-        $plainToken = 'rt_cleanup-token';
-        $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
-            userId: $user->id,
-            tokenHash: RefreshTokenService::hash($plainToken),
-            familyId: UidUtils::generateString(),
-            expiresAt: new DateTimeImmutable('-8 days'),
-        )));
-
-        $this->assertGreaterThanOrEqual(1, $this->bed->run(fn () => $service->cleanup()));
-        $this->assertNull($repository->findByHash(RefreshTokenService::hash($plainToken)));
     }
 }

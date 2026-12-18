@@ -17,9 +17,9 @@ final readonly class UserTokenPairService
     ) {
     }
 
-    public function issue(UserModel $user): UserLoginSuccessModel
+    public function create(UserModel $user): UserLoginSuccessModel
     {
-        $refreshToken = $this->refreshTokenService->issue($user->id);
+        $refreshToken = $this->refreshTokenService->create($user->id);
 
         return $this->build($user, $refreshToken->token);
     }

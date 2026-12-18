@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Console\Auth;
 
-use App\Application\Service\Auth\RefreshTokenService;
+use App\Application\UseCase\User\Action\UserRefreshTokenCleanupUseCase;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,14 +17,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class CleanupRefreshTokensConsole extends Command
 {
     public function __construct(
-        private readonly RefreshTokenService $refreshTokenService,
+        private readonly UserRefreshTokenCleanupUseCase $refreshTokenCleanupUseCase,
     ) {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $deletedCount = $this->refreshTokenService->cleanup();
+        $deletedCount = $this->refreshTokenCleanupUseCase->execute();
 
         $output->writeln(sprintf('Deleted %d refresh token(s).', $deletedCount));
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\User\Action;
 
 use App\Application\Exception\Auth\InvalidRefreshTokenException;
-use App\Application\Model\Auth\RefreshTokenIssuedModel;
+use App\Application\Model\Auth\RefreshTokenCreatedModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Port\TransactionManagerInterface;
@@ -25,20 +25,20 @@ final readonly class UserRefreshUseCase
 
     public function execute(UserRefreshModel $model): UserLoginSuccessModel
     {
-        $issued = $this->transactionManager->run(
-            fn (): ?RefreshTokenIssuedModel => $this->refreshTokenService->rotate($model->refreshToken),
+        $created = $this->transactionManager->run(
+            fn (): ?RefreshTokenCreatedModel => $this->refreshTokenService->rotate($model->refreshToken),
         );
 
-        if ($issued === null) {
+        if ($created === null) {
             throw InvalidRefreshTokenException::create();
         }
 
-        $user = $this->userRepository->findById($issued->userId);
+        $user = $this->userRepository->findById($created->userId);
 
         if ($user === null) {
             throw InvalidRefreshTokenException::create();
         }
 
-        return $this->userTokenPairService->build($user, $issued->token);
+        return $this->userTokenPairService->build($user, $created->token);
     }
 }

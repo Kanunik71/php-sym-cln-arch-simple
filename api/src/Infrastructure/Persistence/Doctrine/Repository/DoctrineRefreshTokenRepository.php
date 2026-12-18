@@ -9,7 +9,10 @@ use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\RefreshTokenEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\RefreshTokenMapper;
 use DateTimeImmutable;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepositoryInterface
@@ -94,18 +97,47 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
             ->execute();
     }
 
-    public function deleteExpiredBefore(DateTimeImmutable $threshold): int
+    public function deleteExpiredBatchBefore(DateTimeImmutable $threshold, int $limit): int
     {
-        $deleted = $this->entityManager->createQueryBuilder()
-            ->delete(RefreshTokenEntity::class, 'rt')
-            ->where('rt.'.RefreshTokenEntity::FIELD_EXPIRES_AT.' < :threshold')
-            ->orWhere(strtr(
-                'rt.{revokedAt} IS NOT NULL AND rt.{revokedAt} < :threshold',
-                ['{revokedAt}' => RefreshTokenEntity::FIELD_REVOKED_AT],
-            ))
-            ->setParameter('threshold', $threshold)
-            ->getQuery()
-            ->execute();
+        if ($limit < 1) {
+            throw new LogicException('Batch limit must be at least 1.');
+        }
+
+        $connection = $this->entityManager->getConnection();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT {id}
+                    FROM {table}
+                    WHERE {expires_at} < :threshold
+                       OR ({revoked_at} IS NOT NULL AND {revoked_at} < :threshold)
+                    ORDER BY {id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {table}
+                WHERE {id} IN (SELECT {id} FROM batch)
+                SQL,
+            [
+                '{id}' => RefreshTokenEntity::COLUMN_ID,
+                '{table}' => RefreshTokenEntity::TABLE,
+                '{expires_at}' => RefreshTokenEntity::COLUMN_EXPIRES_AT,
+                '{revoked_at}' => RefreshTokenEntity::COLUMN_REVOKED_AT,
+            ],
+        );
+
+        $deleted = $connection->executeStatement(
+            $sql,
+            [
+                'threshold' => $threshold,
+                'limit' => $limit,
+            ],
+            [
+                'threshold' => Types::DATETIME_IMMUTABLE,
+                'limit' => ParameterType::INTEGER,
+            ],
+        );
 
         return is_int($deleted) ? $deleted : 0;
     }

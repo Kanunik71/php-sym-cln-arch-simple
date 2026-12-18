@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Auth;
 
-use App\Application\Model\Auth\RefreshTokenIssuedModel;
+use App\Application\Model\Auth\RefreshTokenCreatedModel;
 use App\Application\Model\Auth\RefreshTokenModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Shared\Utils\UidUtils;
@@ -20,11 +20,10 @@ final readonly class RefreshTokenService
     public function __construct(
         private RefreshTokenRepositoryInterface $repository,
         private int $ttlSeconds,
-        private int $cleanupRetentionSeconds,
     ) {
     }
 
-    public function issue(string $userId): RefreshTokenIssuedModel
+    public function create(string $userId): RefreshTokenCreatedModel
     {
         return $this->createToken(
             userId: $userId,
@@ -34,9 +33,9 @@ final readonly class RefreshTokenService
     }
 
     /**
-     * @return RefreshTokenIssuedModel|null null when the presented token is unknown, expired, revoked or reused
+     * @return RefreshTokenCreatedModel|null null when the presented token is unknown, expired, revoked or reused
      */
-    public function rotate(string $plainToken): ?RefreshTokenIssuedModel
+    public function rotate(string $plainToken): ?RefreshTokenCreatedModel
     {
         $now = new DateTimeImmutable();
         $stored = $this->repository->findByHash(self::hash($plainToken));
@@ -84,15 +83,6 @@ final readonly class RefreshTokenService
         $this->repository->revokeAllForUser($userId, new DateTimeImmutable());
     }
 
-    public function cleanup(): int
-    {
-        $threshold = (new DateTimeImmutable())->sub(
-            new DateInterval(sprintf('PT%dS', $this->cleanupRetentionSeconds)),
-        );
-
-        return $this->repository->deleteExpiredBefore($threshold);
-    }
-
     public static function hash(string $plainToken): string
     {
         return hash('sha256', $plainToken);
@@ -102,7 +92,7 @@ final readonly class RefreshTokenService
         string $userId,
         string $familyId,
         DateTimeImmutable $now,
-    ): RefreshTokenIssuedModel {
+    ): RefreshTokenCreatedModel {
         $plainToken = self::generatePlainToken();
         $expiresAt = $now->add(new DateInterval(sprintf('PT%dS', $this->ttlSeconds)));
 
@@ -113,7 +103,7 @@ final readonly class RefreshTokenService
             expiresAt: $expiresAt,
         ));
 
-        return new RefreshTokenIssuedModel(
+        return new RefreshTokenCreatedModel(
             userId: $userId,
             token: $plainToken,
             expiresAt: $expiresAt,

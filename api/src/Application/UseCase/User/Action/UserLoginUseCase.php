@@ -31,7 +31,7 @@ final readonly class UserLoginUseCase
         }
 
         return $this->transactionManager->run(
-            fn (): UserLoginSuccessModel => $this->userTokenPairService->issue($user),
+            fn (): UserLoginSuccessModel => $this->userTokenPairService->create($user),
         );
     }
 }

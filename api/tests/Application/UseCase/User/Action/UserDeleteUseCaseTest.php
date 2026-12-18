@@ -48,8 +48,8 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         $refreshTokens = $this->bed->get(RefreshTokenService::class);
         $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
 
-        $own = $this->bed->run(fn () => $refreshTokens->issue($user->getId()));
-        $foreign = $this->bed->run(fn () => $refreshTokens->issue($other->getId()));
+        $own = $this->bed->run(fn () => $refreshTokens->create($user->getId()));
+        $foreign = $this->bed->run(fn () => $refreshTokens->create($other->getId()));
 
         $this->bed->get(UserDeleteUseCase::class)->execute(
             userId: $user->getId(),
@@ -100,7 +100,7 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $userId = $user->getId();
         $refreshTokens = $this->bed->get(RefreshTokenService::class);
-        $issued = $this->bed->run(fn () => $refreshTokens->issue($userId));
+        $created = $this->bed->run(fn () => $refreshTokens->create($userId));
         $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
@@ -126,7 +126,7 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         $this->bed = TestBed::create(static::getContainer());
 
         $this->assertNotNull($this->bed->findUserById($userId));
-        $this->assertNotNull($repository->findByHash(RefreshTokenService::hash($issued->token)));
+        $this->assertNotNull($repository->findByHash(RefreshTokenService::hash($created->token)));
     }
 
     public function testThrowsWhenUserNotFound(): void
@@ -153,6 +153,18 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         $deleteUser->execute(
             userId: $user->getId(),
             currentUserId: $other->getId(),
+        );
+    }
+
+    public function testDeniesForeignUserBeforeCheckingExistence(): void
+    {
+        $deleteUser = $this->bed->get(UserDeleteUseCase::class);
+
+        $this->expectException(UnauthorizedUserAccessException::class);
+
+        $deleteUser->execute(
+            userId: UidUtils::nil(),
+            currentUserId: UidUtils::generateString(),
         );
     }
 }

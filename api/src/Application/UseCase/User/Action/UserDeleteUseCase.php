@@ -22,16 +22,13 @@ final readonly class UserDeleteUseCase
 
     public function execute(string $userId, string $currentUserId): void
     {
-        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
-
         $this->userAccessPolicy->assertSelfAccess($userId, $currentUserId);
 
-        $this->transactionManager->run(
-            function () use ($userId): void {
-                $user = $this->userRepository->lockForUpdateByIds([$userId])[$userId]
-                    ?? throw UserNotFoundException::forResource($userId);
+        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
 
-                $this->refreshTokenRepository->deleteAllForUser($userId);
+        $this->transactionManager->run(
+            function () use ($user): void {
+                $this->refreshTokenRepository->deleteAllForUser($user->id);
                 $this->userRepository->delete($user);
             },
         );
