@@ -4,15 +4,81 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Trait\TestBed;
 
+use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
+use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\FileUploadEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use DateTimeImmutable;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
 
 trait FileTestBedTrait
 {
     public function fileRepository(): FileRepositoryInterface
     {
         return $this->files;
+    }
+
+    /** @param list<string> $fileIds */
+    public function expireFiles(array $fileIds): void
+    {
+        $connection = $this->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $sql = strtr(
+            'UPDATE {table} SET {updated_at} = :updatedAt WHERE {id} = :id',
+            [
+                '{table}' => FileEntity::TABLE,
+                '{updated_at}' => FileEntity::COLUMN_UPDATED_AT,
+                '{id}' => FileEntity::COLUMN_ID,
+            ],
+        );
+
+        foreach ($fileIds as $fileId) {
+            $connection->executeStatement(
+                $sql,
+                [
+                    'updatedAt' => new DateTimeImmutable('-25 hours'),
+                    'id' => DoctrineUuidUtils::toDatabaseValue($fileId, $platform),
+                ],
+                [
+                    'updatedAt' => Types::DATETIME_IMMUTABLE,
+                    'id' => DoctrineUuidUtils::bindingType(),
+                ],
+            );
+        }
+    }
+
+    public function expireUpload(string $uploadId): void
+    {
+        $connection = $this->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $sql = strtr(
+            'UPDATE {table} SET {expires_at} = :expiresAt, {status} = :status WHERE {id} = :id',
+            [
+                '{table}' => FileUploadEntity::TABLE,
+                '{expires_at}' => FileUploadEntity::COLUMN_EXPIRES_AT,
+                '{status}' => FileUploadEntity::COLUMN_STATUS,
+                '{id}' => FileUploadEntity::COLUMN_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            [
+                'expiresAt' => new DateTimeImmutable('-1 hour'),
+                'status' => FileUploadStatusEnum::Pending->value,
+                'id' => DoctrineUuidUtils::toDatabaseValue($uploadId, $platform),
+            ],
+            [
+                'expiresAt' => Types::DATETIME_IMMUTABLE,
+                'status' => ParameterType::STRING,
+                'id' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
     }
 
     public function uploadTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel

@@ -26,11 +26,12 @@ interface OutboxRepositoryInterface
     /**
      * Leases a batch of pending intents for delivery outside the transaction.
      *
-     * The claim increments `attempts` and sets `claimed_until`; callers deliver
-     * outside a transaction and then report the outcome with `markProcessed` /
-     * `markFailed`, passing the same lease value. Rows whose lease expired are
-     * claimed again by another pass. Intents whose payload cannot be decoded are
-     * marked failed by the repository and omitted from the result.
+     * The claim increments `attempts` and sets `claimed_until`; each returned
+     * intent carries `attempts` after the increment. Callers deliver outside a
+     * transaction and then report the outcome with `markProcessed` / `markFailed`,
+     * passing the same lease value. Rows whose lease expired are claimed again by
+     * another pass. Intents whose payload cannot be decoded are marked failed by
+     * the repository and omitted from the result.
      *
      * @return list<OutboxIntentModel>
      */

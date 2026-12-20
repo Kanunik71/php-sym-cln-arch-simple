@@ -13,12 +13,7 @@ use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\File\Action\FileCleanupTmpUseCase;
-use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
-use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
-use DateTimeImmutable;
-use Doctrine\DBAL\Types\Types;
-use Doctrine\ORM\EntityManagerInterface;
 
 final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
 {
@@ -29,7 +24,7 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
         $second = $this->bed->uploadTmpImage($user->getId());
         $fresh = $this->bed->uploadTmpImage($user->getId());
 
-        $this->expireFiles([$first->id, $second->id]);
+        $this->bed->expireFiles([$first->id, $second->id]);
 
         $deletedCount = $this->bed->get(FileCleanupTmpUseCase::class)->execute();
 
@@ -59,7 +54,7 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
             $this->bed->uploadTmpImage($user->getId()),
         ];
 
-        $this->expireFiles(array_map(static fn (FileModel $file): string => $file->id, $files));
+        $this->bed->expireFiles(array_map(static fn (FileModel $file): string => $file->id, $files));
 
         $cleanup = new FileCleanupTmpUseCase(
             $this->bed->get(FileLifecycleService::class),
@@ -92,7 +87,7 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
         );
 
-        $this->expireFiles([$file->id]);
+        $this->bed->expireFiles([$file->id]);
 
         $deletedCount = $this->bed->get(FileCleanupTmpUseCase::class)->execute();
         self::assertSame(0, $deletedCount);
@@ -104,34 +99,5 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
 
         $this->bed->relayOutbox();
         self::assertTrue($this->bed->get(FileStorageInterface::class)->exists(FileModel::storageKey($file->id)));
-    }
-
-    /** @param list<string> $fileIds */
-    private function expireFiles(array $fileIds): void
-    {
-        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
-        $platform = $connection->getDatabasePlatform();
-        $sql = strtr(
-            'UPDATE {table} SET {updated_at} = :updatedAt WHERE {id} = :id',
-            [
-                '{table}' => FileEntity::TABLE,
-                '{updated_at}' => FileEntity::COLUMN_UPDATED_AT,
-                '{id}' => FileEntity::COLUMN_ID,
-            ],
-        );
-
-        foreach ($fileIds as $fileId) {
-            $connection->executeStatement(
-                $sql,
-                [
-                    'updatedAt' => new DateTimeImmutable('-25 hours'),
-                    'id' => DoctrineUuidUtils::toDatabaseValue($fileId, $platform),
-                ],
-                [
-                    'updatedAt' => Types::DATETIME_IMMUTABLE,
-                    'id' => DoctrineUuidUtils::bindingType(),
-                ],
-            );
-        }
     }
 }

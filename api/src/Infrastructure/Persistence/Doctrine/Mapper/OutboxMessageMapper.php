@@ -65,6 +65,7 @@ final class OutboxMessageMapper
     {
         $id = DoctrineUuidUtils::binaryToString($row[OutboxMessageEntity::COLUMN_ID] ?? null, $platform);
         $kind = OutboxKindEnum::from($this->stringField($row, OutboxMessageEntity::COLUMN_KIND));
+        $attempts = $this->attemptsFromRow($row);
 
         $decoded = json_decode($this->stringField($row, OutboxMessageEntity::COLUMN_PAYLOAD), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($decoded)) {
@@ -78,12 +79,22 @@ final class OutboxMessageMapper
             OutboxKindEnum::DispatchMessage => OutboxIntentModel::message(
                 $id,
                 $this->decodeMessage($this->stringField($payload, 'class'), $this->arrayField($payload, 'data')),
+                $attempts,
             ),
             OutboxKindEnum::StoragePurge => OutboxIntentModel::storagePurge(
                 $id,
                 $this->stringField($payload, 'storageKey'),
+                $attempts,
             ),
         };
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    public function attemptsFromRow(array $row): int
+    {
+        return $this->intField($row, OutboxMessageEntity::COLUMN_ATTEMPTS);
     }
 
     private function entity(OutboxKindEnum $kind, string $payload, DateTimeImmutable $now): OutboxMessageEntity
@@ -159,6 +170,24 @@ final class OutboxMessageMapper
         }
 
         return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function intField(array $data, string $field): int
+    {
+        $value = $data[$field] ?? null;
+
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && ctype_digit($value)) {
+            return (int) $value;
+        }
+
+        throw new LogicException(sprintf('Outbox field "%s" must be an integer.', $field));
     }
 
     /**

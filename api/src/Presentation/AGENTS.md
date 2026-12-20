@@ -10,12 +10,14 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 
 `Controller/{Entity}/*Controller` (HTTP), `Console/{Entity}/*Console` (CLI) и
 `Http/` — HTTP-край приложения: `ApiExceptionSubscriber` превращает исключение
-в конверт ошибки и статус. Общий код — только `Controller/BaseController`: идентичность
-(`getCurrentUserId`), разбор тела (`requestPayload`). Второй общий
-класс означал бы, что логика уезжает из Presentation. Первый уровень —
-**сущность**, роль задаёт суффикс: в тонком слое «какой ресурс» важнее «какая
-роль» (в `Application` первый уровень — роль, в `Infrastructure` — технология).
-Вложенный ресурс — в папке родителя:
+в конверт ошибки и статус. `Console/ConsoleRunSubscriber` — CLI-край: пишет одно
+структурированное событие завершения прогона в канал `command`. Общий код —
+только `Controller/BaseController`: идентичность (`getCurrentUserId`), разбор
+тела (`requestPayload`). Второй общий класс означал бы, что логика уезжает из
+Presentation; framework-edge subscriber'ы (`Http/`, `Console/`) — не shared-хелперы.
+Первый уровень — **сущность**, роль задаёт суффикс: в тонком слое «какой ресурс»
+важнее «какая роль» (в `Application` первый уровень — роль, в `Infrastructure` —
+технология). Вложенный ресурс — в папке родителя:
 ✅ `Controller/Task/TaskAssetController`
 для `/api/tasks/{taskId}/assets`, ❌ `Controller/Asset/TaskAssetController`.
 
@@ -25,7 +27,8 @@ job), технические `Application/Service/**` для job-шагов,
 `Application/Exception/**`, `Application/Utils/Wire/**` (`InputAssertUtils`:
 разбор payload и CLI-аргументов), Symfony
 (`HttpFoundation`, `Route`, `IsGranted`, `HttpKernel\Event\*`, `KernelEvents`,
-`Console\*`). Нельзя:
+`Console\*`, `Uid\Uuid`, `DependencyInjection\Attribute\Autowire` для канала
+`monolog.logger.command`), `Psr\Log\LoggerInterface`. Нельзя:
 `Port/`, `Policy/`, `Cache/`, `TransactionManagerInterface`, Doctrine,
 `Infrastructure/**`, `Application/Utils/Collection/**` (это внутренность
 use case'ов). Проверки — `ArchitectureTest`
@@ -79,6 +82,17 @@ use case'ов). Проверки — `ArchitectureTest`
 keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в команде);
 расписание задаёт `Infrastructure/Scheduler` через `RunCommandMessage`.
 
+Логи команд идут в канал `command` (`LoggerInterface` через
+`#[Autowire(service: 'monolog.logger.command')]`): команда пишет `INFO`-сводку
+только при выполненной работе (`purged`/`deleted`/`processed`, поле `command`),
+пустой прогон оставляет только `DEBUG`-событие завершения от
+`ConsoleRunSubscriber`; ручной пересчёт пишет `INFO`/`WARNING` с
+`task_group_id`. `ConsoleRunSubscriber` пишет `DEBUG`-событие завершения каждой
+консольной команды (`command`, `run_id`, `outcome`, `exit_code`, `duration_ms`)
+или `ERROR` с `exception` при необработанном исключении. В контекст не
+попадают сырые CLI-аргументы и секреты. `writeln` и коды возврата остаются
+пользовательским контрактом команды.
+
 ## Ошибки → HTTP
 
 Статус задаёт **роль отказа**, а не класс исключения и не эндпоинт. Контроллер
@@ -131,6 +145,6 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 3. Выход: `$this->json($viewModel)` | 201 | 204 | StreamedResponse из готового Model; response Model не правится.
 4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface`.
 5. Маршрут: `/api/{resource}`, `{resource}_{action}`, явные `methods`, UUID в `requirements`, `IsGranted` на классе.
-6. Команда: `app:{domain}:{action}`, `configure()` + `InputAssertUtils`, `SUCCESS`/`FAILURE`, без обходов.
+6. Команда: `app:{domain}:{action}`, `configure()` + `InputAssertUtils`, `SUCCESS`/`FAILURE`, без обходов; лог — канал `command`, `INFO` только при работе, без сырых аргументов.
 7. Ошибки: контроллер не строит конверт и не выбирает статус; статус — из `FailureRoleEnum`, `codeId` — из исключения.
 8. Каждый контракт ошибки покрыт интеграционным тестом (status + `codeId`).

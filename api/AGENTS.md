@@ -91,7 +91,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 |---------|-----------|--------|
 | **Controller** | HTTP | `UserController` |
 | **Console** | CLI | `RecalculateTaskGroupsConsole` |
-| **Subscriber** | Слушатель ядра: HTTP-край (`Presentation/Http`) | `ApiExceptionSubscriber` |
+| **Subscriber** | Слушатель ядра: HTTP-край (`Presentation/Http`) и CLI-край (`Presentation/Console`) | `ApiExceptionSubscriber`, `ConsoleRunSubscriber` |
 | **Utils** | Статические хелперы (живут только в `Shared`) | `UidUtils`, `DateUtils` |
 
 ### Без суффикса

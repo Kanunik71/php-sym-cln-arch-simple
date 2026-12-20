@@ -3,17 +3,30 @@
 #   - file    — the full context of the failure (debug/info before the error);
 #   - errors  — only error+ records, deduplicated, sent by email.
 # 404/405 are not logged as errors, so they do not trigger an email.
+# Command logs live in their own always-on JSON channel and are excluded from
+# the error/alert chain: uncaught console errors are still alerted through
+# Symfony's console.error_listener (channel "console").
+
+monolog:
+    channels: ["command"]
 
 when@prod:
     monolog:
         handlers:
+            command:
+                type: rotating_file
+                path: '%kernel.logs_dir%/%kernel.environment%.command.log'
+                max_files: 14
+                level: info
+                formatter: monolog.formatter.json
+                channels: ["command"]
             main:
                 type: fingers_crossed
                 action_level: error
                 handler: grouped
                 excluded_http_codes: [404, 405]
                 buffer_size: 100 # bounds the memory of long-running workers
-                channels: ["!event"]
+                channels: ["!event", "!command"]
             grouped:
                 type: group
                 members: [file, errors]
@@ -49,7 +62,7 @@ when@dev:
             console:
                 type: console
                 process_psr_3_messages: false
-                channels: ["!event", "!doctrine", "!console"]
+                channels: ["!event", "!doctrine", "!console", "!command"]
 
 when@test:
     monolog:
@@ -59,7 +72,7 @@ when@test:
                 action_level: error
                 handler: nested
                 excluded_http_codes: [404, 405]
-                channels: ["!event"]
+                channels: ["!event", "!command"]
             nested:
                 type: stream
                 path: '%kernel.logs_dir%/%kernel.environment%.log'

@@ -12,6 +12,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterface
@@ -19,6 +20,7 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
     public function __construct(
         private EntityManagerInterface $entityManager,
         private OutboxMessageMapper $mapper,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -77,7 +79,7 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING {id}, {kind}, {payload}
+                RETURNING {id}, {kind}, {payload}, {attempts}
                 SQL,
             [
                 '{id}' => OutboxMessageEntity::COLUMN_ID,
@@ -119,11 +121,39 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
                     $row[OutboxMessageEntity::COLUMN_ID] ?? null,
                     $platform,
                 );
+                $this->logDecodeFailure($row, $id, $maxAttempts, $exception);
                 $this->markFailed($id, $exception->getMessage(), $failureAvailableAt, $leaseUntil);
             }
         }
 
         return $intents;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function logDecodeFailure(array $row, string $id, int $maxAttempts, Throwable $exception): void
+    {
+        $rawKind = $row[OutboxMessageEntity::COLUMN_KIND] ?? null;
+        $kind = is_string($rawKind) && $rawKind !== '' ? $rawKind : 'unknown';
+
+        $attempts = $this->mapper->attemptsFromRow($row);
+
+        $context = [
+            'intent_id' => $id,
+            'kind' => $kind,
+            'attempt' => $attempts,
+            'max_attempts' => $maxAttempts,
+            'exception' => $exception,
+        ];
+
+        if ($attempts >= $maxAttempts) {
+            $this->logger->error('Outbox payload decode exhausted.', $context);
+
+            return;
+        }
+
+        $this->logger->warning('Outbox payload decode failed.', $context);
     }
 
     public function markProcessed(string $id, DateTimeImmutable $claimedUntil): void

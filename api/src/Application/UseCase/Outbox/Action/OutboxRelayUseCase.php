@@ -14,6 +14,7 @@ use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
 use DateTimeImmutable;
 use LogicException;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
@@ -40,6 +41,7 @@ final readonly class OutboxRelayUseCase
         private MessageBusInterface $messageBus,
         private FileStorageInterface $fileStorage,
         private TransactionManagerInterface $transactionManager,
+        private LoggerInterface $logger,
         private int $batchSize = 100,
         private int $maxAttempts = 10,
         private int $retryDelaySeconds = 60,
@@ -93,6 +95,7 @@ final readonly class OutboxRelayUseCase
                     $processedIds[] = $intent->id;
                 } catch (Throwable $exception) {
                     $failures[$intent->id] = $exception->getMessage();
+                    $this->logDeliveryFailure($intent, $exception);
                 }
             }
 
@@ -142,6 +145,25 @@ final readonly class OutboxRelayUseCase
 
             JitterUtils::pause($this->batchJitterMs);
         }
+    }
+
+    private function logDeliveryFailure(OutboxIntentModel $intent, Throwable $exception): void
+    {
+        $context = [
+            'intent_id' => $intent->id,
+            'kind' => $intent->kind->value,
+            'attempt' => $intent->attempts,
+            'max_attempts' => $this->maxAttempts,
+            'exception' => $exception,
+        ];
+
+        if ($intent->attempts >= $this->maxAttempts) {
+            $this->logger->error('Outbox intent delivery exhausted.', $context);
+
+            return;
+        }
+
+        $this->logger->warning('Outbox intent delivery failed.', $context);
     }
 
     private function deliver(OutboxIntentModel $intent): void

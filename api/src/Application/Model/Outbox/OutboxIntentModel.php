@@ -16,16 +16,17 @@ final readonly class OutboxIntentModel
         public OutboxKindEnum $kind,
         public ?object $message,
         public ?string $storageKey,
+        public int $attempts,
     ) {
     }
 
-    public static function message(string $id, object $message): self
+    public static function message(string $id, object $message, int $attempts): self
     {
-        return new self($id, OutboxKindEnum::DispatchMessage, $message, null);
+        return new self($id, OutboxKindEnum::DispatchMessage, $message, null, $attempts);
     }
 
-    public static function storagePurge(string $id, string $storageKey): self
+    public static function storagePurge(string $id, string $storageKey, int $attempts): self
     {
-        return new self($id, OutboxKindEnum::StoragePurge, null, $storageKey);
+        return new self($id, OutboxKindEnum::StoragePurge, null, $storageKey, $attempts);
     }
 }

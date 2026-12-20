@@ -3,7 +3,7 @@
 ```
 tests/
 ├── Application/    # UseCase / Service / Model / ValueObject / Utils — зеркало src/Application/
-├── Presentation/   # зеркало src/Presentation/Http/: subscriber, контракт ошибок, карта ролей
+├── Presentation/   # зеркало src/Presentation/: Http (subscriber, ошибки) и Console (ConsoleRunSubscriber, команды)
 ├── Infrastructure/ # зеркало src/Infrastructure/ (lock, messaging, security, routing)
 ├── Utils/          # зеркало src/Shared/Utils/
 ├── Integration/    # HTTP-контроллеры (Presentation; KernelBrowser + БД)
@@ -30,6 +30,7 @@ tests/
 | **`Application/Service/{Entity}/Lifecycle` и `Application/Service/{Auth,Common}`** | то же | один `*Service` через `$this->bed->get(…)`: side effects после persist, пересчёт, cleanup |
 | **`Application/{Model,ValueObject,Utils}` и `Utils/` (Shared)** | `TestCase` | `fromArray` / whitelist, инварианты VO и утилит — без БД; рендер ошибок проверяем в `Presentation/Http/ApiExceptionSubscriberTest` и `Infrastructure/Security/JwtAuthenticationFailureSubscriberTest`, форма конверта — в `Model/Http/ErrorResponseModelTest`, ответ — в Integration |
 | **`Application/Cache/{Entity}`** | `TestCase` | ключ и TTL, попадание / промах / инвалидация — порт подменяется double'ом |
+| **`Presentation/Console/**`** | `TestCase` (подписчик), `DatabaseTestCase` (команды с БД) | подписчик — события `ConsoleEvents` и записи `TestHandler`; команды — `CommandTester`: stdout, exit code, `INFO`/`WARNING`-записи через локальный `Logger`+`TestHandler` |
 | **Integration `{Name}ControllerTest`** | `AuthenticatedWebTestCase` или `DatabaseWebTestCase` | HTTP status + error `codeId` |
 | **`Application/Mapper` отдельно** | — | не тестируем |
 
@@ -71,9 +72,11 @@ Integration/          # один тест на контроллер, зерка�
 ## Окружение тестов
 
 - Транспорты `async` и `failed` — `in-memory://`; кэш — array (см. `config/packages/messenger.yaml`, `when@test`).
+- Канал `command` в test исключён из `main`: логи команд перехватываются локальным `Logger`+`TestHandler`; для контейнерных сервисов (`OutboxRelayUseCase`, `DoctrineOutboxRepository`) — `CommandLogCaptureTrait` (`withCommandLogger`: `pushHandler(new TestHandler())` на `monolog.logger.command` с `popHandler()` в `finally`).
 - Password cost 4; схема БД пересоздаётся на `setUp` в `DatabaseTestCase`/`DatabaseWebTestCase`.
 - Suites: `Unit` (`tests/Application`, `tests/Presentation`, `tests/Infrastructure`, `tests/Utils`) и `Integration` (`tests/Integration`); интеграционные проверки — HTTP-статус **и** `codeId`.
 - `tests/Application/ArchitectureTest.php` — единственное исключение из «зеркало `src/Application`»: сканирует `src/` целиком и проверяет границу входа (Controller → `*UseCase`, job → `*UseCase` или `Service`, Service не зовёт use case, Service не открывает транзакцию) и границу слоёв (Presentation не импортирует Infrastructure, идентичность — через `UserInterface`). Роль класса определяется по namespace: `Application/UseCase/**` — use case (в `Action`/`Query`, имя `*UseCase` / `*QueryUseCase`), `Application/Service/**` — Service.
+- `tests/Infrastructure/Logging/MonologConfigTest.php` — проверка `config/packages/monolog.yaml` (исключение из зеркала `src/Infrastructure/`, аналог конфигурационного теста, а не теста класса).
 
 ### Application UseCase и Service
 1. С БД, cache или messenger — `extends DatabaseTestCase`. Репозитории, MessageBus и Cache **не** мокать; seed через `$this->bed->…`. Чистая логика без IO (`statusFromMembership`, search meta, `TaskUserListService`) — `PHPUnit\Framework\TestCase`, сервис собирается через `new`.

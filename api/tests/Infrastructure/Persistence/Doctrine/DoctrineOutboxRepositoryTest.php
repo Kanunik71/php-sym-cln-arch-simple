@@ -5,15 +5,23 @@ declare(strict_types=1);
 namespace App\Tests\Infrastructure\Persistence\Doctrine;
 
 use App\Application\Event\User\UserUpdatedEvent;
+use App\Application\Model\Outbox\OutboxIntentModel;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Common\CommandLogCaptureTrait;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Monolog\Level;
+use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
 {
+    use CommandLogCaptureTrait;
+
     public function testClaimLeasesRowAndIncrementsAttempts(): void
     {
         $outbox = $this->bed->get(OutboxRepositoryInterface::class);
@@ -32,6 +40,7 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
         ));
 
         self::assertCount(1, $intents);
+        self::assertSame(1, $intents[0]->attempts);
         $row = $this->outboxRow();
         self::assertSame(1, (int) $row['attempts']);
         self::assertSame($leaseUntil->format('Y-m-d H:i:s'), $row['claimed_until']);
@@ -54,7 +63,111 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
             failureAvailableAt: $failureAvailableAt,
         ));
         self::assertCount(1, $reclaimed);
+        self::assertSame(2, $reclaimed[0]->attempts);
         self::assertSame(2, (int) $this->outboxRow()['attempts']);
+    }
+
+    public function testBrokenPayloadIsMarkedFailedAndLoggedAsWarning(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(function () use ($outbox): void {
+            $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil()));
+            $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil()));
+        });
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(strtr(
+            "UPDATE {table} SET {payload} = '{broken' WHERE {id} = (SELECT {id} FROM {table} ORDER BY {id} LIMIT 1)",
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+            ],
+        ));
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = [];
+        $handler = $this->withCommandLogger(function () use (&$intents, $outbox, $now): void {
+            $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+                $now,
+                $now->add(new DateInterval('PT60S')),
+                limit: 10,
+                maxAttempts: 10,
+                failureAvailableAt: $now->add(new DateInterval('PT60S')),
+            ));
+        });
+
+        self::assertCount(1, $intents, 'Valid intent must still be returned for delivery.');
+
+        $records = $handler->getRecords();
+        self::assertCount(1, $records);
+        self::assertSame(Level::Warning, $records[0]->level);
+        self::assertSame('Outbox payload decode failed.', $records[0]->message);
+        self::assertSame(1, $records[0]->context['attempt']);
+        self::assertSame(10, $records[0]->context['max_attempts']);
+        self::assertSame('dispatch_message', $records[0]->context['kind']);
+        self::assertIsString($records[0]->context['intent_id']);
+        self::assertTrue(Uuid::isValid($records[0]->context['intent_id']));
+        self::assertInstanceOf(Throwable::class, $records[0]->context['exception']);
+
+        $failed = $connection->fetchAssociative(strtr(
+            'SELECT {attempts}, {last_error}, {claimed_until} FROM {table} WHERE {last_error} IS NOT NULL',
+            [
+                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+                '{last_error}' => OutboxMessageEntity::COLUMN_LAST_ERROR,
+                '{claimed_until}' => OutboxMessageEntity::COLUMN_CLAIMED_UNTIL,
+                '{table}' => OutboxMessageEntity::TABLE,
+            ],
+        ));
+        self::assertIsArray($failed);
+        $attempts = $failed['attempts'] ?? null;
+        if (!is_int($attempts) && !is_string($attempts)) {
+            self::fail('outbox_messages.attempts must be an int or a string.');
+        }
+        self::assertSame(1, (int) $attempts);
+        self::assertNull($failed['claimed_until']);
+    }
+
+    public function testBrokenPayloadOnLastAttemptIsLoggedAsError(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil())));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(strtr(
+            "UPDATE {table} SET {payload} = '{broken'",
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+            ],
+        ));
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = [];
+        $handler = $this->withCommandLogger(function () use (&$intents, $outbox, $now): void {
+            $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+                $now,
+                $now->add(new DateInterval('PT60S')),
+                limit: 10,
+                maxAttempts: 1,
+                failureAvailableAt: $now->add(new DateInterval('PT60S')),
+            ));
+        });
+
+        self::assertCount(0, $intents);
+
+        $records = $handler->getRecords();
+        self::assertCount(1, $records);
+        self::assertSame(Level::Error, $records[0]->level);
+        self::assertSame('Outbox payload decode exhausted.', $records[0]->message);
+        self::assertSame(1, $records[0]->context['attempt']);
+        self::assertSame(1, $records[0]->context['max_attempts']);
+        self::assertSame('dispatch_message', $records[0]->context['kind']);
+        self::assertInstanceOf(Throwable::class, $records[0]->context['exception']);
+
+        self::assertNotNull($this->outboxRow()['last_error']);
     }
 
     public function testOutcomeIsIgnoredWhenLeaseIsLost(): void
@@ -99,7 +212,13 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
         });
 
         $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
-        $connection->executeStatement("UPDATE outbox_messages SET processed_at = now() - interval '30 days'");
+        $connection->executeStatement(strtr(
+            "UPDATE {table} SET {processed_at} = now() - interval '30 days'",
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+            ],
+        ));
 
         $before = new DateTimeImmutable('-7 days');
         $deletedFirst = $this->bed->run(fn (): int => $outbox->deleteProcessedBefore($before, 2));
@@ -118,9 +237,16 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     private function outboxRow(): array
     {
         $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
-        $row = $connection->fetchAssociative(
-            'SELECT attempts, processed_at, claimed_until, last_error FROM outbox_messages LIMIT 1',
-        );
+        $row = $connection->fetchAssociative(strtr(
+            'SELECT {attempts}, {processed_at}, {claimed_until}, {last_error} FROM {table} LIMIT 1',
+            [
+                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+                '{processed_at}' => OutboxMessageEntity::COLUMN_PROCESSED_AT,
+                '{claimed_until}' => OutboxMessageEntity::COLUMN_CLAIMED_UNTIL,
+                '{last_error}' => OutboxMessageEntity::COLUMN_LAST_ERROR,
+                '{table}' => OutboxMessageEntity::TABLE,
+            ],
+        ));
         self::assertIsArray($row);
 
         $attempts = $row['attempts'] ?? null;

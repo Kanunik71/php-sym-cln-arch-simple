@@ -6,20 +6,26 @@ namespace App\Presentation\Console\TaskGroup;
 
 use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculateUseCase;
 use App\Application\Utils\Wire\InputAssertUtils;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 #[AsCommand(
-    name: 'app:task-groups:recalculate',
+    name: self::NAME,
     description: 'Recalculate status of a task group by id',
 )]
 final class RecalculateTaskGroupsConsole extends Command
 {
+    private const NAME = 'app:task-groups:recalculate';
+
     public function __construct(
         private readonly TaskGroupRecalculateUseCase $recalculateTaskGroups,
+        #[Autowire(service: 'monolog.logger.command')]
+        private readonly LoggerInterface $logger,
     ) {
         parent::__construct();
     }
@@ -31,17 +37,25 @@ final class RecalculateTaskGroupsConsole extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $recalculated = $this->recalculateTaskGroups->execute(
-            taskGroupId: InputAssertUtils::requiredString($input->getArgument('id'), 'id'),
-        );
+        $taskGroupId = InputAssertUtils::requiredString($input->getArgument('id'), 'id');
+
+        $recalculated = $this->recalculateTaskGroups->execute(taskGroupId: $taskGroupId);
 
         if (!$recalculated) {
             $output->writeln('Task group not found.');
+            $this->logger->warning('Task group not found.', [
+                'command' => self::NAME,
+                'task_group_id' => $taskGroupId,
+            ]);
 
             return Command::FAILURE;
         }
 
         $output->writeln('Task group recalculated.');
+        $this->logger->info('Task group recalculated.', [
+            'command' => self::NAME,
+            'task_group_id' => $taskGroupId,
+        ]);
 
         return Command::SUCCESS;
     }

@@ -140,8 +140,13 @@ services:
     App\Application\Port\Outbox\OutboxRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
 
+    App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository:
+        arguments:
+            $logger: '@monolog.logger.command'
+
     App\Application\UseCase\Outbox\Action\OutboxRelayUseCase:
         arguments:
+            $logger: '@monolog.logger.command'
             $batchSize: '%app.outbox.batch_size%'
             $maxAttempts: '%app.outbox.max_attempts%'
             $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
