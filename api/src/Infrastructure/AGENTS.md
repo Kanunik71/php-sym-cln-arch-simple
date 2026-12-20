@@ -155,7 +155,7 @@ private Collection $assetFiles;
 ```
 
 Side effects (object storage, cache, events) **никогда** не делегировать БД-cascade — только Application.
-Эталон: `AssetLifecycleService::deleteRecords` (БД + интент `storage_purge` в outbox), доставка storage — после commit через `OutboxRelayUseCase`.
+Эталон: `AssetLifecycleService::delete` (БД + интент `storage_purge` в outbox), доставка storage — после commit через `OutboxRelayUseCase`.
 
 Межагрегатные связи Application отвязывает **явно, до `delete()`**: `TaskDeleteUseCase`
 снимает связь с группами и ассетами и удаляет задачу в одной транзакции — иначе

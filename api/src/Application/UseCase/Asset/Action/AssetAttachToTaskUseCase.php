@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
-use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -25,7 +24,7 @@ final readonly class AssetAttachToTaskUseCase
     ) {
     }
 
-    public function execute(string $userId, string $taskId, string $assetId): AssetViewModel
+    public function execute(string $userId, string $taskId, string $assetId): void
     {
         $this->transactionManager->run(
             function () use ($userId, $taskId, $assetId): void {
@@ -49,8 +48,5 @@ final readonly class AssetAttachToTaskUseCase
                 $this->assetTaskLink->attach($asset->id, $taskId);
             },
         );
-
-        return $this->assetRepository->findView($assetId)
-            ?? throw AssetNotFoundException::afterGet($assetId);
     }
 }

@@ -7,7 +7,8 @@ namespace App\Tests\Integration\Task;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
-use App\Application\Model\Asset\Read\AssetViewModel;
+use App\Application\Model\Asset\Read\AssetDetailModel;
+use App\Application\Model\Task\Read\TaskLightModel;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -62,7 +63,7 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
-    public function testAttachAssetReturnsOk(): void
+    public function testAttachAssetReturnsNoContent(): void
     {
         $this->createAuthenticatedClient();
         $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
@@ -75,7 +76,7 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $this->assertNoContentResponse();
 
         $this->client->request(
             'POST',
@@ -83,12 +84,21 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertTrue($this->client->getResponse()->isSuccessful());
+        $this->assertNoContentResponse();
 
-        $view = $this->decodeModel($this->client, AssetViewModel::class);
-        self::assertCount(2, $view->taskIds);
-        self::assertContains($otherTask->getId(), $view->taskIds);
-        self::assertContains($task->getId(), $view->taskIds);
+        $this->client->request(
+            'GET',
+            '/api/assets/'.$asset->id,
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $view = $this->decodeModel($this->client, AssetDetailModel::class);
+        $taskIds = array_map(static fn (TaskLightModel $task): string => $task->id, $view->tasks);
+        self::assertCount(2, $taskIds);
+        self::assertContains($otherTask->getId(), $taskIds);
+        self::assertContains($task->getId(), $taskIds);
     }
 
     public function testDetachAssetReturnsNoContent(): void
@@ -113,5 +123,10 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         $client->request('GET', '/api/tasks/'.UidUtils::nil().'/assets');
 
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $client->getResponse()->getStatusCode());
+    }
+
+    private function assertNoContentResponse(): void
+    {
+        $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
     }
 }

@@ -28,7 +28,7 @@ final readonly class AssetDeleteUseCase
 
         $this->transactionManager->run(
             function () use ($asset): void {
-                $this->assetLifecycleService->deleteRecords($asset);
+                $this->assetLifecycleService->delete($asset);
             },
         );
     }

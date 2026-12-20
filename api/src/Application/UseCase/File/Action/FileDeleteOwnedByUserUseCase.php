@@ -45,7 +45,7 @@ final readonly class FileDeleteOwnedByUserUseCase
                 $lockedFiles = $this->fileRepository->lockForUpdateByIds($fileIds);
 
                 foreach ($lockedFiles as $lockedFile) {
-                    $this->fileLifecycleService->deleteRecords($lockedFile);
+                    $this->fileLifecycleService->delete($lockedFile);
                 }
 
                 return $lastId;

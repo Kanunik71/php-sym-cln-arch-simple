@@ -54,13 +54,13 @@ final class TaskAssetController extends BaseController
     #[Route('/{id}/attach', name: 'attach', methods: ['POST'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]
     public function attach(string $taskId, string $id): JsonResponse
     {
-        $asset = $this->attachAsset->execute(
+        $this->attachAsset->execute(
             userId: $this->getCurrentUserId(),
             taskId: $taskId,
             assetId: $id,
         );
 
-        return $this->json($asset);
+        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/{id}', name: 'detach', methods: ['DELETE'], requirements: ['id' => '[0-9a-fA-F-]{36}'])]

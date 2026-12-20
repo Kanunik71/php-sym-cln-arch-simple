@@ -44,7 +44,7 @@ final readonly class TaskDeleteOwnedByUserUseCase
                         continue;
                     }
 
-                    $this->taskLifecycleService->deleteRecords($lockedTask);
+                    $this->taskLifecycleService->delete($lockedTask);
                 }
 
                 return $lastId;

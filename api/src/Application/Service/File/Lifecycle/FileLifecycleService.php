@@ -46,7 +46,7 @@ final readonly class FileLifecycleService
      * Deletes a locked file row and queues its storage purge unconditionally
      * (used when the whole owner is being purged).
      */
-    public function deleteRecords(FileModel $file): void
+    public function delete(FileModel $file): void
     {
         $this->fileRepository->delete($file);
         $this->outbox->addStoragePurge($file->storageKey);

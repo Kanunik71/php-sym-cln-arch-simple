@@ -17,16 +17,11 @@ final readonly class AssetLifecycleService
     ) {
     }
 
-    public function delete(AssetModel $asset): void
-    {
-        $this->deleteRecords($asset);
-    }
-
     /**
      * Deletes the asset (+ owned file links) and releases its image files for
      * orphan cleanup in the outbox.
      */
-    public function deleteRecords(AssetModel $asset): void
+    public function delete(AssetModel $asset): void
     {
         $locked = $this->assetRepository->lockForUpdateByIds([$asset->id])[$asset->id]
             ?? throw AssetNotFoundException::forResource($asset->id);

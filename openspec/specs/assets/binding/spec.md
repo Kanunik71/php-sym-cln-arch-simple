@@ -12,8 +12,8 @@ The API SHALL поддерживать `POST /api/tasks/{taskId}/assets/{id}/att
 #### Scenario: Привязка и повтор
 - **GIVEN** доступ к задаче и владение ассетом
 - **WHEN** `POST /api/tasks/{taskId}/assets/{id}/attach` (дважды)
-- **THEN** оба раза `200`, связь не дублируется
-- **Covers:** `TaskAssetControllerTest::testAttachAssetReturnsOk`
+- **THEN** оба раза `204`, связь не дублируется
+- **Covers:** `TaskAssetControllerTest::testAttachAssetReturnsNoContent`
 
 #### Scenario: Отвязка последней задачи
 - **GIVEN** ассет привязан к единственной задаче

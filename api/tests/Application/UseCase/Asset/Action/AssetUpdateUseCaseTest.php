@@ -43,7 +43,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
         $persisted = $this->bed->findAssetById($asset->id);
         $this->assertNotNull($persisted);
-        $this->assertAssetModelMatches($persisted, $result);
+        $this->assertAssetModelMatches($persisted, $result, [$task->getId()]);
     }
 
     public function testKeepsImageSharedWithAnotherAsset(): void

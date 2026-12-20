@@ -10,8 +10,8 @@ use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Messaging\MessageBusInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
-use DateInterval;
 use DateTimeImmutable;
 use LogicException;
 use Throwable;
@@ -65,8 +65,8 @@ final readonly class OutboxRelayUseCase
 
         while (true) {
             $now = new DateTimeImmutable();
-            $leaseUntil = $now->add(new DateInterval(sprintf('PT%dS', $this->leaseSeconds)));
-            $failureAvailableAt = $now->add(new DateInterval(sprintf('PT%dS', $this->retryDelaySeconds)));
+            $leaseUntil = DateUtils::addSeconds($now, $this->leaseSeconds);
+            $failureAvailableAt = DateUtils::addSeconds($now, $this->retryDelaySeconds);
 
             /** @var list<OutboxIntentModel> $intents */
             $intents = $this->transactionManager->run(
@@ -118,8 +118,7 @@ final readonly class OutboxRelayUseCase
                 $this->outboxRepository->markProcessed($id, $leaseUntil);
             }
 
-            $failureAvailableAt = (new DateTimeImmutable())
-                ->add(new DateInterval(sprintf('PT%dS', $this->retryDelaySeconds)));
+            $failureAvailableAt = DateUtils::addSeconds(new DateTimeImmutable(), $this->retryDelaySeconds);
 
             foreach ($failures as $id => $error) {
                 $this->outboxRepository->markFailed($id, $error, $failureAvailableAt, $leaseUntil);
@@ -129,8 +128,7 @@ final readonly class OutboxRelayUseCase
 
     private function cleanupProcessed(): void
     {
-        $before = (new DateTimeImmutable())
-            ->sub(new DateInterval(sprintf('PT%dH', $this->retentionHours)));
+        $before = DateUtils::subHours(new DateTimeImmutable(), $this->retentionHours);
 
         while (true) {
             /** @var int $deleted */

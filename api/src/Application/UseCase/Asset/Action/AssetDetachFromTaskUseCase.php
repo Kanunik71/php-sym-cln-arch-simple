@@ -50,10 +50,8 @@ final readonly class AssetDetachFromTaskUseCase
                 );
 
                 // --- MUTATE ---
-                $taskIds = $this->assetTaskLink->listTaskIds($asset->id);
-
-                if (count($taskIds) === 1) {
-                    $this->assetLifecycleService->deleteRecords($asset);
+                if (!$this->assetTaskLink->hasOtherTaskLink($asset->id, $taskId)) {
+                    $this->assetLifecycleService->delete($asset);
 
                     return;
                 }

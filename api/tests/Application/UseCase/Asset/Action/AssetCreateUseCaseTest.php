@@ -42,7 +42,7 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
         $persisted = $this->bed->findAssetById($result->id);
         $this->assertNotNull($persisted);
-        $this->assertAssetModelMatches($persisted, $result);
+        $this->assertAssetModelMatches($persisted, $result, [$task->getId()]);
     }
 
     public function testCreatesStandaloneAssetWithTaskIds(): void

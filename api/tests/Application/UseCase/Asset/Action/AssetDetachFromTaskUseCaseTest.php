@@ -49,10 +49,9 @@ final class AssetDetachFromTaskUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
         $persisted = $this->bed->findAssetById($asset->id);
         $this->assertNotNull($persisted);
-        $this->assertSame(
-            [$secondTask->getId()],
-            $this->bed->assetTaskLink()->listTaskIds($persisted->id),
-        );
+        $view = $this->bed->assetRepository()->findView($persisted->id);
+        $this->assertNotNull($view);
+        $this->assertSame([$secondTask->getId()], $view->taskIds);
     }
 
     public function testRejectsDetachByNonOwner(): void

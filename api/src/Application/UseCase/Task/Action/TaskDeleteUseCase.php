@@ -28,7 +28,7 @@ final readonly class TaskDeleteUseCase
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);
-                $this->taskLifecycleService->deleteRecords($task);
+                $this->taskLifecycleService->delete($task);
             },
         );
     }

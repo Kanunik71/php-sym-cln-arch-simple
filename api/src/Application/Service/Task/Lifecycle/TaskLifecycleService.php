@@ -61,21 +61,17 @@ final readonly class TaskLifecycleService
      * Deletes an already locked task together with its group/asset links and
      * queues recalculation of affected groups; called inside the write transaction.
      */
-    public function deleteRecords(TaskModel $task): void
+    public function delete(TaskModel $task): void
     {
         $affectedGroupIds = ArrayUtils::ids(
             $this->taskGroupRepository->listByTaskId($task->id),
         );
 
-        $affectedAssetIds = $this->assetTaskLink->listAssetIdsByTaskId($task->id);
-
         foreach ($affectedGroupIds as $taskGroupId) {
             $this->taskGroupTaskLink->detach($taskGroupId, $task->id);
         }
 
-        foreach ($affectedAssetIds as $assetId) {
-            $this->assetTaskLink->detach($assetId, $task->id);
-        }
+        $this->assetTaskLink->detachByTaskId($task->id);
 
         $this->taskRepository->delete($task);
 

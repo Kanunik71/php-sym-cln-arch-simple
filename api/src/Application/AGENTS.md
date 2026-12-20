@@ -400,7 +400,7 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
 // ✅ БД в транзакции, storage-интенты в outbox — доставка воркером
 $this->transactionManager->run(
     function () use ($id): void {
-        $this->lifecycle->deleteRecords($id);
+        $this->lifecycle->delete($id);
     },
 );
 

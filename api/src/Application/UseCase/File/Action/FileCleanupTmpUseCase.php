@@ -6,8 +6,8 @@ namespace App\Application\UseCase\File\Action;
 
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
+use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
-use DateInterval;
 use DateTimeImmutable;
 
 final readonly class FileCleanupTmpUseCase
@@ -23,7 +23,7 @@ final readonly class FileCleanupTmpUseCase
 
     public function execute(): int
     {
-        $updatedBefore = (new DateTimeImmutable())->sub(new DateInterval(sprintf('PT%dH', $this->tmpTtlHours)));
+        $updatedBefore = DateUtils::subHours(new DateTimeImmutable(), $this->tmpTtlHours);
         $deletedCount = 0;
 
         while (true) {

@@ -14,14 +14,15 @@ trait AssertsAssetModelTrait
     /** @var TestBed */
     protected $bed;
 
-    private function assertAssetModelMatches(AssetModel $asset, AssetViewModel $view): void
+    /** @param list<string> $expectedTaskIds */
+    private function assertAssetModelMatches(AssetModel $asset, AssetViewModel $view, array $expectedTaskIds): void
     {
         $repo = $this->bed->assetRepository();
 
         $this->assertSame($asset->id, $view->id);
         $this->assertSame($asset->ownerId, $view->ownerId);
         $this->assertSame($asset->name, $view->name);
-        $this->assertSame($this->bed->assetTaskLink()->listTaskIds($asset->id), $view->taskIds);
+        $this->assertSame($expectedTaskIds, $view->taskIds);
         $this->assertSame($asset->price->toFloat(), $view->price);
         $this->assertSame($asset->type, $view->type);
         $this->assertSame(DateUtils::toAtom($asset->createdAt), $view->createdAt);

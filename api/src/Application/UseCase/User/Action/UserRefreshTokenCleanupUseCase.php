@@ -6,8 +6,8 @@ namespace App\Application\UseCase\User\Action;
 
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
-use DateInterval;
 use DateTimeImmutable;
 
 final readonly class UserRefreshTokenCleanupUseCase
@@ -23,9 +23,7 @@ final readonly class UserRefreshTokenCleanupUseCase
 
     public function execute(): int
     {
-        $threshold = (new DateTimeImmutable())->sub(
-            new DateInterval(sprintf('PT%dS', $this->cleanupRetentionSeconds)),
-        );
+        $threshold = DateUtils::subSeconds(new DateTimeImmutable(), $this->cleanupRetentionSeconds);
         $deletedCount = 0;
 
         while (true) {

@@ -7,8 +7,8 @@ namespace App\Application\Service\Auth;
 use App\Application\Model\Auth\RefreshTokenCreatedModel;
 use App\Application\Model\Auth\RefreshTokenModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
+use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\UidUtils;
-use DateInterval;
 use DateTimeImmutable;
 
 final readonly class RefreshTokenService
@@ -94,7 +94,7 @@ final readonly class RefreshTokenService
         DateTimeImmutable $now,
     ): RefreshTokenCreatedModel {
         $plainToken = self::generatePlainToken();
-        $expiresAt = $now->add(new DateInterval(sprintf('PT%dS', $this->ttlSeconds)));
+        $expiresAt = DateUtils::addSeconds($now, $this->ttlSeconds);
 
         $this->repository->save(RefreshTokenModel::create(
             userId: $userId,

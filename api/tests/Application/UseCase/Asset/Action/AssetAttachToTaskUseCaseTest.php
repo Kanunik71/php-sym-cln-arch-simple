@@ -32,11 +32,14 @@ final class AssetAttachToTaskUseCaseTest extends DatabaseTestCase
 
         $attachAsset = $this->bed->get(AssetAttachToTaskUseCase::class);
 
-        $linked = $attachAsset->execute(
+        $attachAsset->execute(
             userId: $user->getId(),
             taskId: $finishedTask->getId(),
             assetId: $asset->id,
         );
+
+        $linked = $this->bed->assetRepository()->findView($asset->id);
+        $this->assertNotNull($linked);
 
         $this->assertSame([$activeTask->getId(), $finishedTask->getId()], $linked->taskIds);
         $this->assertTrue($linked->inProgress);
@@ -44,7 +47,7 @@ final class AssetAttachToTaskUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
         $persisted = $this->bed->findAssetById($asset->id);
         $this->assertNotNull($persisted);
-        $this->assertAssetModelMatches($persisted, $linked);
+        $this->assertAssetModelMatches($persisted, $linked, [$activeTask->getId(), $finishedTask->getId()]);
 
         $changeTaskStatus = $this->bed->get(TaskChangeStatusUseCase::class);
         $changeTaskStatus->execute(
@@ -71,13 +74,15 @@ final class AssetAttachToTaskUseCaseTest extends DatabaseTestCase
         $attachAsset = $this->bed->get(AssetAttachToTaskUseCase::class);
 
         $attachAsset->execute(userId: $user->getId(), taskId: $task->getId(), assetId: $asset->id);
-        $second = $attachAsset->execute(userId: $user->getId(), taskId: $task->getId(), assetId: $asset->id);
+        $attachAsset->execute(userId: $user->getId(), taskId: $task->getId(), assetId: $asset->id);
 
-        $this->assertSame([$task->getId()], $second->taskIds);
+        $view = $this->bed->assetRepository()->findView($asset->id);
+        $this->assertNotNull($view);
+        $this->assertSame([$task->getId()], $view->taskIds);
 
         $this->bed->clear();
         $persisted = $this->bed->findAssetById($asset->id);
         $this->assertNotNull($persisted);
-        $this->assertAssetModelMatches($persisted, $second);
+        $this->assertAssetModelMatches($persisted, $view, [$task->getId()]);
     }
 }

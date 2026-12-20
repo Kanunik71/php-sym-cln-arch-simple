@@ -38,7 +38,7 @@ final readonly class AssetDeleteOwnedByUserUseCase
 
                 foreach ($assets as $asset) {
                     $lastId = $asset->id;
-                    $this->assetLifecycleService->deleteRecords($asset);
+                    $this->assetLifecycleService->delete($asset);
                 }
 
                 return $lastId;
