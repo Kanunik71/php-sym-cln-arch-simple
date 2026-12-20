@@ -28,6 +28,10 @@ final readonly class FileDownloadQueryUseCase
 
         $file = $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forResource($fileId);
 
+        if (!$this->fileStorage->exists($file->storageKey)) {
+            throw FileNotFoundException::forResource($fileId);
+        }
+
         return new DownloadFileModel(
             originalName: $file->originalName,
             mimeType: $file->mimeType,

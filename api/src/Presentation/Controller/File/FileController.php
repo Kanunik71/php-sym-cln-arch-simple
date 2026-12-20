@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller\File;
 
-use App\Application\Exception\MalformedRequestException;
-use App\Application\UseCase\File\Action\FileUploadTmpUseCase;
 use App\Application\UseCase\File\Query\FileDownloadQueryUseCase;
 use App\Application\UseCase\File\Query\FileQueryUseCase;
 use App\Presentation\Controller\BaseController;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,69 +19,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class FileController extends BaseController
 {
     public function __construct(
-        private readonly FileUploadTmpUseCase $uploadTmpFile,
         private readonly FileQueryUseCase $getFile,
         private readonly FileDownloadQueryUseCase $downloadFile,
     ) {
-    }
-
-    #[Route('', name: 'upload', methods: ['POST'])]
-    #[IsGranted('ROLE_USER')]
-    public function upload(Request $request): JsonResponse
-    {
-        $uploadedFile = $request->files->get('file');
-
-        if (!$uploadedFile instanceof UploadedFile) {
-            throw new MalformedRequestException('Field "file" is required.');
-        }
-
-        $contents = fopen($uploadedFile->getPathname(), 'rb');
-        if ($contents === false) {
-            throw new MalformedRequestException('Unable to read uploaded file.');
-        }
-
-        $file = $this->uploadTmpFile->execute(
-            userId: $this->getCurrentUserId(),
-            originalName: $uploadedFile->getClientOriginalName(),
-            mimeType: $this->resolveUploadedMimeType($uploadedFile),
-            sizeBytes: $this->resolveUploadedSize($uploadedFile),
-            contents: $contents,
-        );
-
-        return $this->json($file, Response::HTTP_CREATED);
-    }
-
-    private function resolveUploadedMimeType(UploadedFile $uploadedFile): string
-    {
-        $clientMime = $uploadedFile->getClientMimeType();
-        if ($clientMime !== '') {
-            return $clientMime;
-        }
-
-        $extension = strtolower(pathinfo($uploadedFile->getClientOriginalName(), PATHINFO_EXTENSION));
-
-        return match ($extension) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'gif' => 'image/gif',
-            'webp' => 'image/webp',
-            default => throw new MalformedRequestException(sprintf('Cannot detect mime type for file "%s".', $uploadedFile->getClientOriginalName())),
-        };
-    }
-
-    private function resolveUploadedSize(UploadedFile $uploadedFile): int
-    {
-        $size = $uploadedFile->getSize();
-        if ($size !== false) {
-            return $size;
-        }
-
-        $pathSize = filesize($uploadedFile->getPathname());
-        if ($pathSize === false) {
-            throw new MalformedRequestException('Unable to read uploaded file.');
-        }
-
-        return $pathSize;
     }
 
     #[Route('/{id}', name: 'get', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['GET'])]
@@ -119,8 +57,21 @@ final class FileController extends BaseController
             Response::HTTP_OK,
             [
                 'Content-Type' => $download->mimeType,
-                'Content-Disposition' => sprintf('inline; filename="%s"', $download->originalName),
+                'Content-Disposition' => $this->inlineContentDisposition($download->originalName),
+                'X-Content-Type-Options' => 'nosniff',
             ],
         );
+    }
+
+    private function inlineContentDisposition(string $originalName): string
+    {
+        $safeName = str_replace(['/', '\\', "\r", "\n", "\0"], '_', $originalName);
+        $fallback = preg_replace('/[^\x20-\x7E]/', '_', $safeName) ?? 'file';
+        $fallback = str_replace(['%', '"'], '_', $fallback);
+        if ($fallback === '') {
+            $fallback = 'file';
+        }
+
+        return HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $safeName, $fallback);
     }
 }

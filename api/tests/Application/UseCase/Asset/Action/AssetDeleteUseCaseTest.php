@@ -10,7 +10,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
-use App\Application\UseCase\File\Action\FileReleaseUseCase;
+use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Tests\DatabaseTestCase;
 
 final class AssetDeleteUseCaseTest extends DatabaseTestCase
@@ -57,7 +57,7 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
         $this->assertNull($this->bed->findAssetById($asset->id));
         self::assertTrue($storage->exists($storageKey), 'Purge is a durable intent, delivered by the relay.');
 
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
         $this->bed->relayOutbox();
         self::assertFalse($storage->exists($storageKey));
         self::assertNull($this->bed->findFileById($file->id));
@@ -89,14 +89,14 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
 
         $deleteAsset = $this->bed->get(AssetDeleteUseCase::class);
         $deleteAsset->execute(userId: $user->getId(), assetId: $first->id);
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
         self::assertSame([$file->id], $this->bed->assetRepository()->listFileIds($second->id));
 
         $deleteAsset->execute(userId: $user->getId(), assetId: $second->id);
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));

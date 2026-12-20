@@ -13,7 +13,7 @@ use App\Application\Service\File\Lifecycle\FileLifecycleService;
  * when no aggregate references the file anymore. Runs after the releasing
  * transaction committed, so the reference check needs no exclusions.
  */
-final readonly class FileReleaseUseCase
+final readonly class FileDeleteUnreferencedUseCase
 {
     public function __construct(
         private FileRepositoryInterface $fileRepository,

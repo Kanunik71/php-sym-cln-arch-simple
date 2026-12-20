@@ -15,10 +15,10 @@ The API SHALL при прикреплении файла к ассету или 
 - **GIVEN** временный файл владельца
 - **WHEN** привязка к ассету или аватару
 - **THEN** `status = Permanent`; `id`, имя, MIME, размер, `createdAt` не меняются (обновляется `updatedAt`)
-- **Covers:** `FileUploadTmpUseCaseTest::testUpdateUserPromotesAvatarFile`
+- **Covers:** `OutboxRelayUseCaseTest::testPromoteKeepsImmutableStorageKeyWithoutOutboxIntent`
 
 ## Notes
 
 - Состав файла — в [files](../spec.md); привязка к ассету — в [assets/images](../../assets/images/spec.md); обновление профиля — в [users/update](../../users/update/spec.md).
 - Реализация: повышение — только `UPDATE` статуса на `Permanent` в существующей транзакции; `storageKey` иммутабелен (`files/{id}`), объект в storage не перемещается.
-- Источники: `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetUpdateUseCase.php`, `api/src/Application/UseCase/User/Action/UserUpdateUseCase.php`, `api/src/Application/Policy/File/AttachFilePolicy.php`, `api/tests/Application/UseCase/File/Action/FileUploadTmpUseCaseTest.php`.
+- Источники: `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetUpdateUseCase.php`, `api/src/Application/UseCase/User/Action/UserUpdateUseCase.php`, `api/src/Application/Policy/File/AttachFilePolicy.php`, `api/tests/Application/UseCase/Outbox/Action/OutboxRelayUseCaseTest.php`.

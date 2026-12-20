@@ -20,6 +20,9 @@ interface OutboxRepositoryInterface
 
     public function addStoragePurge(string $storageKey): void;
 
+    /** @param list<string> $storageKeys */
+    public function addStoragePurges(array $storageKeys): void;
+
     /**
      * Leases a batch of pending intents for delivery outside the transaction.
      *

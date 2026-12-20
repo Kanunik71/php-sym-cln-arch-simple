@@ -44,7 +44,7 @@ The API SHALL записывать побочные эффекты после co
 
 ### Requirement: Планировщик
 
-The API SHALL по расписанию `scheduler_default` выполнять `app:files:cleanup-tmp` (cron из `SCHEDULER_FILE_CLEANUP_CRON`, по умолчанию `0 3 * * *`), `app:auth:cleanup-refresh-tokens` (cron из `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, по умолчанию `30 3 * * *`), `app:users:cleanup-deleted` (cron из `SCHEDULER_USER_CLEANUP_CRON`, по умолчанию `* * * * *`) и `app:outbox:relay` (каждую секунду, `RecurringMessage::every('1 second')`), с политикой `processOnlyLastMissedRun`. Другие консольные команды в планировщик не регистрируются.
+The API SHALL по расписанию `scheduler_default` выполнять `app:files:cleanup-tmp` (cron из `SCHEDULER_FILE_CLEANUP_CRON`, по умолчанию `*/10 * * * *`), `app:files:cleanup-uploads` (cron из `SCHEDULER_FILE_UPLOAD_CLEANUP_CRON`, по умолчанию `*/10 * * * *`), `app:auth:cleanup-refresh-tokens` (cron из `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, по умолчанию `30 3 * * *`), `app:users:cleanup-deleted` (cron из `SCHEDULER_USER_CLEANUP_CRON`, по умолчанию `* * * * *`) и `app:outbox:relay` (каждую секунду, `RecurringMessage::every('1 second')`), с политикой `processOnlyLastMissedRun`. Другие консольные команды в планировщик не регистрируются.
 
 #### Scenario: Пропущенный запуск
 
@@ -54,7 +54,7 @@ The API SHALL по расписанию `scheduler_default` выполнять `
 
 ## Notes
 
-- Env: `MESSENGER_TRANSPORT_DSN`, `MESSENGER_FAILURE_TRANSPORT_DSN`, `SCHEDULER_FILE_CLEANUP_CRON`, `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, `SCHEDULER_USER_CLEANUP_CRON`.
+- Env: `MESSENGER_TRANSPORT_DSN`, `MESSENGER_FAILURE_TRANSPORT_DSN`, `SCHEDULER_FILE_CLEANUP_CRON`, `SCHEDULER_FILE_UPLOAD_CLEANUP_CRON`, `SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON`, `SCHEDULER_USER_CLEANUP_CRON`.
 - Outbox: таблица `outbox_messages` (`kind`: `dispatch_message`, `storage_purge`; payload — JSON, `claimed_until` — lease); `payload` сообщений кодирует/декодирует `OutboxMessageMapper` по whitelist классов событий. `relay()` внутри активной транзакции ничего не доставляет — доставка принадлежит воркеру; параметры `app.outbox.batch_size`, `app.outbox.max_attempts`, `app.outbox.retry_delay_seconds`, `app.outbox.retention_hours`, `app.outbox.lease_seconds`, `app.batch_jitter_ms`, `app.outbox.cleanup_batch_size`. Частичные индексы `IDX_OUTBOX_PENDING` (`available_at, created_at, id WHERE processed_at IS NULL`) и `IDX_OUTBOX_PROCESSED` (`processed_at WHERE processed_at IS NOT NULL`). Id интента передаётся в `MessageBusInterface::dispatch()` как idempotency key (`AMQP message_id` / `TransportMessageIdStamp`); брокер ключ переносит, дедупликация — на стороне консьюмера. Повтор события возможен (at-least-once); обработчики должны быть идемпотентны.
 - Очереди: `async` (рабочая), `failed` (dead-letter, не читается worker-ом), `sync` (`sync://`).
 - Worker `messenger-worker` в docker-compose — профиль `workers`.

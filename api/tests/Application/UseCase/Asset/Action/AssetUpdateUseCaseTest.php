@@ -13,7 +13,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetUpdateUseCase;
-use App\Application\UseCase\File\Action\FileReleaseUseCase;
+use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\UseCase\User\Action\UserUpdateUseCase;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
@@ -59,7 +59,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $first->id,
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
@@ -86,7 +86,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $second->id,
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));
@@ -126,7 +126,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $asset->id,
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
@@ -140,7 +140,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             currentUserId: $user->getId(),
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($file->id));

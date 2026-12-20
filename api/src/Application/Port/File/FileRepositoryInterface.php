@@ -66,6 +66,16 @@ interface FileRepositoryInterface
      */
     public function isReferenced(string $fileId): bool;
 
+    /**
+     * Deletes the given rows in one statement per chunk and returns the storage
+     * keys of the rows actually deleted.
+     *
+     * @param list<string> $fileIds
+     *
+     * @return list<string>
+     */
+    public function deleteByIdsReturningStorageKeys(array $fileIds): array;
+
     /** @return list<FileModel> */
     public function listByOwnerId(string $ownerId): array;
 

@@ -7,18 +7,18 @@
 ## Requirements
 
 ### Requirement: Скачивание по подписанному URL без JWT
-The API SHALL отдавать `GET /api/files/{id}/download` как потоковое содержимое файла без JWT, только при валидной непросроченной подписи выданного URL; заголовки — сохранённый MIME и `Content-Disposition: inline`.
+The API SHALL отдавать `GET /api/files/{id}/download` как потоковое содержимое файла без JWT, только при валидной непросроченной подписи выданного URL; заголовки — сохранённый MIME, `Content-Disposition: inline` (имя экранировано `HeaderUtils::makeDisposition`) и `X-Content-Type-Options: nosniff`.
 
 #### Scenario: Скачивание по выданному URL
 - **GIVEN** подписанный `url` из ответа API (`exp` — unix, строго больше `time()`, TTL 3600 с; `sig` — HMAC-SHA256 от `fileId|exp`)
 - **WHEN** `GET /api/files/{id}/download` без JWT
-- **THEN** `200`, потоковое содержимое, `Content-Disposition: inline; filename="<originalName>"`
+- **THEN** `200`, потоковое содержимое, `Content-Disposition: inline; filename="<originalName>"` (с `filename*` для не-ASCII и санитизацией спецсимволов), `X-Content-Type-Options: nosniff`
 - **Covers:** `FileControllerTest::testSignedDownloadUrlWorksWithoutJwt`
 
 #### Scenario: Плохая подпись
 - **GIVEN** download без query или с чужой/просроченной подписью (даже при JWT владельца)
 - **WHEN** `GET /api/files/{id}/download`
-- **THEN** `403 UNAUTHORIZED_FILE_ACCESS`, не `401`; неизвестный `id` — `404`; ошибка storage — `500`
+- **THEN** `403 UNAUTHORIZED_FILE_ACCESS`, не `401`; неизвестный `id` — `404 FILE_NOT_FOUND`; отсутствующий объект в storage — `404 FILE_NOT_FOUND`; прочая ошибка чтения storage — `500`
 
 #### Scenario: Ссылка живёт после отзыва доступа
 - **GIVEN** подписанный URL выдан до изменения доступа
@@ -28,5 +28,5 @@ The API SHALL отдавать `GET /api/files/{id}/download` как поток�
 ## Notes
 
 - Состав файла — в [files](../spec.md); правила ролей и доступа — в требовании «Модель доступа» в [auth](../../auth/spec.md).
-- Реализация: `Content-Disposition` подставляет исходное имя файла без экранирования кавычек и переводов строк.
+- Реализация: `Content-Disposition` строится через `HeaderUtils::makeDisposition(DISPOSITION_INLINE, ...)` — имя файла санитизируется, для не-ASCII добавляется `filename*`.
 - Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/UseCase/File/Query/FileDownloadQueryUseCase.php`, `api/src/Infrastructure/Routing/SymfonyFileDownloadUrlProvider.php`, `api/src/Infrastructure/Routing/FileDownloadSignature.php`, `api/tests/Integration/File/FileControllerTest.php`.

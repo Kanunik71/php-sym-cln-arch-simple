@@ -211,7 +211,8 @@ $repo->save($model);
   Старый набор файлов сущности даёт репозиторий (`*RepositoryInterface::listFileIds`),
   UseCase не объединяет поля вручную: `FileAssignmentService::prepare(old, new, userId)`
   в PREPARE (diff + `AttachFilePolicy`), `apply($changes)` в транзакции
-  (promote + `FileReleasedEvent` на удалённые).
+  (KEY SHARE на новые файлы с перепроверкой существования + promote +
+  `FileReleasedEvent` на удалённые).
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —

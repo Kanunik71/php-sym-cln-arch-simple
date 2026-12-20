@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Service\File\Lifecycle;
 
 use App\Application\Event\File\FileReleasedEvent;
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\File\FileChangesModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
@@ -15,9 +16,10 @@ use App\Application\Port\Outbox\OutboxRepositoryInterface;
  *
  * - diff() computes what is added/removed between the stored and the new set;
  * - assertAttachable() validates the new file ids (outside the transaction);
- * - apply() promotes new files and queues FileReleasedEvent for removed ones
- *   inside the transaction. Deletion of orphaned files is done asynchronously
- *   by FileReleaseUseCase.
+ * - apply() locks referenced files FOR KEY SHARE, re-checks their existence,
+ *   promotes new files and queues FileReleasedEvent for removed ones inside the
+ *   transaction. Deletion of orphaned files is done asynchronously by
+ *   FileDeleteUnreferencedUseCase.
  */
 final readonly class FileAssignmentService
 {
@@ -80,10 +82,33 @@ final readonly class FileAssignmentService
      */
     public function apply(FileChangesModel $changes): void
     {
+        $this->lockAttachables($changes->newFileIds);
         $this->fileLifecycleService->promote($changes->newFileIds);
 
         foreach ($changes->removedFileIds as $fileId) {
             $this->outbox->addMessage(new FileReleasedEvent(fileId: $fileId));
+        }
+    }
+
+    /**
+     * Serializes attaching with release/cleanup of the same files: those delete
+     * rows FOR UPDATE and purge objects, while the reference holds KEY SHARE
+     * until the transaction commits.
+     *
+     * @param list<string> $fileIds
+     */
+    private function lockAttachables(array $fileIds): void
+    {
+        if ($fileIds === []) {
+            return;
+        }
+
+        $lockedById = $this->fileRepository->lockForKeyShareByIds($fileIds);
+
+        foreach ($fileIds as $fileId) {
+            if (!isset($lockedById[$fileId])) {
+                throw FileNotFoundException::forPayload($fileId);
+            }
         }
     }
 }

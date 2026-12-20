@@ -6,8 +6,7 @@ namespace App\Tests\Support\Trait\TestBed;
 
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\UseCase\File\Action\FileUploadTmpUseCase;
-use LogicException;
+use App\Application\Port\File\FileStorageInterface;
 
 trait FileTestBedTrait
 {
@@ -18,16 +17,19 @@ trait FileTestBedTrait
 
     public function uploadTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel
     {
-        $uploadTmpFile = $this->get(FileUploadTmpUseCase::class);
-        $dto = $uploadTmpFile->execute(
-            userId: $ownerId,
+        $contents = self::minimalJpegBytes();
+        $file = FileModel::createTemporary(
+            ownerId: $ownerId,
             originalName: $originalName,
             mimeType: 'image/jpeg',
-            sizeBytes: strlen(self::minimalJpegBytes()),
-            contents: self::minimalJpegBytes(),
+            sizeBytes: strlen($contents),
         );
 
-        return $this->files->findById($dto->id) ?? throw new LogicException(sprintf('File "%s" not found.', $dto->id));
+        /** @var FileModel $saved */
+        $saved = $this->run(fn (): FileModel => $this->files->save($file));
+        $this->get(FileStorageInterface::class)->write($saved->storageKey, $contents);
+
+        return $saved;
     }
 
     public function findFileById(string $id): ?FileModel
@@ -41,5 +43,10 @@ trait FileTestBedTrait
             '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDc+LjEyOUHT0tPVl9jX2Nvg4eKz4+UAAAD/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjP/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCwAB//2Q==',
             true,
         ) ?: '';
+    }
+
+    public static function minimalJpeg(): string
+    {
+        return self::minimalJpegBytes();
     }
 }

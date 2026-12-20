@@ -36,6 +36,21 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         );
     }
 
+    public function addStoragePurges(array $storageKeys): void
+    {
+        if ($storageKeys === []) {
+            return;
+        }
+
+        $now = new DateTimeImmutable();
+
+        foreach ($storageKeys as $storageKey) {
+            $this->entityManager->persist(
+                $this->mapper->fromStoragePurge($storageKey, $now),
+            );
+        }
+    }
+
     public function claimBatch(
         DateTimeImmutable $now,
         DateTimeImmutable $leaseUntil,

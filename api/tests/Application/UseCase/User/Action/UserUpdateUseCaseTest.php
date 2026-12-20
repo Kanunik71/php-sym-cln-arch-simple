@@ -14,7 +14,7 @@ use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Service\Auth\RefreshTokenService;
-use App\Application\UseCase\File\Action\FileReleaseUseCase;
+use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\UseCase\User\Action\UserDeleteUseCase;
 use App\Application\UseCase\User\Action\UserLoginUseCase;
 use App\Application\UseCase\User\Action\UserRefreshUseCase;
@@ -136,7 +136,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             currentUserId: $user->getId(),
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($oldFile->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($oldFile->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($oldFile->id));

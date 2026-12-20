@@ -96,7 +96,7 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 **Soft delete.** Сущности, которым нужна логическая пометка удаления, реализуют `SoftDeletableInterface` и используют `SoftDeletableTrait` (`deleted_at`, `markDeleted`); fetcher'ы скрывают удалённые через `SoftDeleteQueryTrait` в `baseQuery()`. Maintenance-методы (выборка удалённых, физическое удаление) строят запрос без фильтра. Сейчас так удаляется `users`: HTTP-запрос помечает пользователя и удаляет refresh-токены, фоновый use case `UserDeletionCleanupUseCase` батчами вызывает доменные use case'ы очистки и затем физически удаляет строку.
 
-**Ссылки на файл.** `FileRepositoryInterface::isReferenced(string $fileId)` — композиция `Reference/FileReferenceProviderInterface`: `AssetFileReferenceProvider` (`asset_file`) и `UserAvatarReferenceProvider` (`users.avatar_file_id`), тег `app.file_reference_provider`. Write-UseCase не удаляет файлы: при отвязке пишет `FileReleasedEvent` в outbox; `FileReleaseUseCase` (handler `FileReleasedMessageHandler`) после commit'а лочит `files`, проверяет `isReferenced()` без исключений и при отсутствии ссылок удаляет строку + пишет `storage_purge`. Новый агрегат со ссылкой на `files` добавляет провайдер и индекс на колонку.
+**Ссылки на файл.** `FileRepositoryInterface::isReferenced(string $fileId)` — композиция `Reference/FileReferenceProviderInterface`: `AssetFileReferenceProvider` (`asset_file`) и `UserAvatarReferenceProvider` (`users.avatar_file_id`), тег `app.file_reference_provider`. Write-UseCase не удаляет файлы: при отвязке пишет `FileReleasedEvent` в outbox; `FileDeleteUnreferencedUseCase` (handler `FileReleasedMessageHandler`) после commit'а лочит `files`, проверяет `isReferenced()` без исключений и при отсутствии ссылок удаляет строку + пишет `storage_purge`. Новый агрегат со ссылкой на `files` добавляет провайдер и индекс на колонку.
 
 **Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
 
@@ -213,7 +213,7 @@ Messaging/
 
 Периодические задачи через Symfony Scheduler. Расписание — `Infrastructure/Scheduler/AppScheduleProvider.php`; запуск — worker `messenger:consume async scheduler_default` (сервис `messenger-worker`, profile `workers`). Периодичность — parameter `app.scheduler.*` / env `SCHEDULER_*_CRON`; задачи вызывают console commands через `RunCommandMessage`.
 
-Сейчас одно задание: `app.scheduler.file_cleanup_cron` → `app:files:cleanup-tmp`.
+Сейчас задания: `app.scheduler.file_cleanup_cron` → `app:files:cleanup-tmp`, `app.scheduler.file_upload_cleanup_cron` → `app:files:cleanup-uploads`, `app.scheduler.refresh_token_cleanup_cron` → `app:auth:cleanup-refresh-tokens`, `app.scheduler.user_cleanup_cron` → `app:users:cleanup-deleted` и `app:outbox:relay` каждую секунду.
 
 ### Security
 
@@ -231,13 +231,15 @@ Messaging/
 
 | Класс | Роль |
 |-------|------|
-| `LocalFileStorageAdapter` | Локальная ФС (`FileStorageInterface`: write / read / delete по `storageKey`) |
+| `LocalFileStorageAdapter` | Локальная ФС (`FileStorageInterface`: write / read / delete / exists / stat / move по `storageKey`) |
 
 ### Routing
 
 | Класс | Роль |
 |-------|------|
 | `SymfonyFileDownloadUrlProvider` | Абсолютный URL скачивания (`FileDownloadUrlProviderInterface`, маршрут `files_download`) |
+| `LocalFileUploadTicketProvider` | Локальный presigned upload-тикет (`FileUploadTicketProviderInterface`): подписанный URL на `PUT /api/files/uploads/{id}` |
+| `FileUploadSignature` | HMAC-подпись локального upload-URL |
 
 ### Notification
 

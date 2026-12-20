@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
+use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
@@ -34,19 +35,10 @@ final readonly class FileDeleteOwnedByUserUseCase
                     return null;
                 }
 
-                $lastId = null;
-                $fileIds = [];
+                $fileIds = array_map(static fn (FileModel $file): string => $file->id, $files);
+                $lastId = $fileIds[count($fileIds) - 1];
 
-                foreach ($files as $file) {
-                    $lastId = $file->id;
-                    $fileIds[] = $file->id;
-                }
-
-                $lockedFiles = $this->fileRepository->lockForUpdateByIds($fileIds);
-
-                foreach ($lockedFiles as $lockedFile) {
-                    $this->fileLifecycleService->delete($lockedFile);
-                }
+                $this->fileLifecycleService->deleteBatch($fileIds);
 
                 return $lastId;
             });

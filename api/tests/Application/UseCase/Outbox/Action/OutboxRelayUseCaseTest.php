@@ -14,7 +14,7 @@ use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
-use App\Application\UseCase\File\Action\FileReleaseUseCase;
+use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
@@ -206,7 +206,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $asset->id,
         );
-        $this->bed->get(FileReleaseUseCase::class)->execute($file->id);
+        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         self::assertTrue($storage->exists($storageKey), 'Purge waits for the relay worker.');
         $this->bed->relayOutbox();

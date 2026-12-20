@@ -36,7 +36,7 @@ final readonly class FileCleanupTmpUseCase
             );
             $deletedCount += $deletedInBatch;
 
-            if ($deletedInBatch < $this->batchSize) {
+            if ($deletedInBatch === 0) {
                 return $deletedCount;
             }
 

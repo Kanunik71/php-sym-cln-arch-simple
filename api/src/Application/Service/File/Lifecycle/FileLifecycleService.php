@@ -43,13 +43,23 @@ final readonly class FileLifecycleService
     }
 
     /**
-     * Deletes a locked file row and queues its storage purge unconditionally
-     * (used when the whole owner is being purged).
+     * Deletes the file rows in one statement per chunk and queues their
+     * storage purges in the outbox; must be called inside the transaction.
+     *
+     * @param list<string> $fileIds
+     *
+     * @return int number of deleted rows
      */
-    public function delete(FileModel $file): void
+    public function deleteBatch(array $fileIds): int
     {
-        $this->fileRepository->delete($file);
-        $this->outbox->addStoragePurge($file->storageKey);
+        if ($fileIds === []) {
+            return 0;
+        }
+
+        $storageKeys = $this->fileRepository->deleteByIdsReturningStorageKeys($fileIds);
+        $this->outbox->addStoragePurges($storageKeys);
+
+        return count($storageKeys);
     }
 
     /**
@@ -60,8 +70,8 @@ final readonly class FileLifecycleService
     {
         $storageKeys = $this->fileRepository->deleteExpiredTemporaryBatch($updatedBefore, $limit);
 
-        foreach ($storageKeys as $storageKey) {
-            $this->outbox->addStoragePurge($storageKey);
+        if ($storageKeys !== []) {
+            $this->outbox->addStoragePurges($storageKeys);
         }
 
         return count($storageKeys);

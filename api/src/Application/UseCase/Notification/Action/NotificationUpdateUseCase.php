@@ -54,7 +54,7 @@ final readonly class NotificationUpdateUseCase
         return NotificationPreferenceViewModelMapper::fromModelList(
             NotificationPreferenceModel::resolve(
                 $currentUserId,
-                $this->preferenceRepository->listByOwnerId($currentUserId),
+                array_values($existingByType),
             ),
         );
     }

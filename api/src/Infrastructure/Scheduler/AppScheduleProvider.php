@@ -19,6 +19,8 @@ final class AppScheduleProvider implements ScheduleProviderInterface
         private CacheInterface $cache,
         #[Autowire(param: 'app.scheduler.file_cleanup_cron')]
         private string $fileCleanupCron,
+        #[Autowire(param: 'app.scheduler.file_upload_cleanup_cron')]
+        private string $fileUploadCleanupCron,
         #[Autowire(param: 'app.scheduler.refresh_token_cleanup_cron')]
         private string $refreshTokenCleanupCron,
         #[Autowire(param: 'app.scheduler.user_cleanup_cron')]
@@ -35,6 +37,12 @@ final class AppScheduleProvider implements ScheduleProviderInterface
                 RecurringMessage::cron(
                     $this->fileCleanupCron,
                     new RunCommandMessage('app:files:cleanup-tmp'),
+                ),
+            )
+            ->add(
+                RecurringMessage::cron(
+                    $this->fileUploadCleanupCron,
+                    new RunCommandMessage('app:files:cleanup-uploads'),
                 ),
             )
             ->add(

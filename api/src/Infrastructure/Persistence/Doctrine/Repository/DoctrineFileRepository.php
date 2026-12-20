@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
+use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileEntityFetcher;
@@ -20,6 +21,8 @@ use LogicException;
 
 final readonly class DoctrineFileRepository implements FileRepositoryInterface
 {
+    private const CHUNK_SIZE = 500;
+
     /**
      * @param iterable<FileReferenceProviderInterface> $referenceProviders
      */
@@ -28,6 +31,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
         private FileMapper $fileMapper,
         private FileEntityFetcher $fileEntityFetcher,
         private iterable $referenceProviders,
+        private DoctrineIdentityMap $identityMap,
     ) {
     }
 
@@ -50,23 +54,41 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
 
     public function listByIds(array $ids): array
     {
-        return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByIds($ids));
+        $models = [];
+
+        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK_SIZE) as $chunk) {
+            foreach ($this->fileEntityFetcher->listByIds($chunk) as $entity) {
+                $models[] = $this->fileMapper->toModel($entity);
+            }
+        }
+
+        return $models;
     }
 
     public function lockForUpdateByIds(array $ids): array
     {
         $ids = array_values(array_unique($ids));
         sort($ids, SORT_STRING);
+        $modelsById = [];
 
-        return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($ids));
+        foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
+            $modelsById += $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($chunk));
+        }
+
+        return $modelsById;
     }
 
     public function lockForKeyShareByIds(array $ids): array
     {
         $ids = array_values(array_unique($ids));
         sort($ids, SORT_STRING);
+        $modelsById = [];
 
-        return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForKeyShareByIds($ids));
+        foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
+            $modelsById += $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForKeyShareByIds($chunk));
+        }
+
+        return $modelsById;
     }
 
     public function promoteToPermanentByIds(array $fileIds): void
@@ -123,7 +145,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
                     FROM {table}
                     WHERE {status} = :status
                       AND {updated_at} < :updatedBefore
-                    ORDER BY {id}
+                    ORDER BY {updated_at}, {id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
                 )
@@ -161,6 +183,47 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface
             }
 
             $storageKeys[] = $key;
+        }
+
+        return $storageKeys;
+    }
+
+    public function deleteByIdsReturningStorageKeys(array $fileIds): array
+    {
+        $fileIds = array_values(array_unique($fileIds));
+
+        if ($fileIds === []) {
+            return [];
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $storageKeys = [];
+
+        foreach (array_chunk($fileIds, self::CHUNK_SIZE) as $chunk) {
+            [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($chunk, $platform, 'deleteFileId');
+            $sql = strtr(
+                'DELETE FROM {table} WHERE {id} IN ({placeholders}) RETURNING {storage_key}',
+                [
+                    '{table}' => FileEntity::TABLE,
+                    '{id}' => FileEntity::COLUMN_ID,
+                    '{placeholders}' => implode(', ', $placeholders),
+                    '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
+                ],
+            );
+
+            $deletedKeys = $connection->fetchFirstColumn($sql, $params, $types);
+            foreach ($deletedKeys as $deletedKey) {
+                if (!is_string($deletedKey)) {
+                    throw new LogicException('Expected storage key string from the files table.');
+                }
+
+                $storageKeys[] = $deletedKey;
+            }
+        }
+
+        foreach ($fileIds as $fileId) {
+            $this->identityMap->forget(FileEntity::class, $fileId);
         }
 
         return $storageKeys;

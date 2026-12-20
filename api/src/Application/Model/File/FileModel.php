@@ -63,8 +63,9 @@ final readonly class FileModel
         string $originalName,
         string $mimeType,
         int $sizeBytes,
+        ?string $id = null,
     ): self {
-        $id = UidUtils::generateString();
+        $id ??= UidUtils::generateString();
         $now = new DateTimeImmutable();
 
         return new self(
