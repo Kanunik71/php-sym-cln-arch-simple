@@ -14,9 +14,10 @@ use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Policy\Task\ChangeTaskStatusPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Port\User\UserRepositoryInterface;
+use App\Application\Port\User\UserLockInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
 
@@ -26,7 +27,8 @@ final readonly class TaskChangeStatusUseCase
         private ChangeTaskStatusPolicy $changeTaskStatusPolicy,
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
-        private UserRepositoryInterface $userRepository,
+        private TaskLockInterface $taskLock,
+        private UserLockInterface $userLock,
         private TaskLifecycleService $taskLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -41,11 +43,11 @@ final readonly class TaskChangeStatusUseCase
         $savedTask = $this->transactionManager->run(
             function () use ($model, $status, $assignUserId, $taskId, $userId): TaskModel {
                 if ($assignUserId !== null) {
-                    $this->userRepository->lockForKeyShareByIds([$assignUserId])[$assignUserId]
+                    $this->userLock->lockForKeyShareByIds([$assignUserId])[$assignUserId]
                         ?? throw UserNotFoundException::forPayload($assignUserId);
                 }
 
-                $task = $this->taskRepository->lockForUpdateByIds([$taskId])[$taskId]
+                $task = $this->taskLock->lockForUpdateByIds([$taskId])[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $users = $this->taskRepository->listUsers($task->id);

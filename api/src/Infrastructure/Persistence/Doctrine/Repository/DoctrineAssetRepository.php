@@ -10,13 +10,14 @@ use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Common\PaginationModel;
+use App\Application\Port\Asset\AssetLockInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
+final readonly class DoctrineAssetRepository implements AssetRepositoryInterface, AssetLockInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

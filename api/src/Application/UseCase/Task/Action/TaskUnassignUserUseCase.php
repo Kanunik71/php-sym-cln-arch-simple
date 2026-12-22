@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\Task\Action;
 
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
@@ -14,6 +15,7 @@ final readonly class TaskUnassignUserUseCase
 {
     public function __construct(
         private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskLifecycleService $taskLifecycleService,
         private TransactionManagerInterface $transactionManager,
         private int $batchSize = 500,
@@ -34,11 +36,12 @@ final readonly class TaskUnassignUserUseCase
                     return null;
                 }
 
+                $lockedById = $this->taskLock->lockForUpdateByIds($taskIds);
                 $lastId = null;
 
                 foreach ($taskIds as $taskId) {
                     $lastId = $taskId;
-                    $lockedTask = $this->taskRepository->lockForUpdateByIds([$taskId])[$taskId] ?? null;
+                    $lockedTask = $lockedById[$taskId] ?? null;
 
                     if ($lockedTask === null) {
                         continue;

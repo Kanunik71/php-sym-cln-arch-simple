@@ -12,8 +12,8 @@ use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
+use App\Application\Port\Task\TaskLockInterface;
+use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
 
@@ -21,9 +21,9 @@ final readonly class TaskGroupAttachTaskUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
-        private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TaskGroupLockInterface $taskGroupLock,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxRepositoryInterface $outbox,
         private TransactionManagerInterface $transactionManager,
@@ -35,9 +35,9 @@ final readonly class TaskGroupAttachTaskUseCase
         $taskGroup = $this->transactionManager->run(
             function () use ($userId, $taskId, $taskGroupId): TaskGroupModel {
                 // --- LOCK ---
-                $tasksById = $this->taskRepository->lockForKeyShareByIds([$taskId]);
-                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds([$taskId]);
-                $taskGroup = $this->taskGroupRepository->lockForKeyShareByIds([$taskGroupId])[$taskGroupId]
+                $tasksById = $this->taskLock->lockForKeyShareByIds([$taskId]);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds([$taskId]);
+                $taskGroup = $this->taskGroupLock->lockForKeyShareByIds([$taskGroupId])[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 // --- CHECK ---

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\Asset\Action;
 
+use App\Application\Port\Asset\AssetLockInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
@@ -14,6 +15,7 @@ final readonly class AssetDeleteOwnedByUserUseCase
 {
     public function __construct(
         private AssetRepositoryInterface $assetRepository,
+        private AssetLockInterface $assetLock,
         private AssetLifecycleService $assetLifecycleService,
         private TransactionManagerInterface $transactionManager,
         private int $batchSize = 500,
@@ -34,11 +36,19 @@ final readonly class AssetDeleteOwnedByUserUseCase
                     return null;
                 }
 
+                $assetIds = array_map(static fn ($asset): string => $asset->id, $assets);
+                $lockedById = $this->assetLock->lockForUpdateByIds($assetIds);
                 $lastId = null;
 
-                foreach ($assets as $asset) {
-                    $lastId = $asset->id;
-                    $this->assetLifecycleService->delete($asset);
+                foreach ($assetIds as $assetId) {
+                    $lastId = $assetId;
+                    $lockedAsset = $lockedById[$assetId] ?? null;
+
+                    if ($lockedAsset === null) {
+                        continue;
+                    }
+
+                    $this->assetLifecycleService->delete($lockedAsset);
                 }
 
                 return $lastId;

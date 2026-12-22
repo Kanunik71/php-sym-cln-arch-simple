@@ -15,6 +15,7 @@ use App\Application\Model\File\Read\FileViewModel;
 use App\Application\Policy\File\UploadFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
+use App\Application\Port\File\FileUploadLockInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Shared\Utils\DateUtils;
@@ -29,6 +30,7 @@ final readonly class FileUploadConfirmUseCase
 {
     public function __construct(
         private FileUploadRepositoryInterface $uploadRepository,
+        private FileUploadLockInterface $uploadLock,
         private FileRepositoryInterface $fileRepository,
         private FileStorageInterface $fileStorage,
         private UploadFilePolicy $uploadFilePolicy,
@@ -73,7 +75,7 @@ final readonly class FileUploadConfirmUseCase
 
     private function claim(string $uploadId, string $userId, DateTimeImmutable $now): FileUploadModel|FileViewModel|null
     {
-        $upload = $this->uploadRepository->lockForUpdateByIds([$uploadId])[$uploadId] ?? null;
+        $upload = $this->uploadLock->lockForUpdateByIds([$uploadId])[$uploadId] ?? null;
         if ($upload === null) {
             return null;
         }
@@ -136,7 +138,7 @@ final readonly class FileUploadConfirmUseCase
     private function complete(FileUploadModel $upload, string $userId): FileModel
     {
         return $this->transactionManager->run(function () use ($upload, $userId): FileModel {
-            $locked = $this->uploadRepository->lockForUpdateByIds([$upload->id])[$upload->id]
+            $locked = $this->uploadLock->lockForUpdateByIds([$upload->id])[$upload->id]
                 ?? throw new ValidationException('Upload session disappeared.');
 
             if ($locked->ownerId !== $userId) {
@@ -168,7 +170,7 @@ final readonly class FileUploadConfirmUseCase
     private function markFailed(string $uploadId): void
     {
         $this->transactionManager->run(function () use ($uploadId): void {
-            $locked = $this->uploadRepository->lockForUpdateByIds([$uploadId])[$uploadId] ?? null;
+            $locked = $this->uploadLock->lockForUpdateByIds([$uploadId])[$uploadId] ?? null;
 
             if ($locked !== null && $locked->status === FileUploadStatusEnum::Confirming) {
                 $this->uploadRepository->save($locked->withStatus(FileUploadStatusEnum::Failed));

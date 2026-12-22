@@ -7,9 +7,9 @@ namespace App\Application\UseCase\Asset\Action;
 use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetLockInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
 
@@ -18,8 +18,8 @@ final readonly class AssetDetachFromTaskUseCase
     public function __construct(
         private AssetAccessPolicy $assetAccessPolicy,
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
-        private AssetRepositoryInterface $assetRepository,
+        private TaskLockInterface $taskLock,
+        private AssetLockInterface $assetLock,
         private AssetTaskLinkInterface $assetTaskLink,
         private AssetLifecycleService $assetLifecycleService,
         private TransactionManagerInterface $transactionManager,
@@ -31,9 +31,9 @@ final readonly class AssetDetachFromTaskUseCase
         $this->transactionManager->run(
             function () use ($userId, $taskId, $assetId): void {
                 // --- LOCK ---
-                $tasksById = $this->taskRepository->lockForKeyShareByIds([$taskId]);
-                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds([$taskId]);
-                $asset = $this->assetRepository->lockForUpdateByIds([$assetId])[$assetId]
+                $tasksById = $this->taskLock->lockForKeyShareByIds([$taskId]);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds([$taskId]);
+                $asset = $this->assetLock->lockForUpdateByIds([$assetId])[$assetId]
                     ?? throw AssetNotFoundException::forResource($assetId);
 
                 // --- CHECK ---

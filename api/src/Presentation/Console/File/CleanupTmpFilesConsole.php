@@ -22,7 +22,7 @@ final class CleanupTmpFilesConsole extends Command
 
     public function __construct(
         private readonly FileCleanupTmpUseCase $cleanupTmpFiles,
-        #[Autowire(service: 'monolog.logger.command')]
+        #[Autowire(service: 'app.logger.command')]
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct();

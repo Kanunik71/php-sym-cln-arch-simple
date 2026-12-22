@@ -137,7 +137,12 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
         $rawKind = $row[OutboxMessageEntity::COLUMN_KIND] ?? null;
         $kind = is_string($rawKind) && $rawKind !== '' ? $rawKind : 'unknown';
 
-        $attempts = $this->mapper->attemptsFromRow($row);
+        try {
+            $attempts = $this->mapper->attemptsFromRow($row);
+        } catch (Throwable) {
+            // Corrupted attempts metadata must not abort the claim: mark the row failed and log it.
+            $attempts = 0;
+        }
 
         $context = [
             'intent_id' => $id,

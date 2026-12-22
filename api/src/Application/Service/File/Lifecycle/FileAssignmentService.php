@@ -7,6 +7,7 @@ namespace App\Application\Service\File\Lifecycle;
 use App\Application\Event\File\FileReleasedEvent;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\File\FileChangesModel;
+use App\Application\Model\File\FileModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
@@ -16,10 +17,11 @@ use App\Application\Port\Outbox\OutboxRepositoryInterface;
  *
  * - diff() computes what is added/removed between the stored and the new set;
  * - assertAttachable() validates the new file ids (outside the transaction);
- * - apply() locks referenced files FOR KEY SHARE, re-checks their existence,
- *   promotes new files and queues FileReleasedEvent for removed ones inside the
- *   transaction. Deletion of orphaned files is done asynchronously by
- *   FileDeleteUnreferencedUseCase.
+ * - assertLocked() verifies the use case passed all newly referenced files
+ *   locked FOR KEY SHARE;
+ * - apply() promotes new files and queues FileReleasedEvent for removed ones
+ *   inside the transaction. Deletion of orphaned files is done asynchronously
+ *   by FileDeleteUnreferencedUseCase.
  */
 final readonly class FileAssignmentService
 {
@@ -78,37 +80,34 @@ final readonly class FileAssignmentService
     }
 
     /**
-     * Must be called inside the transaction that writes the new file ids.
+     * The use case owns the LOCK phase: newly referenced files must already be
+     * locked FOR KEY SHARE and passed in. Must be called inside the transaction
+     * that writes the new file ids, before the first mutation.
+     *
+     * @param array<string, FileModel> $lockedFilesById
      */
-    public function apply(FileChangesModel $changes): void
+    public function assertLocked(FileChangesModel $changes, array $lockedFilesById): void
     {
-        $this->lockAttachables($changes->newFileIds);
-        $this->fileLifecycleService->promote($changes->newFileIds);
-
-        foreach ($changes->removedFileIds as $fileId) {
-            $this->outbox->addMessage(new FileReleasedEvent(fileId: $fileId));
+        foreach ($changes->newFileIds as $fileId) {
+            if (!isset($lockedFilesById[$fileId])) {
+                throw FileNotFoundException::forPayload($fileId);
+            }
         }
     }
 
     /**
-     * Serializes attaching with release/cleanup of the same files: those delete
-     * rows FOR UPDATE and purge objects, while the reference holds KEY SHARE
-     * until the transaction commits.
+     * Must be called inside the transaction that writes the new file ids.
      *
-     * @param list<string> $fileIds
+     * @param array<string, FileModel> $lockedFilesById
      */
-    private function lockAttachables(array $fileIds): void
+    public function apply(FileChangesModel $changes, array $lockedFilesById): void
     {
-        if ($fileIds === []) {
-            return;
-        }
+        $this->assertLocked($changes, $lockedFilesById);
 
-        $lockedById = $this->fileRepository->lockForKeyShareByIds($fileIds);
+        $this->fileLifecycleService->promote($changes->newFileIds);
 
-        foreach ($fileIds as $fileId) {
-            if (!isset($lockedById[$fileId])) {
-                throw FileNotFoundException::forPayload($fileId);
-            }
+        foreach ($changes->removedFileIds as $fileId) {
+            $this->outbox->addMessage(new FileReleasedEvent(fileId: $fileId));
         }
     }
 }

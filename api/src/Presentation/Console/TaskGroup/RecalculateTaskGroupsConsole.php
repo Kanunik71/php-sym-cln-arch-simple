@@ -24,7 +24,7 @@ final class RecalculateTaskGroupsConsole extends Command
 
     public function __construct(
         private readonly TaskGroupRecalculateUseCase $recalculateTaskGroups,
-        #[Autowire(service: 'monolog.logger.command')]
+        #[Autowire(service: 'app.logger.command')]
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct();

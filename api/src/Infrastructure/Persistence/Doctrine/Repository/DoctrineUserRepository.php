@@ -11,6 +11,7 @@ use App\Application\Model\Common\SortModel;
 use App\Application\Model\User\Read\UserPaginatedModel;
 use App\Application\Model\User\UserFilterCriterionModel;
 use App\Application\Model\User\UserModel;
+use App\Application\Port\User\UserLockInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
@@ -23,7 +24,7 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class DoctrineUserRepository implements UserRepositoryInterface
+final readonly class DoctrineUserRepository implements UserRepositoryInterface, UserLockInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

@@ -32,8 +32,8 @@ final readonly class NotificationUpdateUseCase
             $existingByType[$preference->type->value] = $preference;
         }
 
-        $this->transactionManager->run(
-            function () use ($model, $currentUserId, &$existingByType): void {
+        $preferences = $this->transactionManager->run(
+            function () use ($model, $currentUserId, $existingByType): array {
                 foreach ($model->preferences as $item) {
                     $existing = $existingByType[$item->type->value]
                         ?? NotificationPreferenceModel::defaultFor($currentUserId, $item->type);
@@ -48,13 +48,15 @@ final readonly class NotificationUpdateUseCase
 
                     $this->preferenceRepository->save($updated);
                 }
+
+                return array_values($existingByType);
             },
         );
 
         return NotificationPreferenceViewModelMapper::fromModelList(
             NotificationPreferenceModel::resolve(
                 $currentUserId,
-                array_values($existingByType),
+                $preferences,
             ),
         );
     }

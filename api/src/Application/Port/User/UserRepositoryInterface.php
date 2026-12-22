@@ -47,29 +47,6 @@ interface UserRepositoryInterface
     ): UserPaginatedModel;
 
     /**
-     * Pessimistic row lock FOR UPDATE inside the current transaction: the user
-     * is about to be modified/deleted. Conflicting writers wait until
-     * commit/rollback. Missing ids are absent from the result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, UserModel> map keyed by user id
-     */
-    public function lockForUpdateByIds(array $ids): array;
-
-    /**
-     * Pessimistic key-share row lock FOR KEY SHARE inside the current
-     * transaction: the user is only referenced; ordinary updates are not
-     * blocked, but delete/PK update waits. Missing ids are absent from the
-     * result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, UserModel> map keyed by user id
-     */
-    public function lockForKeyShareByIds(array $ids): array;
-
-    /**
      * Soft-deletes an active user row: the row stays for FK integrity until
      * the background cleanup removes the user's aggregates.
      */

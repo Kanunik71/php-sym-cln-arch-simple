@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Presentation\Console;
 
+use App\Infrastructure\Logging\SafeLoggerAdapter;
 use App\Presentation\Console\ConsoleRunSubscriber;
+use App\Tests\Support\Handler\ThrowingHandler;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -173,6 +175,20 @@ final class ConsoleRunSubscriberTest extends TestCase
         $subscriber->onTerminate(new ConsoleTerminateEvent($command, $input, $output, Command::FAILURE));
 
         self::assertSame([], $handler->getRecords());
+    }
+
+    public function testLoggingFailureDoesNotBreakTermination(): void
+    {
+        $subscriber = new ConsoleRunSubscriber(new SafeLoggerAdapter(new Logger('command', [new ThrowingHandler()])));
+        $command = new Command('app:test');
+        $input = new ArrayInput([]);
+        $output = new BufferedOutput();
+
+        $subscriber->onCommand(new ConsoleCommandEvent($command, $input, $output));
+        $subscriber->onError(new ConsoleErrorEvent($input, $output, new RuntimeException('boom'), $command));
+        $subscriber->onTerminate(new ConsoleTerminateEvent($command, $input, $output, Command::FAILURE));
+
+        $this->addToAssertionCount(1);
     }
 
     /**

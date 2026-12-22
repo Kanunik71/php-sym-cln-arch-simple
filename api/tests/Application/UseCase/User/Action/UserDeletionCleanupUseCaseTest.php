@@ -10,6 +10,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
@@ -97,6 +98,7 @@ final class UserDeletionCleanupUseCaseTest extends DatabaseTestCase
             refreshTokenRepository: $this->bed->get(RefreshTokenRepositoryInterface::class),
             taskDeleteOwnedByUserUseCase: new TaskDeleteOwnedByUserUseCase(
                 taskRepository: $this->bed->taskRepository(),
+                taskLock: $this->bed->get(TaskLockInterface::class),
                 taskLifecycleService: $this->bed->get(TaskLifecycleService::class),
                 transactionManager: $this->bed->get(TransactionManagerInterface::class),
                 batchSize: 1,

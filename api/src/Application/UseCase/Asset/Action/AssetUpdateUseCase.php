@@ -11,6 +11,7 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 
@@ -20,6 +21,7 @@ final readonly class AssetUpdateUseCase
         private AssetAccessPolicy $assetAccessPolicy,
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
+        private FileLockInterface $fileLock,
         private FileAssignmentService $fileAssignmentService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -41,12 +43,19 @@ final readonly class AssetUpdateUseCase
             $userId,
         );
 
-        // TRANSACTION: writes only.
+        // TRANSACTION
         $savedAsset = $this->transactionManager->run(
             function () use ($updated, $fileChanges): AssetModel {
+                // --- LOCK ---
+                $lockedFiles = $this->fileLock->lockForKeyShareByIds($fileChanges->newFileIds);
+
+                // --- CHECK ---
+                $this->fileAssignmentService->assertLocked($fileChanges, $lockedFiles);
+
+                // --- MUTATE ---
                 $saved = $this->assetRepository->update($updated);
                 $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);
-                $this->fileAssignmentService->apply($fileChanges);
+                $this->fileAssignmentService->apply($fileChanges, $lockedFiles);
 
                 return $saved;
             },

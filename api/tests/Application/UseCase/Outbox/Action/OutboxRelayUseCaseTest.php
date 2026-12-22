@@ -19,6 +19,7 @@ use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Handler\ThrowingHandler;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
 use App\Tests\Support\Trait\Common\CommandLogCaptureTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -241,6 +242,24 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         self::assertSame(10, (int) $row['attempts']);
         self::assertNotNull($row['last_error']);
         self::assertSame(0, $this->bed->relayOutbox(), 'Exhausted intent must not be claimed again.');
+    }
+
+    public function testLoggingFailureDoesNotBreakFailedDeliveryOutcome(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addStoragePurge('../escape'));
+
+        $delivered = 0;
+        $this->withCommandHandler(new ThrowingHandler(), function () use (&$delivered): void {
+            $delivered = $this->bed->relayOutbox();
+        });
+
+        self::assertSame(0, $delivered);
+
+        $row = $this->firstOutboxRow();
+        self::assertSame(1, (int) $row['attempts']);
+        self::assertNotNull($row['last_error']);
+        self::assertNull($row['claimed_until'], 'Failed intent must still be released for retry.');
     }
 
     public function testExhaustedIntentIsNotClaimed(): void

@@ -12,8 +12,10 @@ use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\UpdateUserPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
+use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\User\UserLockInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
@@ -25,6 +27,8 @@ final readonly class UserUpdateUseCase
         private UpdateUserPolicy $updateUserPolicy,
         private PasswordPolicy $passwordPolicy,
         private UserRepositoryInterface $userRepository,
+        private UserLockInterface $userLock,
+        private FileLockInterface $fileLock,
         private PasswordHasherInterface $passwordHasher,
         private FileDownloadUrlProviderInterface $fileDownloadUrlProvider,
         private UserLifecycleService $userLifecycleService,
@@ -69,18 +73,24 @@ final readonly class UserUpdateUseCase
         // TRANSACTION: writes only.
         $updatedUser = $this->transactionManager->run(
             function () use ($profile, $userId, $changePassword, $fileChanges): UserModel {
+                // --- LOCK ---
                 // Re-check under the row lock: a concurrent delete (soft delete
                 // is an UPDATE on the same row) must not be overwritten.
-                $this->userRepository->lockForUpdateByIds([$userId])[$userId]
+                $this->userLock->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
+                $lockedFiles = $this->fileLock->lockForKeyShareByIds($fileChanges->newFileIds);
 
+                // --- CHECK ---
+                $this->fileAssignmentService->assertLocked($fileChanges, $lockedFiles);
+
+                // --- MUTATE ---
                 $saved = $this->userRepository->update($profile);
 
                 if ($changePassword) {
                     $this->refreshTokenService->revokeAllForUser($userId);
                 }
 
-                $this->fileAssignmentService->apply($fileChanges);
+                $this->fileAssignmentService->apply($fileChanges, $lockedFiles);
                 $this->userLifecycleService->afterUserPersisted($saved, created: false);
 
                 return $saved;

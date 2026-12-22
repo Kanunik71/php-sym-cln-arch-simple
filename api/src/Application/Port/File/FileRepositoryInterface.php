@@ -21,30 +21,6 @@ interface FileRepositoryInterface
     public function listByIds(array $ids): array;
 
     /**
-     * Pessimistic row lock FOR UPDATE inside the current transaction: the file
-     * is about to be modified/deleted. Conflicting writers wait until
-     * commit/rollback. Ids are deduplicated and locked in id order to prevent
-     * deadlocks. Missing ids are absent from the result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, FileModel> map keyed by file id
-     */
-    public function lockForUpdateByIds(array $ids): array;
-
-    /**
-     * Pessimistic key-share row lock FOR KEY SHARE inside the current
-     * transaction: the file is only referenced; ordinary updates are not
-     * blocked, but delete/PK update waits. Missing ids are absent from the
-     * result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, FileModel> map keyed by file id
-     */
-    public function lockForKeyShareByIds(array $ids): array;
-
-    /**
      * Promotes the given files from Temporary to Permanent in one conditional
      * UPDATE (no read/persist): idempotent, a missing or already permanent row
      * is a no-op and never resurrects a deleted file.

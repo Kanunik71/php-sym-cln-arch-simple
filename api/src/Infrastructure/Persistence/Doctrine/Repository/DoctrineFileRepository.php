@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Model\File\FileModel;
+use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
@@ -19,7 +20,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 
-final readonly class DoctrineFileRepository implements FileRepositoryInterface
+final readonly class DoctrineFileRepository implements FileRepositoryInterface, FileLockInterface
 {
     private const CHUNK_SIZE = 500;
 

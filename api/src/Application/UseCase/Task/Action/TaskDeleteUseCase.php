@@ -6,7 +6,7 @@ namespace App\Application\UseCase\Task\Action;
 
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 
@@ -14,7 +14,7 @@ final readonly class TaskDeleteUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskLifecycleService $taskLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -24,7 +24,7 @@ final readonly class TaskDeleteUseCase
     {
         $this->transactionManager->run(
             function () use ($taskId, $userId): void {
-                $task = $this->taskRepository->lockForUpdateByIds([$taskId])[$taskId]
+                $task = $this->taskLock->lockForUpdateByIds([$taskId])[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);

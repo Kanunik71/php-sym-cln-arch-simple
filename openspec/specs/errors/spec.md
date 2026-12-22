@@ -18,11 +18,23 @@ The API SHALL возвращать ошибки приложения как JSON
 
 ### Requirement: Ошибки без собственного кода
 
-The API SHALL подставлять `codeId` для ошибок, которые приложение не оформило как `{"error", "codeId"}`: ответ `401` без кода SHALL переписываться в `codeId = INVALID_CREDENTIALS`; `InvalidArgumentException` SHALL давать `400`; любое другое необработанное исключение SHALL давать `500` с `codeId = VALIDATION_ERROR`, причём в prod текст исключения в ответ не попадает.
+The API SHALL подставлять `codeId` для ошибок, которые приложение не оформило как `{"error", "codeId"}`: ответ `401` без кода SHALL переписываться в `codeId = INVALID_CREDENTIALS`; ошибка разбора запроса SHALL давать `400` с `codeId = VALIDATION_ERROR`; необработанное исключение, не связанное с входом клиента, SHALL давать `500` с `codeId = VALIDATION_ERROR`, причём в prod текст исключения в ответ не попадает.
+
+#### Scenario: Запрос не разбирается
+
+- **GIVEN** тело или query-параметры не разбираются (битый JSON, неверный тип поля, отсутствует обязательное поле, невалидный UUID в теле, неизвестное значение enum, неверная форма `page`/`perPage`/`sort`/`filter`)
+- **WHEN** клиент читает ответ
+- **THEN** `400` с `codeId = VALIDATION_ERROR`
 
 #### Scenario: Необработанное исключение
 
 - **GIVEN** обработка запроса падает с исключением без собственного кода
+- **WHEN** клиент читает ответ
+- **THEN** в prod — `500` с `codeId = VALIDATION_ERROR` без текста исключения
+
+#### Scenario: Сбой на сервере не выдаётся за ошибку клиента
+
+- **GIVEN** запрос корректен, но обработка падает на внутренней операции, не связанной с входом клиента (например, данные из хранилища не соответствуют формату)
 - **WHEN** клиент читает ответ
 - **THEN** в prod — `500` с `codeId = VALIDATION_ERROR` без текста исключения
 
@@ -34,7 +46,7 @@ The API SHALL подставлять `codeId` для ошибок, которы�
 
 ### Requirement: Роль отказа определяет статус
 
-The API SHALL отдавать доменную ошибку с HTTP-статусом, определяемым характером отказа: отсутствие ресурса, адресованного запросом, SHALL давать `404`; отсутствие сущности, на которую ссылается тело запроса, SHALL давать `400`; отсутствие доступа — `403`; конфликт состояния — `409`; отказ аутентификации — `401`. `codeId` SHALL браться из ошибки и не меняться вместе со статусом: одинаковый код у разных ролей допустим. Контроллер SHALL NOT переводить исключения в статусы; всё, что не является доменной ошибкой или ошибкой формы payload, SHALL давать `500` (в prod текст маскируется).
+The API SHALL отдавать статус по характеру отказа: запрос, который не разбирается, — `400`; разобранный запрос, нарушающий правило, — `422`; отсутствие ресурса из маршрута — `404`; отсутствие доступа — `403`; конфликт состояния — `409`; отказ аутентификации — `401`. `codeId` SHALL браться из ошибки и не меняться вместе со статусом: одинаковый код у разных статусов допустим. Контроллер SHALL NOT переводить исключения в статусы; всё прочее SHALL давать `500` (в prod текст маскируется).
 
 #### Scenario: Ресурс маршрута не существует
 
@@ -47,8 +59,14 @@ The API SHALL отдавать доменную ошибку с HTTP-стату�
 
 - **GIVEN** тело запроса ссылается на несуществующий идентификатор (`taskIds`, `imageFileIds`, `parentId`, `avatarFileId`)
 - **WHEN** запрос обрабатывается
-- **THEN** `400` с `codeId` отсутствующей сущности (`TASK_NOT_FOUND`, `FILE_NOT_FOUND`)
-- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`, `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithUnknownTaskReturnsBadRequest`
+- **THEN** `422` с `codeId` отсутствующей сущности (`TASK_NOT_FOUND`, `FILE_NOT_FOUND`)
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsUnprocessableEntity`, `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithUnknownTaskReturnsUnprocessableEntity`
+
+#### Scenario: Значение поля не проходит валидацию
+
+- **GIVEN** запрос разобран, но значение поля нарушает правило (длина, формат, диапазон, cross-field требование)
+- **WHEN** запрос обрабатывается
+- **THEN** `422` с `codeId = VALIDATION_ERROR`
 
 #### Scenario: Сущность существует, но недоступна
 

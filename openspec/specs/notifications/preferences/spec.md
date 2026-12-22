@@ -37,16 +37,16 @@ The API SHALL принимать `PUT /api/users/me/notification-preferences` (`
 - **Covers:** `tests/Application/UseCase/Notification/Action/NotificationUpdateUseCaseTest::testAppliesLastEntryWhenTypeRepeats`
 
 ### Requirement: Транзакционные типы не настраиваются
-The API SHALL отклонять `PUT` с транзакционным типом (`user_registered`) кодом `400 VALIDATION_ERROR`.
+The API SHALL отклонять `PUT` с транзакционным типом (`user_registered`) кодом `422 VALIDATION_ERROR`.
 
 #### Scenario: Попытка настроить user_registered
 - **GIVEN** запрос содержит `user_registered`
 - **WHEN** `PUT /api/users/me/notification-preferences`
-- **THEN** `400 VALIDATION_ERROR`
+- **THEN** `422 VALIDATION_ERROR`
 - **Covers:** `testUpdatePreferencesRejectsTransactionalType`, `NotificationUpdateUseCaseTest::testThrowsWhenTypeIsTransactional`
 
 ## Notes
 
 - Типы, каналы и каталог дефолтов — в [notifications](../spec.md); отправка — в [delivery](../delivery/spec.md).
-- Реализация: `PUT` сохраняет каждый пункт отдельной записью без общей транзакции — при сбое на середине ранее сохранённые пункты остаются применёнными.
+- Реализация: `PUT` сохраняет присланные пункты в одной транзакции (`TransactionManagerInterface::run`).
 - Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.

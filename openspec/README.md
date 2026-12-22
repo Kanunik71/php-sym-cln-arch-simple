@@ -1,8 +1,8 @@
 # OpenSpec — документация спецификаций
 
 Индекс документации проекта `cln-arch-sym-simple`. Спецификации поведения
-системы живут в [`specs/`](specs/), изменения — в [`changes/`](changes/),
-правила генерации артефактов — в [`config.yaml`](config.yaml).
+системы живут в [`specs/`](specs/), правила генерации артефактов — в
+[`config.yaml`](config.yaml).
 
 Этот файл — навигация и справочные карты, а не спека: он не описывает
 поведение API и не содержит требований.
@@ -27,6 +27,8 @@
 | [errors](specs/errors/spec.md) | конверт `{error, codeId}`, fallback-маппинг, невалидный JSON и UUID в path |
 | [query](specs/query/spec.md) | пагинация, сортировка, фильтры, конверт `{items, total, page, perPage}` |
 | [async](specs/async/spec.md) | RabbitMQ, retry и `failed`, планировщик |
+| [transactions](specs/transactions/spec.md) | повтор юнита работы при retryable-конфликтах БД, классификация ошибок, исчерпание попыток |
+| [console-observability](specs/console-observability/spec.md) | канал логов консольных команд, событие завершения, сводки фоновых задач, сбои outbox |
 
 ## Схема данных (обзор)
 
@@ -86,8 +88,10 @@ Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при 
   `api/src/Infrastructure/AGENTS.md`, `api/tests/AGENTS.md`) описывают
   **текущие архитектурные соглашения**: слои, именование, вход/выход use case'ов.
   Они используются при проектировании изменений, а не как описание поведения.
-- Changes в `openspec/changes/` описывают будущие изменения (дельты
-  ADDED/MODIFIED/REMOVED) по процессу OpenSpec: proposal → specs → design → tasks.
+- Changes в `openspec/changes/` (создаются по процессу OpenSpec при работе над
+  новой задачей: proposal → specs → design → tasks) описывают будущие изменения
+  (дельты ADDED/MODIFIED/REMOVED); завершённые дельты переносятся в `specs/`, а
+  каталог change удаляется.
 - Расхождения фактического поведения с задокументированным контрактом
   фиксируются в `## Notes` спек и при необходимости становятся отдельными changes.
 - Этот README — индекс и справочные карты (домены, схема, глоссарий);

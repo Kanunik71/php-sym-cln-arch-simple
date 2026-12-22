@@ -23,13 +23,19 @@ The API SHALL требовать JWT для всех `/api/*` кроме `/api/a
 - **THEN** пользователь загружается по `id`, `getCurrentUserId()` возвращает userId
 
 ### Requirement: Политика пароля
-The API SHALL требовать пароль длиной 6–72 байта (непустой; пробелы по краям сохраняются) при регистрации и при смене пароля, иначе `400`, `codeId = VALIDATION_ERROR`.
+The API SHALL требовать пароль длиной 6–72 байта (непустой; пробелы по краям сохраняются) при регистрации и при смене пароля, иначе `422`, `codeId = VALIDATION_ERROR`.
 
 #### Scenario: Слишком короткий пароль
 - **GIVEN** пароль короче 6 байт
 - **WHEN** регистрация или смена пароля
-- **THEN** `400`, `codeId = VALIDATION_ERROR`
+- **THEN** `422`, `codeId = VALIDATION_ERROR`
 - **Covers:** `testRegisterRejectsShortPassword`, `testUpdateRejectsShortPassword`
+
+#### Scenario: Слишком длинный пароль
+- **GIVEN** пароль длиннее 72 байт
+- **WHEN** регистрация или смена пароля
+- **THEN** `422`, `codeId = VALIDATION_ERROR`
+- **Covers:** `tests/Application/Policy/User/PasswordPolicyTest::testRejectsTooLongPassword`
 
 ### Requirement: Формат refresh-токена и семейства сессии
 The API SHALL выдавать refresh-токен в формате `rt_` + 32 случайных байта (base64url); одна сессия логина образует семейство (`familyId`), ротация сохраняет семейство; в БД хранится только `sha256`-хеш токена — само значение не пишется; `expiresAt` нового токена = now + 30 дней, без абсолютного потолка сессии.

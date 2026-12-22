@@ -79,7 +79,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Entity** | Модель таблицы БД (Doctrine) | `UserEntity` |
 | **Mapper** | `*Model` ↔ Entity | `UserMapper` |
 | **Repository** | Реализация `*RepositoryInterface` | `DoctrineUserRepository` |
-| **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter`, `TaskGroupLock` |
+| **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter`, `TaskGroupMutex` |
 | **Provider** | Внешний ресурс | `LexikTokenProvider`, `SymfonyFileDownloadUrlProvider` |
 | **MessageHandler** | Асинхронный обработчик Event | `UserUpdatedMessageHandler` |
 | **Subscriber** | Слушатель событий библиотеки/фреймворка | `JwtAuthenticationFailureSubscriber` |

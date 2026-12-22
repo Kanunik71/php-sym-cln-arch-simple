@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание задачи и подзадачи
-The API SHALL создавать задачу через `POST /api/tasks` (`name` обязателен, trim, непустой, ≤255; `estimateTime` ≥ 0; `parentId` — 36-символьный id, родитель должен существовать, иначе `400 TASK_NOT_FOUND`) всегда со статусом `Initial` и без участников; `status`, `users`, `cancelReason` при создании не принимаются. При указании `parentId` проверяется только существование родителя — принадлежность родителя пользователю, глубина вложенности и отсутствие циклов не проверяются.
+The API SHALL создавать задачу через `POST /api/tasks` (`name` обязателен, trim, непустой, ≤255; `estimateTime` ≥ 0; `parentId` — 36-символьный id, родитель должен существовать) всегда со статусом `Initial` и без участников; `status`, `users`, `cancelReason` при создании не принимаются. При указании `parentId` проверяется только существование родителя — принадлежность родителя пользователю, глубина вложенности и отсутствие циклов не проверяются. Ошибки: пустое/отсутствующее `name`, невалидный формат полей — `400`; `name` длиннее 255, `estimateTime` < 0, несуществующий `parentId` — `422` (`VALIDATION_ERROR` или `TASK_NOT_FOUND`).
 
 #### Scenario: Создание задачи
 - **GIVEN** аутентифицированный пользователь
@@ -24,8 +24,8 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 #### Scenario: Несуществующий родитель
 - **GIVEN** `parentId` указывает на несуществующую задачу
 - **WHEN** `POST /api/tasks`
-- **THEN** `400 TASK_NOT_FOUND` — ссылка из тела
-- **Covers:** `tests/Application/UseCase/Task/Action/TaskCreateUseCaseTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsBadRequest`
+- **THEN** `422 TASK_NOT_FOUND` — ссылка из тела
+- **Covers:** `tests/Application/UseCase/Task/Action/TaskCreateUseCaseTest::testThrowsWhenParentUnknown`, `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithUnknownParentReturnsUnprocessableEntity`
 
 #### Scenario: Родитель другого пользователя
 - **GIVEN** `parentId` указывает на задачу, принадлежащую другому пользователю
@@ -38,6 +38,11 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 - **WHEN** `POST /api/tasks`
 - **THEN** `400 VALIDATION_ERROR`, задача не создана
 - **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateTaskRejectsEmptyName`
+
+#### Scenario: Слишком длинное имя
+- **GIVEN** `name` длиннее 255 символов
+- **WHEN** `POST /api/tasks`
+- **THEN** `422 VALIDATION_ERROR`, задача не создана
 
 ## Notes
 

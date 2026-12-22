@@ -4,25 +4,35 @@ declare(strict_types=1);
 
 namespace App\Application\Port\TaskGroup;
 
-use App\Application\Port\LockHandleInterface;
+use App\Application\Model\TaskGroup\TaskGroupModel;
 
 /**
- * TaskGroup recalculation lock.
+ * Pessimistic row locks on the task_groups table inside the current transaction.
  *
- * Channels are independent: a per-task recalculation does not block a
- * per-set-of-groups one. Within a single channel only one recalculation runs at a time.
+ * Only UseCase may depend on this port: Services receive already locked models.
  */
 interface TaskGroupLockInterface
 {
     /**
-     * Returns null if a recalculation for this task is already running.
+     * Pessimistic row lock FOR UPDATE inside the current transaction: the task
+     * group is about to be modified/deleted. Conflicting writers wait until
+     * commit/rollback. Missing ids are absent from the result map.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function acquireByTaskId(string $taskId): ?LockHandleInterface;
+    public function lockForUpdateByIds(array $ids): array;
 
     /**
-     * Returns null if a recalculation for this set of groups is already running.
+     * Pessimistic key-share row lock FOR KEY SHARE inside the current
+     * transaction: the task group is only referenced; ordinary updates are not
+     * blocked, but delete/PK update waits. Missing ids are absent from the
+     * result map.
      *
-     * @param list<string> $taskGroupIds
+     * @param list<string> $ids
+     *
+     * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function acquireByGroupIds(array $taskGroupIds): ?LockHandleInterface;
+    public function lockForKeyShareByIds(array $ids): array;
 }

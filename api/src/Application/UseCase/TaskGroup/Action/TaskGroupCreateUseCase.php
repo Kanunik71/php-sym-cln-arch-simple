@@ -11,7 +11,7 @@ use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -20,7 +20,7 @@ final readonly class TaskGroupCreateUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxRepositoryInterface $outbox,
@@ -41,8 +41,8 @@ final readonly class TaskGroupCreateUseCase
         $savedTaskGroup = $this->transactionManager->run(
             function () use ($taskGroup, $taskIds, $taskId, $userId): TaskGroupModel {
                 // --- LOCK ---
-                $tasksById = $this->taskRepository->lockForKeyShareByIds($taskIds);
-                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds($taskIds);
+                $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds);
 
                 // --- CHECK ---
                 $this->taskAccessPolicy->assertTasksAccessible(

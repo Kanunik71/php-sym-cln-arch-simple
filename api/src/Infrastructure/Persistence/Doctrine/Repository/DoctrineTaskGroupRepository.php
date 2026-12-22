@@ -8,6 +8,7 @@ use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
+use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
@@ -17,7 +18,7 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
-final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryInterface
+final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryInterface, TaskGroupLockInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

@@ -14,6 +14,15 @@ interface TransactionManagerInterface
      * persist/remove and never flush, so this method is the single flush of
      * the unit of work — a write made outside run() is not persisted.
      *
+     * The outermost call may be re-executed from scratch when the database
+     * rejects the transaction with a retryable conflict (deadlock,
+     * serialization failure, lock wait timeout, optimistic lock conflict):
+     * the transaction is rolled back and $operation runs again. Nested calls
+     * are retried only as part of the outer unit. Therefore $operation must be
+     * repeatable: only DB mutations and outbox intents; external side effects
+     * (storage, messenger, cache, HTTP) and state captured from outside that
+     * survives rollback must stay outside run().
+     *
      * @template T
      *
      * @param callable(): T $operation

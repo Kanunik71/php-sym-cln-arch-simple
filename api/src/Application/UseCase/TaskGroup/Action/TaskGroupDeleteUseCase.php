@@ -7,7 +7,8 @@ namespace App\Application\UseCase\TaskGroup\Action;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
-use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\Task\TaskLockInterface;
+use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -16,9 +17,10 @@ final readonly class TaskGroupDeleteUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TaskGroupLockInterface $taskGroupLock,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -29,9 +31,9 @@ final readonly class TaskGroupDeleteUseCase
         $this->transactionManager->run(
             function () use ($userId, $taskId, $taskGroupId): void {
                 // --- LOCK ---
-                $tasksById = $this->taskRepository->lockForKeyShareByIds([$taskId]);
-                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds([$taskId]);
-                $taskGroup = $this->taskGroupRepository->lockForUpdateByIds([$taskGroupId])[$taskGroupId]
+                $tasksById = $this->taskLock->lockForKeyShareByIds([$taskId]);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds([$taskId]);
+                $taskGroup = $this->taskGroupLock->lockForUpdateByIds([$taskGroupId])[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 // --- CHECK ---

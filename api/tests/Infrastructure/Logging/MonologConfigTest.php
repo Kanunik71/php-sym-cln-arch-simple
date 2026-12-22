@@ -17,6 +17,7 @@ final class MonologConfigTest extends TestCase
         $channels = $monolog['channels'] ?? null;
         self::assertIsArray($channels);
         self::assertContains('command', $channels);
+        self::assertContains('db', $channels);
 
         $command = $this->handler('when@prod', 'command');
         self::assertSame('rotating_file', $command['type'] ?? null);
@@ -27,16 +28,27 @@ final class MonologConfigTest extends TestCase
         self::assertSame(['command'], $command['channels'] ?? null);
     }
 
+    public function testDeclaresDbChannelWithAlwaysOnProdHandler(): void
+    {
+        $db = $this->handler('when@prod', 'db');
+        self::assertSame('rotating_file', $db['type'] ?? null);
+        self::assertSame('%kernel.logs_dir%/%kernel.environment%.db.log', $db['path'] ?? null);
+        self::assertSame(14, $db['max_files'] ?? null);
+        self::assertSame('warning', $db['level'] ?? null);
+        self::assertSame('monolog.formatter.json', $db['formatter'] ?? null);
+        self::assertSame(['db'], $db['channels'] ?? null);
+    }
+
     public function testCommandChannelIsExcludedFromErrorAlertAndDevConsoleHandlers(): void
     {
         $prodMain = $this->handler('when@prod', 'main');
-        self::assertSame(['!event', '!command'], $prodMain['channels'] ?? null);
+        self::assertSame(['!event', '!command', '!db'], $prodMain['channels'] ?? null);
 
         $testMain = $this->handler('when@test', 'main');
-        self::assertSame(['!event', '!command'], $testMain['channels'] ?? null);
+        self::assertSame(['!event', '!command', '!db'], $testMain['channels'] ?? null);
 
         $devConsole = $this->handler('when@dev', 'console');
-        self::assertSame(['!event', '!doctrine', '!console', '!command'], $devConsole['channels'] ?? null);
+        self::assertSame(['!event', '!doctrine', '!console', '!command', '!db'], $devConsole['channels'] ?? null);
     }
 
     public function testProdErrorAlertChainIsPreserved(): void

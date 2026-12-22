@@ -10,16 +10,18 @@ use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Task\Read\TaskPageModel;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
+final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, TaskLockInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -143,6 +145,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface
 
         $taskIds = array_values(array_unique($taskIds));
         $connection = $this->entityManager->getConnection();
+        DoctrineLockUtils::assertTransactionActive($connection);
         $platform = $connection->getDatabasePlatform();
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskIds, $platform, 'taskId');
 

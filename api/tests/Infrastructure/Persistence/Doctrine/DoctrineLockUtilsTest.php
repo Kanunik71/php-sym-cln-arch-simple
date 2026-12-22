@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Infrastructure\Persistence\Doctrine;
 
+use App\Application\Port\Task\TaskLockInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
@@ -13,6 +14,7 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Throwable;
 
 final class DoctrineLockUtilsTest extends DatabaseTestCase
@@ -21,7 +23,7 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
     {
         $user = $this->bed->seedDefaultUser();
         $task = $this->bed->createActiveTask($user->getId());
-        $tasks = $this->bed->taskRepository();
+        $taskLock = $this->bed->get(TaskLockInterface::class);
         $other = $this->openOtherConnection();
 
         try {
@@ -29,16 +31,16 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             $this->lockRowOn($other, 'FOR UPDATE', $task->id);
 
             $this->assertLockTimesOut(
-                fn () => $this->bed->run(function () use ($tasks, $task): void {
+                fn () => $this->bed->run(function () use ($taskLock, $task): void {
                     $this->setLockTimeout();
-                    $tasks->lockForKeyShareByIds([$task->id]);
+                    $taskLock->lockForKeyShareByIds([$task->id]);
                 }),
             );
         } finally {
             $other->rollBack();
         }
 
-        $locked = $this->bed->run(fn () => $tasks->lockForKeyShareByIds([$task->id]));
+        $locked = $this->bed->run(fn () => $taskLock->lockForKeyShareByIds([$task->id]));
         self::assertSame([$task->id], array_keys($locked));
         self::assertSame($task->id, $locked[$task->id]->id);
     }
@@ -47,23 +49,47 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
     {
         $user = $this->bed->seedDefaultUser();
         $task = $this->bed->createActiveTask($user->getId());
-        $tasks = $this->bed->taskRepository();
+        $taskLock = $this->bed->get(TaskLockInterface::class);
         $missingId = UidUtils::nil();
 
-        $lockedById = $this->bed->run(fn () => $tasks->lockForUpdateByIds([$missingId, $task->id, $task->id]));
+        $lockedById = $this->bed->run(fn () => $taskLock->lockForUpdateByIds([$missingId, $task->id, $task->id]));
         self::assertSame([$task->id], array_keys($lockedById));
 
         $lockedReferencedById = $this->bed->run(
-            fn () => $tasks->lockForKeyShareByIds([$task->id, $missingId]),
+            fn () => $taskLock->lockForKeyShareByIds([$task->id, $missingId]),
         );
         self::assertSame([$task->id], array_keys($lockedReferencedById));
+    }
+
+    public function testLockOutsideTransactionIsRejected(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $task = $this->bed->createActiveTask($user->getId());
+        $taskLock = $this->bed->get(TaskLockInterface::class);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Row locks require an active transaction');
+
+        $taskLock->lockForUpdateByIds([$task->id]);
+    }
+
+    public function testTaskUsersLockOutsideTransactionIsRejected(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $task = $this->bed->createActiveTask($user->getId());
+        $taskLock = $this->bed->get(TaskLockInterface::class);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Row locks require an active transaction');
+
+        $taskLock->lockUsersForKeyShareByTaskIds([$task->id]);
     }
 
     public function testKeyShareLockAllowsNonKeyUpdateButBlocksUpdateLock(): void
     {
         $user = $this->bed->seedDefaultUser();
         $task = $this->bed->createActiveTask($user->getId());
-        $tasks = $this->bed->taskRepository();
+        $taskLock = $this->bed->get(TaskLockInterface::class);
         $connection = $this->connection();
         $platform = $connection->getDatabasePlatform();
         $other = $this->openOtherConnection();
@@ -97,9 +123,9 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             });
 
             $this->assertLockTimesOut(
-                fn () => $this->bed->run(function () use ($tasks, $task): void {
+                fn () => $this->bed->run(function () use ($taskLock, $task): void {
                     $this->setLockTimeout();
-                    $tasks->lockForUpdateByIds([$task->id]);
+                    $taskLock->lockForUpdateByIds([$task->id]);
                 }),
             );
         } finally {

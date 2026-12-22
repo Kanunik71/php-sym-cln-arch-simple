@@ -22,7 +22,7 @@ final class CleanupDeletedUsersConsole extends Command
 
     public function __construct(
         private readonly UserDeletionCleanupUseCase $userDeletionCleanupUseCase,
-        #[Autowire(service: 'monolog.logger.command')]
+        #[Autowire(service: 'app.logger.command')]
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct();

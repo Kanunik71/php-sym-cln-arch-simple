@@ -17,6 +17,11 @@ parameters:
     app.outbox.retry_delay_seconds: 60
     app.outbox.retention_hours: 168
     app.outbox.lease_seconds: 300
+    app.db.retry_max_attempts: 5
+    app.db.retry_base_delay_ms: 50
+    app.db.retry_multiplier: 2
+    app.db.retry_max_delay_ms: 500
+    app.db.retry_lock_wait_max_attempts: 2
     app.batch_jitter_ms: 100
     app.outbox.cleanup_batch_size: 1000
     app.user_deletion.batch_size: 500
@@ -46,10 +51,19 @@ services:
     App\Application\Port\User\UserRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineUserRepository
 
+    App\Application\Port\User\UserLockInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineUserRepository
+
     App\Application\Port\Task\TaskRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskRepository
 
+    App\Application\Port\Task\TaskLockInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskRepository
+
     App\Application\Port\Asset\AssetRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineAssetRepository
+
+    App\Application\Port\Asset\AssetLockInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineAssetRepository
 
     App\Application\Port\Asset\AssetTaskLinkInterface:
@@ -64,10 +78,19 @@ services:
     App\Application\Port\TaskGroup\TaskGroupRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskGroupRepository
 
+    App\Application\Port\TaskGroup\TaskGroupLockInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskGroupRepository
+
     App\Application\Port\File\FileRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileRepository
 
+    App\Application\Port\File\FileLockInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileRepository
+
     App\Application\Port\File\FileUploadRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileUploadRepository
+
+    App\Application\Port\File\FileUploadLockInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineFileUploadRepository
 
     App\Infrastructure\Persistence\Doctrine\Reference\AssetFileReferenceProvider:
@@ -131,6 +154,22 @@ services:
     App\Application\Port\TransactionManagerInterface:
         alias: App\Infrastructure\Persistence\Doctrine\DoctrineTransactionManager
 
+    App\Infrastructure\Persistence\Doctrine\ResettableEntityManager:
+        arguments:
+            $wrapped: '@doctrine.orm.entity_manager'
+
+    Doctrine\ORM\EntityManagerInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\ResettableEntityManager
+
+    App\Infrastructure\Persistence\Doctrine\DoctrineTransactionManager:
+        arguments:
+            $logger: '@app.logger.db'
+            $maxAttempts: '%app.db.retry_max_attempts%'
+            $baseDelayMs: '%app.db.retry_base_delay_ms%'
+            $multiplier: '%app.db.retry_multiplier%'
+            $maxDelayMs: '%app.db.retry_max_delay_ms%'
+            $lockWaitMaxAttempts: '%app.db.retry_lock_wait_max_attempts%'
+
     App\Application\Port\CacheInterface:
         alias: App\Infrastructure\Cache\RedisCacheService
 
@@ -140,13 +179,23 @@ services:
     App\Application\Port\Outbox\OutboxRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
 
-    App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository:
+    app.logger.command:
+        class: App\Infrastructure\Logging\SafeLoggerAdapter
         arguments:
             $logger: '@monolog.logger.command'
 
+    app.logger.db:
+        class: App\Infrastructure\Logging\SafeLoggerAdapter
+        arguments:
+            $logger: '@monolog.logger.db'
+
+    App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository:
+        arguments:
+            $logger: '@app.logger.command'
+
     App\Application\UseCase\Outbox\Action\OutboxRelayUseCase:
         arguments:
-            $logger: '@monolog.logger.command'
+            $logger: '@app.logger.command'
             $batchSize: '%app.outbox.batch_size%'
             $maxAttempts: '%app.outbox.max_attempts%'
             $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
@@ -190,8 +239,8 @@ services:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\Port\TaskGroup\TaskGroupLockInterface:
-        alias: App\Infrastructure\Lock\TaskGroupLock
+    App\Application\Port\TaskGroup\TaskGroupMutexInterface:
+        alias: App\Infrastructure\Mutex\TaskGroupMutex
 
     App\Application\Port\Notification\NotificationPreferenceRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineNotificationPreferenceRepository
@@ -209,7 +258,7 @@ services:
         arguments:
             $cache: '@cache.app'
 
-    App\Infrastructure\Lock\TaskGroupLock:
+    App\Infrastructure\Mutex\TaskGroupMutex:
         arguments:
             $lockFactory: '@lock.task_group_recalc.factory'
 

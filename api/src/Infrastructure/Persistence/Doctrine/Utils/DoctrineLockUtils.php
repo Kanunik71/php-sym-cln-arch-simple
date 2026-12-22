@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Utils;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 
 /**
  * Row-level locks for PostgreSQL taken inside the current transaction.
@@ -54,6 +56,7 @@ final class DoctrineLockUtils
         sort($ids, SORT_STRING);
 
         $connection = $entityManager->getConnection();
+        self::assertTransactionActive($connection);
         $platform = $connection->getDatabasePlatform();
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($ids, $platform, 'lockId');
 
@@ -68,5 +71,17 @@ final class DoctrineLockUtils
         );
 
         $connection->fetchFirstColumn($sql, $params, $types);
+    }
+
+    /**
+     * Row locks only make sense inside an active transaction: outside it
+     * PostgreSQL releases the lock at statement end, silently giving no
+     * protection.
+     */
+    public static function assertTransactionActive(Connection $connection): void
+    {
+        if (!$connection->isTransactionActive()) {
+            throw new LogicException('Row locks require an active transaction; call them inside TransactionManagerInterface::run().');
+        }
     }
 }

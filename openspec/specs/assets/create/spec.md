@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание ассета
-The API SHALL создавать ассет через `POST /api/assets` (`name` обязателен, trim, ≤255; `price` обязателен, ≥0, ≤99 999 999.99, округление до 2 знаков; `type` обязателен: `Virtual` или `Physical`; `taskIds[]`, `imageFileIds[]` опциональны) с `201` и `AssetViewModel`; владелец — всегда текущий пользователь (`ownerId` из body не принимается). При создании доступны `201`, ошибки: `400 VALIDATION_ERROR`; `400 TASK_NOT_FOUND`/`FILE_NOT_FOUND` — несуществующая ссылка в теле (`taskIds`, `imageFileIds`); `404 TASK_NOT_FOUND` — несуществующий `taskId` из пути вложенного маршрута; `403 UNAUTHORIZED_*`.
+The API SHALL создавать ассет через `POST /api/assets` (`name` обязателен, trim, ≤255; `price` обязателен, ≥0, ≤99 999 999.99, округление до 2 знаков; `type` обязателен: `Virtual` или `Physical`; `taskIds[]`, `imageFileIds[]` опциональны) с `201` и `AssetViewModel`; владелец — всегда текущий пользователь (`ownerId` из body не принимается). Ошибки: отсутствие обязательного поля или невалидный формат/тип — `400 VALIDATION_ERROR`; значение поля вне правила — `422 VALIDATION_ERROR`; несуществующая ссылка в теле — `422 TASK_NOT_FOUND`/`FILE_NOT_FOUND`; несуществующий `taskId` из пути — `404 TASK_NOT_FOUND`; `403 UNAUTHORIZED_*`.
 
 #### Scenario: Standalone-создание с задачами и картинками
 - **GIVEN** пользователь имеет доступ к задачам и владеет загруженными файлами
@@ -26,6 +26,11 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **WHEN** создание
 - **THEN** `400 VALIDATION_ERROR`
 
+#### Scenario: Некорректная цена или имя
+- **GIVEN** `price` отрицательная или больше 99 999 999.99, либо `name` длиннее 255 символов
+- **WHEN** создание
+- **THEN** `422 VALIDATION_ERROR`, ассет не создан
+
 #### Scenario: Отказ прикрепления файла откатывает создание
 - **GIVEN** в `imageFileIds` передан существующий файл, прикрепление которого отклонено (чужой файл)
 - **WHEN** создание ассета
@@ -36,7 +41,7 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 
 - Реализация: `taskIds`/`taskId` проверяются под `FOR KEY SHARE`, файлы — `FOR UPDATE` в порядке id внутри той же транзакции.
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
-- Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `400`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
+- Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `422`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
 - Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
 - Реализация: повторяющиеся `taskIds`/`imageFileIds` тихо нормализуются конструктором модели (`ArrayUtils::uniquePreservingOrder`) — уникальные id в порядке первого вхождения; в БД связь хранится один раз, дубликат не является ошибкой `400`.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

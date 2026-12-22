@@ -179,7 +179,7 @@ final class OutboxMessageMapper
     {
         $value = $data[$field] ?? null;
 
-        if (is_int($value)) {
+        if (is_int($value) && $value >= 0) {
             return $value;
         }
 
@@ -187,7 +187,7 @@ final class OutboxMessageMapper
             return (int) $value;
         }
 
-        throw new LogicException(sprintf('Outbox field "%s" must be an integer.', $field));
+        throw new LogicException(sprintf('Outbox field "%s" must be a non-negative integer.', $field));
     }
 
     /**

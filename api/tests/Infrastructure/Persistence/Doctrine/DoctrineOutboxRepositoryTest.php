@@ -10,6 +10,7 @@ use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Handler\ThrowingHandler;
 use App\Tests\Support\Trait\Common\CommandLogCaptureTrait;
 use DateInterval;
 use DateTimeImmutable;
@@ -168,6 +169,85 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
         self::assertInstanceOf(Throwable::class, $records[0]->context['exception']);
 
         self::assertNotNull($this->outboxRow()['last_error']);
+    }
+
+    public function testLoggingFailureDoesNotBreakBrokenPayloadClaim(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(function () use ($outbox): void {
+            $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil()));
+            $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil()));
+        });
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(strtr(
+            "UPDATE {table} SET {payload} = '{broken' WHERE {id} = (SELECT {id} FROM {table} ORDER BY {id} LIMIT 1)",
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+            ],
+        ));
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = [];
+        $this->withCommandHandler(new ThrowingHandler(), function () use (&$intents, $outbox, $now): void {
+            $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+                $now,
+                $now->add(new DateInterval('PT60S')),
+                limit: 10,
+                maxAttempts: 10,
+                failureAvailableAt: $now->add(new DateInterval('PT60S')),
+            ));
+        });
+
+        self::assertCount(1, $intents, 'Valid intent must still be returned for delivery.');
+        $failed = $connection->fetchAssociative(strtr(
+            'SELECT {id} FROM {table} WHERE {last_error} IS NOT NULL',
+            [
+                '{id}' => OutboxMessageEntity::COLUMN_ID,
+                '{last_error}' => OutboxMessageEntity::COLUMN_LAST_ERROR,
+                '{table}' => OutboxMessageEntity::TABLE,
+            ],
+        ));
+        self::assertIsArray($failed);
+    }
+
+    public function testCorruptedAttemptsValueStillMarksRowFailed(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil())));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(strtr(
+            'UPDATE {table} SET {attempts} = -2',
+            [
+                '{table}' => OutboxMessageEntity::TABLE,
+                '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+            ],
+        ));
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = [];
+        $handler = $this->withCommandLogger(function () use (&$intents, $outbox, $now): void {
+            $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+                $now,
+                $now->add(new DateInterval('PT60S')),
+                limit: 10,
+                maxAttempts: 10,
+                failureAvailableAt: $now->add(new DateInterval('PT60S')),
+            ));
+        });
+
+        self::assertCount(0, $intents);
+        self::assertNotNull($this->outboxRow()['last_error']);
+
+        $records = $handler->getRecords();
+        self::assertCount(1, $records);
+        self::assertSame(Level::Warning, $records[0]->level);
+        self::assertSame(0, $records[0]->context['attempt']);
     }
 
     public function testOutcomeIsIgnoredWhenLeaseIsLost(): void

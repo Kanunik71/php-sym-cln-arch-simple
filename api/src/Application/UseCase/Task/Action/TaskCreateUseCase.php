@@ -8,6 +8,7 @@ use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Task\Action\TaskCreateModel;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
@@ -16,6 +17,7 @@ final readonly class TaskCreateUseCase
 {
     public function __construct(
         private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private TaskLifecycleService $taskLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -33,7 +35,7 @@ final readonly class TaskCreateUseCase
         $savedTask = $this->transactionManager->run(
             function () use ($task, $model): TaskModel {
                 if ($model->parentId !== null) {
-                    $this->taskRepository->lockForKeyShareByIds([$model->parentId])[$model->parentId]
+                    $this->taskLock->lockForKeyShareByIds([$model->parentId])[$model->parentId]
                         ?? throw TaskNotFoundException::forPayload($model->parentId);
                 }
 

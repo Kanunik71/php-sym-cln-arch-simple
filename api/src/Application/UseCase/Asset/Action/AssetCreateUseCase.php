@@ -12,7 +12,8 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\Task\TaskRepositoryInterface;
+use App\Application\Port\File\FileLockInterface;
+use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\ValueObject\Common\MoneyVo;
@@ -23,10 +24,11 @@ final readonly class AssetCreateUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskRepositoryInterface $taskRepository,
+        private TaskLockInterface $taskLock,
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
         private AssetTaskLinkInterface $assetTaskLink,
+        private FileLockInterface $fileLock,
         private FileAssignmentService $fileAssignmentService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -53,8 +55,9 @@ final readonly class AssetCreateUseCase
         $savedAsset = $this->transactionManager->run(
             function () use ($asset, $taskIds, $taskId, $model, $userId, $fileChanges): AssetModel {
                 // --- LOCK ---
-                $tasksById = $this->taskRepository->lockForKeyShareByIds($taskIds);
-                $usersByTaskId = $this->taskRepository->lockUsersForKeyShareByTaskIds($taskIds);
+                $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds);
+                $lockedFiles = $this->fileLock->lockForKeyShareByIds($fileChanges->newFileIds);
 
                 // --- CHECK ---
                 $this->taskAccessPolicy->assertTasksAccessible(
@@ -64,12 +67,13 @@ final readonly class AssetCreateUseCase
                     $taskId,
                     $userId,
                 );
+                $this->fileAssignmentService->assertLocked($fileChanges, $lockedFiles);
 
                 // --- MUTATE ---
                 $saved = $this->assetRepository->save($asset);
                 $this->assetImageLink->replace($saved->id, $model->imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $this->fileAssignmentService->apply($fileChanges);
+                $this->fileAssignmentService->apply($fileChanges, $lockedFiles);
 
                 return $saved;
             },

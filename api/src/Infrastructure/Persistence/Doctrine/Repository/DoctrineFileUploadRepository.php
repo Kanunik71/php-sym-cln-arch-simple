@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\FileUploadCleanupItemModel;
 use App\Application\Model\File\FileUploadModel;
+use App\Application\Port\File\FileUploadLockInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileUploadEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileUploadMapper;
@@ -18,7 +19,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 
-final readonly class DoctrineFileUploadRepository implements FileUploadRepositoryInterface
+final readonly class DoctrineFileUploadRepository implements FileUploadRepositoryInterface, FileUploadLockInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

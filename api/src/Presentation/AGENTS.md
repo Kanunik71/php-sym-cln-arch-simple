@@ -27,8 +27,8 @@ job), технические `Application/Service/**` для job-шагов,
 `Application/Exception/**`, `Application/Utils/Wire/**` (`InputAssertUtils`:
 разбор payload и CLI-аргументов), Symfony
 (`HttpFoundation`, `Route`, `IsGranted`, `HttpKernel\Event\*`, `KernelEvents`,
-`Console\*`, `Uid\Uuid`, `DependencyInjection\Attribute\Autowire` для канала
-`monolog.logger.command`), `Psr\Log\LoggerInterface`. Нельзя:
+`Console\*`, `Uid\Uuid`, `DependencyInjection\Attribute\Autowire` для сервиса
+`app.logger.command` — best-effort обёртки канала `command`), `Psr\Log\LoggerInterface`. Нельзя:
 `Port/`, `Policy/`, `Cache/`, `TransactionManagerInterface`, Doctrine,
 `Infrastructure/**`, `Application/Utils/Collection/**` (это внутренность
 use case'ов). Проверки — `ArchitectureTest`
@@ -83,7 +83,8 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 расписание задаёт `Infrastructure/Scheduler` через `RunCommandMessage`.
 
 Логи команд идут в канал `command` (`LoggerInterface` через
-`#[Autowire(service: 'monolog.logger.command')]`): команда пишет `INFO`-сводку
+`#[Autowire(service: 'app.logger.command')]` — best-effort адаптер, сбой записи
+лога не меняет исход команды): команда пишет `INFO`-сводку
 только при выполненной работе (`purged`/`deleted`/`processed`, поле `command`),
 пустой прогон оставляет только `DEBUG`-событие завершения от
 `ConsoleRunSubscriber`; ручной пересчёт пишет `INFO`/`WARNING` с

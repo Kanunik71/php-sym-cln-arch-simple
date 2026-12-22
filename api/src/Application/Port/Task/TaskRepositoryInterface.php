@@ -62,45 +62,11 @@ interface TaskRepositoryInterface
     public function listUsersByTaskIds(array $taskIds): array;
 
     /**
-     * Locks existing task_users rows of the given tasks FOR KEY SHARE (blocks
-     * their deletion until commit) and returns the membership snapshot.
-     *
-     * @param list<string> $taskIds
-     *
-     * @return array<string, list<TaskUserModel>> map keyed by task id; an open task maps to an empty list
-     */
-    public function lockUsersForKeyShareByTaskIds(array $taskIds): array;
-
-    /**
      * @param list<string> $ids
      *
      * @return array<string, TaskStatusEnum>
      */
     public function listStatusesByIds(array $ids): array;
-
-    /**
-     * Pessimistic row lock FOR UPDATE inside the current transaction: the task
-     * is about to be modified/deleted or its membership is checked/changed.
-     * Conflicting writers wait until commit/rollback. Missing ids are absent
-     * from the result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, TaskModel> map keyed by task id
-     */
-    public function lockForUpdateByIds(array $ids): array;
-
-    /**
-     * Pessimistic key-share row lock FOR KEY SHARE inside the current
-     * transaction: the task is only referenced; ordinary updates are not
-     * blocked, but delete/PK update waits. Missing ids are absent from the
-     * result map.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, TaskModel> map keyed by task id
-     */
-    public function lockForKeyShareByIds(array $ids): array;
 
     public function delete(TaskModel $task): void;
 }

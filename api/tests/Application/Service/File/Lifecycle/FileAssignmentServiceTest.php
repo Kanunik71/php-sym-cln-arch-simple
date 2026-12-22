@@ -11,7 +11,7 @@ use App\Tests\DatabaseTestCase;
 
 final class FileAssignmentServiceTest extends DatabaseTestCase
 {
-    public function testApplyRejectsFileMissingBeforeTransactionLock(): void
+    public function testApplyRejectsFileMissingFromLockedSet(): void
     {
         $assignment = $this->bed->get(FileAssignmentService::class);
         $missingFileId = UidUtils::generateString();
@@ -19,7 +19,7 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         $this->expectException(FileNotFoundException::class);
 
         $this->bed->run(function () use ($assignment, $missingFileId): void {
-            $assignment->apply($assignment->diff([], [$missingFileId]));
+            $assignment->apply($assignment->diff([], [$missingFileId]), []);
         });
     }
 }

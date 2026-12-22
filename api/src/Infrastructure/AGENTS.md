@@ -24,9 +24,10 @@ Infrastructure/Persistence/Doctrine/Repository/DoctrineUserRepository.php
 Infrastructure/
 ├── Persistence/    # БД: Entity, Mapper, Repository, транзакции
 ├── Cache/          # Redis-адаптер CacheInterface
-├── Lock/           # мьютексы на symfony/lock
+├── Mutex/          # мьютексы на symfony/lock
 ├── Messaging/      # async MessageHandler по сущности
 ├── Scheduler/      # периодические задачи (Symfony Scheduler)
+├── Logging/        # best-effort адаптер operational-каналов command/db (SafeLoggerAdapter)
 ├── Security/       # JWT, пароли, Symfony Security
 ├── Storage/        # файловое хранилище
 ├── Routing/        # URL скачивания файлов
@@ -39,7 +40,8 @@ Infrastructure/
 
 ```
 Persistence/Doctrine/
-├── DoctrineTransactionManager.php   # TransactionManagerInterface
+├── DoctrineTransactionManager.php   # TransactionManagerInterface + ретрай юнита работы
+├── ResettableEntityManager.php      # EntityManagerInterface: подмена закрытого EM после сбоя flush
 ├── EntityReferenceAdapter.php       # getReference для FK без загрузки агрегата
 ├── Entity/                          # модели таблиц
 ├── Mapper/                          # Application *Model ↔ Entity
@@ -53,12 +55,12 @@ Persistence/Doctrine/
 
 | Папка | Что лежит | Примеры |
 |-------|-----------|---------|
-| корень `Doctrine/` | транзакции и ссылки на Entity | `DoctrineTransactionManager`, `EntityReferenceAdapter` |
+| корень `Doctrine/` | транзакции, ретрай и ссылки на Entity | `DoctrineTransactionManager`, `ResettableEntityManager`, `EntityReferenceAdapter` |
 | `Entity/` | Doctrine-сущности таблиц | `TaskEntity`, `TaskUserEntity`, `UserEntity`, `AssetEntity`, `AssetFileEntity`, `FileEntity`, `TaskGroupEntity`, `UserNotificationPreferenceEntity` |
 | `Mapper/` | `*Model` ↔ Entity (`toModel` / `toEntity`, для read-связей — `toViewModel` / `toDetailModel`) | `TaskMapper`, `UserMapper`, `AssetMapper`, `FileMapper`, `TaskGroupMapper`, `NotificationPreferenceMapper` |
-| `Repository/` | Application Port (`*RepositoryInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository` |
+| `Repository/` | Application Port (`*RepositoryInterface`, `*LockInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository` |
 | `Link/` | Application Port (`*TaskLinkInterface`): межагрегатные M2M-связи | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink` |
-| `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineAssociationAssertUtils`, `DoctrineCollectionAssertUtils` |
+| `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineLockUtils`, `DoctrineRetryUtils`, `DoctrineAssociationAssertUtils`, `DoctrineCollectionAssertUtils` |
 | `Query/Common/` | общий operator→DQL, pagination/sort | `DoctrineFilterApplier`, `DoctrinePaginationApplier` |
 | `Query/{Entity}/` | fetcher + field→DQL map + criteria applier | `UserEntityFetcher`, `UserListCriteriaApplier`, `UserFilterFieldDoctrineMap`, `AssetEntityFetcher`, `TaskEntityFetcher`, `FileEntityFetcher`, `TaskGroupEntityFetcher`, `NotificationPreferenceEntityFetcher` |
 
@@ -86,11 +88,15 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 Репозиторий снаружи отдаёт Application `*Model` / `*ViewModel` / скаляр, внутри работает с Entity. Mapper — единственное место, где Model встречается с Doctrine Entity. Связи на запись — через `EntityReferenceAdapter::getReference`, без lazy-load.
 
-**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Лок берётся только когда без него ломается бизнес-результат (конкурентная запись может нарушить инвариант, потерять данные или дать неверный ответ); по возможности локов избегаем — идемпотентные мутации, порядок которых не важен, выполняются без блокировки. Режим лока виден в имени порта: `*ForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `*ForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции. Строки, которые use case проверяет и меняет в одной транзакции под локом, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Ссылки на чужие строки (FK) лочатся `FOR KEY SHARE` (`DoctrineLockUtils`): блокирует удаление и смену PK, но не обычные UPDATE. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusUseCase`, `TaskUnassignUserUseCase`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Ссылка на файлы без их изменения — `FileRepositoryInterface::lockForKeyShareByIds()`. Единый порядок захвата локов, когда они берутся, — `users → tasks → task_groups → assets → files`, внутри типа — по `id`.
+**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Лок берётся только когда без него ломается бизнес-результат (конкурентная запись может нарушить инвариант, потерять данные или дать неверный ответ); по возможности локов избегаем — идемпотентные мутации, порядок которых не важен, выполняются без блокировки. Порты строковых локов — отдельные `*LockInterface` на агрегат (`UserLockInterface`, `TaskLockInterface`, `TaskGroupLockInterface`, `AssetLockInterface`, `FileLockInterface`, `FileUploadLockInterface`); их реализует тот же Doctrine-репозиторий, а `*RepositoryInterface` методов локов не содержит. Зависеть от `*LockInterface` может только `UseCase` (`ArchitectureTest::testOnlyUseCasesDependOnRowLocks`), `Service` получает уже залоченные модели/факты. Режим лока виден в имени метода порта: `lockForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `lockForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции: `DoctrineLockUtils::assertTransactionActive()` бросает `LogicException` вне `run()`. Строки, которые use case проверяет и меняет в одной транзакции под локом, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Ссылки на чужие строки (FK) лочатся `FOR KEY SHARE` (`DoctrineLockUtils`): блокирует удаление и смену PK, но не обычные UPDATE. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusUseCase`, `TaskUnassignUserUseCase`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Ссылка на файлы без их изменения — `FileLockInterface::lockForKeyShareByIds()`. Единый порядок захвата локов, когда они берутся, — `users → tasks → task_groups → assets → files`, внутри типа — по `id`. Порядок снижает вероятность дедлоков, но не исключает их (неявные блокировки FK/уникальности, вставки, конфликты при `flush`); retryable-конфликты БД покрывает повтор транзакции (§ «Транзакция и flush»).
 
 **Транзакция и flush.** Репозиторий не владеет ни транзакцией, ни flush: `save`/`delete` только `persist`/`remove`. Единственный flush — в `TransactionManagerInterface::run` перед `commit`: один flush на юнит работы, даже если в нём несколько `save`. Вне `run` запись не сохраняется, поэтому любой write-путь (use case, job, тест) открывает транзакцию. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
 
-**Outbox.** `outbox_messages` — durable-журнал post-commit эффектов (`dispatch_message`, `storage_purge`). `DoctrineOutboxRepository::add*` пишет `persist`-ом в транзакции агрегата (тот же единственный flush); `Application\UseCase\Outbox\Action\OutboxRelayUseCase` вызывает только job `app:outbox:relay` (планировщик — раз в секунду). Relay разделяет claim и доставку: короткая транзакция захватывает батч lease-арендой (`UPDATE … SET claimed_until, attempts = attempts + 1 … FOR UPDATE SKIP LOCKED … RETURNING`), доставка через порты идёт вне DB-транзакции, результат пишется отдельной короткой транзакцией (`markProcessed`/`markFailed` условны по `claimed_until` — потерянный lease не перезаписывает чужой claim). Истёкший lease переподхватывается следующим проходом. Между батчами — случайный jitter через `JitterUtils` (`app.batch_jitter_ms`). Обработанные строки старше `app.outbox.retention_hours` удаляются батчами (`app.outbox.cleanup_batch_size`), частичные индексы — `IDX_OUTBOX_PENDING`/`IDX_OUTBOX_PROCESSED`. Payload — JSON, кодирует/декодирует `OutboxMessageMapper` (whitelist классов событий). Id интента уходит в `MessageBusInterface::dispatch($message, $idempotencyKey)` → `MessengerMessageBus` вешает `AmqpStamp` с `message_id` и `TransportMessageIdStamp`. Доставка at-least-once: `delete` storage идемпотентен, повтор события возможен; дедупликация — на консьюмере по ключу. `claimBatch` возвращает `attempts` после инкремента в `OutboxIntentModel`; сбои декодирования payload (в `claimBatch`) и сбои доставки (`OutboxRelayUseCase`) логируются в канал `command`: `WARNING` до лимита попыток, `ERROR` при `attempts >= max_attempts`.
+**Ретраи транзакции.** `DoctrineTransactionManager::run()` для внешнего вызова повторяет юнит работы целиком при retryable-ошибке БД: классификация — `DoctrineRetryUtils::classify()` → `DoctrineRetryKindEnum` (`Conflict` — `DeadlockException` `40P01`/`40001`, `OptimisticLockException` с сущностью (version/lock conflict), `OptimisticLockException('Commit failed', previous)` с retryable-`previous`; `LockWaitTimeout` — `LockWaitTimeoutException` `55P03`). Constraint violations, `ConnectionLost` и прочие ошибки не повторяются. Лимит попыток: `Conflict` — `app.db.retry_max_attempts` (5 всего), `LockWaitTimeout` — `min(app.db.retry_max_attempts, app.db.retry_lock_wait_max_attempts)` (2), т.к. транзакция уже простояла полный `lock_timeout`. Задержка перед повтором — `min(app.db.retry_max_delay_ms, app.db.retry_base_delay_ms * app.db.retry_multiplier^(attempt-1))` (50/2/500), пауза `JitterUtils::pause()` (случайные `0..delay`). Каждый повтор (`WARNING`), исчерпание и сбой отката (`ERROR`) пишутся в канал `db` через `app.logger.db` (`SafeLoggerAdapter` → `monolog.logger.db`; профиль в `monolog.yaml`, prod — always-on JSON `*.db.log`) с полями `event` (`retry`/`exhausted`/`rollback_failed`), `kind`, `attempt`, `max_attempts`, `delay_ms`, `operation` (класс use case из `ReflectionFunction`), `exception_class`, `sqlstate`, `exception`. После последней попытки исходное исключение пробрасывается без изменения контракта. Вложенный `run()` присоединяется к родителю и не повторяется отдельно.
+
+**Восстановление EntityManager.** `DoctrineTransactionManager` инжектит `ResettableEntityManager` (декоратор `EntityManagerInterface`, алиас `EntityManagerInterface` → он; внутри завернут `@doctrine.orm.entity_manager`). ORM закрывает `EntityManager` при ошибке `flush`; после любого сбоя транзакции менеджер вызывает `clear()` для открытого EM или `reset()` для закрытого — декоратор создаёт новый `EntityManager` на том же `Connection`, `Configuration` и `EventManager`. Перед восстановлением выполняется безопасный откат: `rollBack()` только если `isTransactionActive()`, ошибка отката логируется и не маскирует исходное исключение (`commit()`-ошибки ORM заворачивает в `OptimisticLockException`, DBAL уже без активной транзакции). Новый EM не проходит `ManagerConfigurator` DoctrineBundle; ORM-фильтры в проекте не настроены — при их появлении `reset()` должен их применять.
+
+**Outbox.** `outbox_messages` — durable-журнал post-commit эффектов (`dispatch_message`, `storage_purge`). `DoctrineOutboxRepository::add*` пишет `persist`-ом в транзакции агрегата (тот же единственный flush); `Application\UseCase\Outbox\Action\OutboxRelayUseCase` вызывает только job `app:outbox:relay` (планировщик — раз в секунду). Relay разделяет claim и доставку: короткая транзакция захватывает батч lease-арендой (`UPDATE … SET claimed_until, attempts = attempts + 1 … FOR UPDATE SKIP LOCKED … RETURNING`), доставка через порты идёт вне DB-транзакции, результат пишется отдельной короткой транзакцией (`markProcessed`/`markFailed` условны по `claimed_until` — потерянный lease не перезаписывает чужой claim). Истёкший lease переподхватывается следующим проходом. Между батчами — случайный jitter через `JitterUtils` (`app.batch_jitter_ms`). Обработанные строки старше `app.outbox.retention_hours` удаляются батчами (`app.outbox.cleanup_batch_size`), частичные индексы — `IDX_OUTBOX_PENDING`/`IDX_OUTBOX_PROCESSED`. Payload — JSON, кодирует/декодирует `OutboxMessageMapper` (whitelist классов событий). Id интента уходит в `MessageBusInterface::dispatch($message, $idempotencyKey)` → `MessengerMessageBus` вешает `AmqpStamp` с `message_id` и `TransportMessageIdStamp`. Доставка at-least-once: `delete` storage идемпотентен, повтор события возможен; дедупликация — на консьюмере по ключу. `claimBatch` возвращает `attempts` после инкремента в `OutboxIntentModel`; сбои декодирования payload (в `claimBatch`) и сбои доставки (`OutboxRelayUseCase`) логируются в канал `command`: `WARNING` до лимита попыток, `ERROR` при `attempts >= max_attempts`. Запись в канал `command` идёт через `SafeLoggerAdapter` (`app.logger.command`, `Infrastructure/Logging/`): сбой обработчика логов не прерывает `markFailed`/`reportOutcome` и не меняет семантику батча.
 
 **Межагрегатные связи.** Owned-дети агрегата (`task_users`) пишет `save` через ORM. Связи с другими корнями — отдельные адаптеры `Link/` и порты `*LinkInterface`: `AssetImageLinkInterface` (`asset_file`, внутри — owned-коллекция `assetFiles` ORM с позициями), `AssetTaskLinkInterface` (`asset_task`), `TaskGroupTaskLinkInterface` (`task_group_task`) — `replace` задаёт полный набор, `attach`/`detach` — идемпотентные операции над одной связью. Link-адаптер, как и репозиторий, не флашит: raw-запись выполняется сразу в текущей транзакции и требует, чтобы строка корня уже была в БД. После raw-записи адаптер забывает затронутый корень через `DoctrineIdentityMap`: иначе следующий read в том же юните работы вернёт из identity map устаревшую коллекцию. Не смешивать raw-запись связи и `save` того же агрегата в одном юните работы.
 
@@ -171,20 +177,20 @@ FK violation вместо тихой потери связи.
 |-------|------|
 | `RedisCacheService` | Адаптер Symfony Cache / Redis |
 
-### Lock
+### Mutex
 
-Адаптеры Application-портов блокировок на `symfony/lock`. Один named resource `task_group_recalc`: Redis в dev/prod, `in-memory` в тестах (`config/packages/lock.yaml`).
+Адаптеры Application-портов мьютексов на `symfony/lock`. Один named resource `task_group_recalc`: Redis в dev/prod, `in-memory` в тестах (`config/packages/lock.yaml`).
 
-Ключи лока и TTL — деталь реализации: Application знает только «канал пересчёта» (задача или набор групп), но не формат ключа.
+Ресурс и TTL — деталь реализации: Application знает только «канал пересчёта» (задача или набор групп), но не формат ключа.
 
 | Класс | Роль |
 |-------|------|
-| `TaskGroupLock` | `TaskGroupLockInterface`: ресурс `task_group_recalc.task.{taskId}` / `task_group_recalc.groups.{sha256(sorted ids)}`, TTL 120 с, `acquire(blocking: false)` |
-| `SymfonyLockHandle` | `refresh()` для длинной работы и `release()` в `finally` |
+| `TaskGroupMutex` | `TaskGroupMutexInterface`: ресурс `task_group_recalc.task.{taskId}` / `task_group_recalc.groups.{sha256(sorted ids)}`, TTL 120 с, `acquire(blocking: false)` |
+| `SymfonyMutexHandle` | `MutexHandleInterface`: `refresh()` для длинной работы и `release()` в `finally` |
 
 ### Messaging
 
-Асинхронная реакция на Application Event через Symfony Messenger. Это не use case: `*MessageHandler` вызывает Application `*UseCase` или `*Service` (и при необходимости берёт лок).
+Асинхронная реакция на Application Event через Symfony Messenger. Это не use case: `*MessageHandler` вызывает Application `*UseCase` или `*Service` (и при необходимости берёт мьютекс).
 
 Внутри `Messaging/` группировка по сущности, затем роль:
 
@@ -204,8 +210,8 @@ Messaging/
 |-------|------|
 | `MessengerMessageBus` | Реализация Application-порта `MessageBusInterface`: единственная точка, где Application достаёт Symfony Messenger |
 | `TaskCreatedMessageHandler` | Логирует `TaskCreatedEvent` |
-| `RecalculateTaskGroupsByTaskMessageHandler` | Пересчёт групп задачи: лок канала «по задаче», `release()` в `finally` |
-| `RecalculateTaskGroupsByGroupIdsMessageHandler` | Пересчёт указанных групп: лок канала «по набору групп», `release()` в `finally` |
+| `RecalculateTaskGroupsByTaskMessageHandler` | Пересчёт групп задачи: мьютекс канала «по задаче», `release()` в `finally` |
+| `RecalculateTaskGroupsByGroupIdsMessageHandler` | Пересчёт указанных групп: мьютекс канала «по набору групп», `release()` в `finally` |
 | `UserRegisteredMessageHandler` | `NotificationService::notify` (`UserRegistered`) |
 | `UserUpdatedMessageHandler` | `NotificationService::notify` (`UserUpdated`) |
 

@@ -155,6 +155,18 @@ final class ArchitectureTest extends TestCase
         );
     }
 
+    public function testOnlyUseCasesDependOnRowLocks(): void
+    {
+        self::assertNoImports(
+            from: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\')
+                && !str_starts_with($class, 'App\\Application\\UseCase\\')
+                && !str_starts_with($class, 'App\\Application\\Port\\'),
+            to: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\Port\\')
+                && str_ends_with($class, 'LockInterface'),
+            message: 'Row lock ports (*LockInterface) belong to the UseCase LOCK phase only: Services and collaborators receive already locked models.',
+        );
+    }
+
     public function testPresentationDoesNotDependOnInfrastructure(): void
     {
         self::assertNoImports(

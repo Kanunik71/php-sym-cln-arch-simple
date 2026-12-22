@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание группы
-The API SHALL создавать группу через `POST /api/task-groups` (`name` обязателен, trim, непустой, ≤255; `taskIds[]` опционален) со статусом `Initial`; каждый `taskId` должен существовать (`400 TASK_NOT_FOUND` — ссылка из тела) и быть доступен пользователю (`403 UNAUTHORIZED_TASK_ACCESS`). При непустом `taskIds` запрашивается пересчёт статуса.
+The API SHALL создавать группу через `POST /api/task-groups` (`name` обязателен, trim, непустой, ≤255; `taskIds[]` опционален) со статусом `Initial`; каждый `taskId` должен существовать (`422 TASK_NOT_FOUND` — ссылка из тела) и быть доступен пользователю (`403 UNAUTHORIZED_TASK_ACCESS`). При непустом `taskIds` запрашивается пересчёт статуса. Ошибки разбора `name`/`taskIds` (пустое или отсутствующее имя, невалидный формат id) — `400 VALIDATION_ERROR`; `name` длиннее 255 — `422 VALIDATION_ERROR`.
 
 #### Scenario: Группа с задачами
 - **GIVEN** пользователь имеет доступ к задачам
@@ -18,8 +18,8 @@ The API SHALL создавать группу через `POST /api/task-groups`
 #### Scenario: Несуществующая задача в составе
 - **GIVEN** `taskIds` содержит несуществующую задачу
 - **WHEN** создание группы
-- **THEN** `400 TASK_NOT_FOUND`
-- **Covers:** `tests/Application/UseCase/TaskGroup/Action/TaskGroupCreateUseCaseTest::testThrowsWhenTaskUnknown`, `tests/Integration/TaskGroup/TaskGroupControllerTest::testCreateTaskGroupWithUnknownTaskReturnsBadRequest`
+- **THEN** `422 TASK_NOT_FOUND`
+- **Covers:** `tests/Application/UseCase/TaskGroup/Action/TaskGroupCreateUseCaseTest::testThrowsWhenTaskUnknown`, `tests/Integration/TaskGroup/TaskGroupControllerTest::testCreateTaskGroupWithUnknownTaskReturnsUnprocessableEntity`
 
 #### Scenario: Задача без доступа
 - **GIVEN** `taskIds` содержит задачу с участниками, к которой у пользователя нет доступа
@@ -49,5 +49,5 @@ The API SHALL создавать группу через `POST /api/task-groups`
 
 - Реализация: задачи из `taskIds`/`taskId` проверяются под `FOR KEY SHARE` внутри транзакции перед созданием связей.
 - Состав группы — в [task-groups](../spec.md); пересчёт статуса — в [status](../status/spec.md).
-- Роль идентификатора задаёт статус: `taskIds` из тела — `400` при несуществующей задаче, `taskId` из пути вложенного маршрута — `404`.
+- Роль идентификатора задаёт статус: `taskIds` из тела — `422` при несуществующей задаче, `taskId` из пути вложенного маршрута — `404`.
 - Источники: `api/src/Presentation/Controller/TaskGroup/TaskGroupController.php`, `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupCreateUseCase.php`, `api/tests/Integration/TaskGroup/TaskGroupControllerTest.php`.

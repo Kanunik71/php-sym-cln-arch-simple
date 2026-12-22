@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
-use App\Application\Port\File\FileRepositoryInterface;
+use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 
@@ -16,7 +16,7 @@ use App\Application\Service\File\Lifecycle\FileLifecycleService;
 final readonly class FileDeleteUnreferencedUseCase
 {
     public function __construct(
-        private FileRepositoryInterface $fileRepository,
+        private FileLockInterface $fileLock,
         private FileLifecycleService $fileLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -26,7 +26,7 @@ final readonly class FileDeleteUnreferencedUseCase
     {
         $this->transactionManager->run(
             function () use ($fileId): void {
-                $file = $this->fileRepository->lockForUpdateByIds([$fileId])[$fileId] ?? null;
+                $file = $this->fileLock->lockForUpdateByIds([$fileId])[$fileId] ?? null;
 
                 if ($file === null) {
                     return;

@@ -7,8 +7,8 @@ namespace App\Tests\Infrastructure\Messaging\TaskGroup\Handler;
 use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Port\CacheInterface;
-use App\Application\Port\LockHandleInterface;
-use App\Application\Port\TaskGroup\TaskGroupLockInterface;
+use App\Application\Port\MutexHandleInterface;
+use App\Application\Port\TaskGroup\TaskGroupMutexInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
@@ -30,7 +30,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
             ->with(self::GROUP_IDS)
             ->willReturn([]);
 
-        $lock = $this->createMock(TaskGroupLockInterface::class);
+        $lock = $this->createMock(TaskGroupMutexInterface::class);
         $lock
             ->expects($this->once())
             ->method('acquireByGroupIds')
@@ -45,7 +45,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
         $repository = $this->createMock(TaskGroupRepositoryInterface::class);
         $repository->expects($this->never())->method('listByIds');
 
-        $lock = $this->createMock(TaskGroupLockInterface::class);
+        $lock = $this->createMock(TaskGroupMutexInterface::class);
         $lock->method('acquireByGroupIds')->willReturn(null);
 
         ($this->handler($repository, $lock))($this->event());
@@ -59,7 +59,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
         $handle = $this->createLockHandle();
         $handle->expects($this->atLeastOnce())->method('refresh');
 
-        $lock = $this->createMock(TaskGroupLockInterface::class);
+        $lock = $this->createMock(TaskGroupMutexInterface::class);
         $lock->method('acquireByGroupIds')->willReturn($handle);
 
         ($this->handler($repository, $lock))($this->event());
@@ -73,7 +73,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
         $handle = $this->createLockHandle();
         $handle->expects($this->once())->method('release');
 
-        $lock = $this->createMock(TaskGroupLockInterface::class);
+        $lock = $this->createMock(TaskGroupMutexInterface::class);
         $lock->method('acquireByGroupIds')->willReturn($handle);
 
         ($this->handler($repository, $lock))($this->event());
@@ -87,7 +87,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
         $handle = $this->createLockHandle();
         $handle->expects($this->once())->method('release');
 
-        $lock = $this->createMock(TaskGroupLockInterface::class);
+        $lock = $this->createMock(TaskGroupMutexInterface::class);
         $lock->method('acquireByGroupIds')->willReturn($handle);
 
         $this->expectException(RuntimeException::class);
@@ -102,7 +102,7 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
 
     private function handler(
         TaskGroupRepositoryInterface $repository,
-        TaskGroupLockInterface $lock,
+        TaskGroupMutexInterface $lock,
     ): RecalculateTaskGroupsByGroupIdsMessageHandler {
         $transactionManager = $this->createMock(TransactionManagerInterface::class);
         $transactionManager
@@ -115,12 +115,12 @@ final class RecalculateTaskGroupsByGroupIdsMessageHandlerTest extends TestCase
                 new TaskGroupSummaryCache($this->createMock(CacheInterface::class)),
                 $transactionManager,
             ),
-            taskGroupLock: $lock,
+            taskGroupMutex: $lock,
         );
     }
 
-    private function createLockHandle(): LockHandleInterface&MockObject
+    private function createLockHandle(): MutexHandleInterface&MockObject
     {
-        return $this->createMock(LockHandleInterface::class);
+        return $this->createMock(MutexHandleInterface::class);
     }
 }

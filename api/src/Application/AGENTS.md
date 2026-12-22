@@ -85,12 +85,27 @@ Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
   результата. Use case и Service доставку не вызывают; внешний мир
   (storage/messenger) видит изменение после доставки воркером. Cache
   (`CacheInterface`) — best-effort после commit, в outbox не идёт.
+- **Строковые локи БД — только в UseCase.** Порты `*LockInterface`
+  (`UserLockInterface` и т.д.) инжектятся только в `UseCase`; `*RepositoryInterface`
+  методов локов не содержит (порты разделены, адаптер реализует оба). `Service`
+  не зависит от `*LockInterface` и получает уже залоченные модели/факты;
+  механическая проверка — `ArchitectureTest::testOnlyUseCasesDependOnRowLocks`.
 - `TransactionManagerInterface::run` — единственное место flush и commit:
   внешний вызов выполняет операцию, затем один `flush` и `commit`; вложенный
   вызов присоединяется к активной транзакции и не открывает новую. Репозитории
   и link-адаптеры только `persist`/`remove` и не флашат никогда — вне `run`
   запись не сохраняется. `isActive()` отличает вложенный вызов: `relay()` внутри
   активной транзакции — no-op.
+- **Повторяемость `run()`**: внешний вызов может быть повторён целиком после
+  отката при retryable-конфликте БД (дедлок, serialization failure, lock wait
+  timeout, optimistic lock conflict; лимит и задержки — `app.db.retry_*`).
+  Вложенные вызовы повторяются только в составе внешнего. Поэтому замыкание
+  `run()` обязано быть повторяемым: только БД-мутации и outbox-интенты; никаких
+  внешних эффектов (storage, messenger, cache, HTTP), `PREPARE` и `PRESENT` —
+  вне `run()`. Состояние, захваченное замыканием и изменяемое внутри, не должно
+  переживать откат (не мутировать внешние переменные по ссылке; возвращать
+  итог из `run()`). Исчерпание попыток пробрасывает исходное исключение
+  (`500`/retry Messenger), контракт ошибок не меняется.
 - Длинная транзакция на весь батч-обход запрещена: batch use case открывает
   отдельную короткую транзакцию на батч и делает jitter через `JitterUtils`.
 - У метода Service один класс входов: если его зовут из use case, его не
@@ -147,7 +162,8 @@ $repo->save($model);
      По возможности локов избегаем: идемпотентные мутации, порядок которых не
      важен (например, soft delete пользователя и удаление его refresh-токенов),
      выполняются без пессимистичной блокировки. Если лок нужен — все блокировки
-     одним блоком в начале, в глобальном порядке
+     одним блоком в начале, через `*LockInterface`-порты (не через репозитории),
+     в глобальном порядке
      `users → tasks → task_groups → assets → files` (внутри типа — по id,
      репозиторий сортирует сам). Режим лока по назначению: строку меняем/
      удаляем — `lockForUpdateByIds` (`FOR UPDATE`); только ссылаемся (не дать
@@ -162,12 +178,15 @@ $repo->save($model);
      `existsByEmail`, `isReferenced`).
    - **MUTATE** — только `persist`/`remove`, link-адаптеры, outbox-интенты;
      без I/O наружу, кеша и хеширования. `flush`/`commit` — в конце `run()`.
+     Замыкание `run()` должно быть повторяемым (см. «Повторяемость `run()`»):
+     транзакция может перезапуститься после отката при дедлоке/конфликте БД,
+     поэтому не мутируй захваченные снаружи переменные и возвращай итог из `run()`.
 3. **PRESENT** — после commit: `findView` + mapper, best-effort кеш.
 
 Между шагами в `run()` — только локальные вычисления; новые локи после первой
-мутации запрещены. Если логика переиспользуется — выносится отдельный
-однофазный шаг (например, «лок + проверка» одного агрегата), а не сервис-сценарий
-с несколькими фазами.
+мутации запрещены. Переиспользуемый шаг с локом не прячется в Service: UseCase
+берёт залоченную модель через `*LockInterface`, проверяет её и передаёт в Service
+как факт; Service работает только с залоченными фактами.
 
 ---
 
@@ -210,9 +229,11 @@ $repo->save($model);
   сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
   Старый набор файлов сущности даёт репозиторий (`*RepositoryInterface::listFileIds`),
   UseCase не объединяет поля вручную: `FileAssignmentService::prepare(old, new, userId)`
-  в PREPARE (diff + `AttachFilePolicy`), `apply($changes)` в транзакции
-  (KEY SHARE на новые файлы с перепроверкой существования + promote +
-  `FileReleasedEvent` на удалённые).
+  в PREPARE (diff + `AttachFilePolicy`); UseCase в LOCK-фазе вызывает
+  `FileLockInterface::lockForKeyShareByIds($newFileIds)`, в CHECK —
+  `FileAssignmentService::assertLocked($changes, $lockedFilesById)`, в MUTATE —
+  `apply($changes, $lockedFilesById)` (promote + `FileReleasedEvent` на удалённые).
+  Сам `FileAssignmentService` локи не берёт.
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —
@@ -393,7 +414,8 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
   (детали mapping — Infrastructure).
 - Несколько записей в одном use case — в `TransactionManagerInterface::run`.
   Object storage и messenger — интенты outbox внутри той же транзакции; cache —
-  после commit.
+  после commit. Замыкание `run()` должно быть повторяемым: при retryable-ошибке
+  БД весь юнит работы выполняется заново после отката.
 - FK `RESTRICT` / violation — сигнал, что use case неполный, а не повод включить
   cascade.
 
@@ -508,7 +530,7 @@ $service->execute($request->getPayload());
 
 1. Use case — `Application/UseCase/{Entity}/Action|Query/*UseCase` (`*QueryUseCase` для Query); вход — `execute`, выход — response Model \| void
 2. Граница входа: Controller → `*UseCase`, job (Console/MessageHandler) → `*UseCase` или `Service`; Service не зовёт use case
-3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`
+3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`; строковые локи — только через `*LockInterface` в UseCase, не в Service
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант

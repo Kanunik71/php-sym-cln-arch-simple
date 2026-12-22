@@ -27,7 +27,7 @@ final class ConsoleRunSubscriber implements EventSubscriberInterface
     private array $runs = [];
 
     public function __construct(
-        #[Autowire(service: 'monolog.logger.command')]
+        #[Autowire(service: 'app.logger.command')]
         private readonly LoggerInterface $logger,
     ) {
     }
