@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Infrastructure\Persistence\Doctrine;
 
+use App\Application\Event\File\FileDetachedEvent;
 use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Model\Outbox\OutboxIntentModel;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
@@ -66,6 +67,48 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
         self::assertCount(1, $reclaimed);
         self::assertSame(2, $reclaimed[0]->attempts);
         self::assertSame(2, (int) $this->outboxRow()['attempts']);
+    }
+
+    public function testDecodesLegacyFileReleasedEventAsFileDetachedEvent(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: UidUtils::nil())));
+
+        $fileId = UidUtils::generateString();
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(
+            strtr(
+                'UPDATE {table} SET {payload} = :payload',
+                [
+                    '{table}' => OutboxMessageEntity::TABLE,
+                    '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+                ],
+            ),
+            [
+                'payload' => json_encode(
+                    [
+                        'class' => 'App\\Application\\Event\\File\\FileReleasedEvent',
+                        'data' => ['fileId' => $fileId],
+                    ],
+                    JSON_THROW_ON_ERROR,
+                ),
+            ],
+        );
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+            $now,
+            $now->add(new DateInterval('PT60S')),
+            limit: 10,
+            maxAttempts: 10,
+            failureAvailableAt: $now->add(new DateInterval('PT60S')),
+        ));
+
+        self::assertCount(1, $intents);
+        $message = $intents[0]->message;
+        self::assertInstanceOf(FileDetachedEvent::class, $message);
+        self::assertSame($fileId, $message->fileId);
     }
 
     public function testBrokenPayloadIsMarkedFailedAndLoggedAsWarning(): void
@@ -309,6 +352,40 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
 
         $deletedThird = $this->bed->run(fn (): int => $outbox->deleteProcessedBefore($before, 2));
         self::assertSame(0, $deletedThird);
+    }
+
+    public function testAddMessagesPersistsAllMessages(): void
+    {
+        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
+        $fileIds = [UidUtils::generateString(), UidUtils::generateString(), UidUtils::generateString()];
+
+        $this->bed->run(fn () => $outbox->addMessages(array_map(
+            static fn (string $fileId): FileDetachedEvent => new FileDetachedEvent(fileId: $fileId),
+            $fileIds,
+        )));
+
+        $now = new DateTimeImmutable();
+        /** @var list<OutboxIntentModel> $intents */
+        $intents = $this->bed->run(fn (): array => $outbox->claimBatch(
+            $now,
+            $now->add(new DateInterval('PT60S')),
+            limit: 10,
+            maxAttempts: 10,
+            failureAvailableAt: $now->add(new DateInterval('PT60S')),
+        ));
+
+        self::assertCount(3, $intents);
+        $deliveredFileIds = array_map(
+            static fn (OutboxIntentModel $intent): string => $intent->message instanceof FileDetachedEvent
+                ? $intent->message->fileId
+                : self::fail('Expected FileDetachedEvent.'),
+            $intents,
+        );
+        sort($deliveredFileIds);
+
+        $expectedFileIds = $fileIds;
+        sort($expectedFileIds);
+        self::assertSame($expectedFileIds, $deliveredFileIds);
     }
 
     /**

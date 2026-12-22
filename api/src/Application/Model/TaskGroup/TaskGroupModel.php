@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Model\TaskGroup;
 
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
+use App\Application\Model\Common\IdentifiableInterface;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -12,7 +13,7 @@ use DateTimeImmutable;
 /**
  * Persistence model — mirrors task_groups table columns (scalars only).
  */
-final readonly class TaskGroupModel implements \App\Application\Model\Common\IdentifiableInterface
+final readonly class TaskGroupModel implements IdentifiableInterface
 {
     /** Persisted column max length (task_groups.name). */
     public const NAME_MAX_LENGTH = 255;

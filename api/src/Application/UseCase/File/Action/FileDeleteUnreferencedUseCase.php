@@ -9,8 +9,8 @@ use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 
 /**
- * Handles FileReleasedEvent: deletes the file row and queues its storage purge
- * when no aggregate references the file anymore. Runs after the releasing
+ * Handles FileDetachedEvent: deletes the file row and queues its storage purge
+ * when no aggregate references the file anymore. Runs after the detaching
  * transaction committed, so the reference check needs no exclusions.
  */
 final readonly class FileDeleteUnreferencedUseCase

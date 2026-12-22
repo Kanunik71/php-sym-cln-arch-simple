@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Mapper;
 
 use App\Application\Enum\Outbox\OutboxKindEnum;
-use App\Application\Event\File\FileReleasedEvent;
+use App\Application\Event\File\FileDetachedEvent;
 use App\Application\Event\Task\TaskCreatedEvent;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByTaskRequestedEvent;
@@ -24,10 +24,16 @@ use LogicException;
  */
 final class OutboxMessageMapper
 {
+    /**
+     * Old class name kept for pending outbox rows written before the
+     * FileReleasedEvent -> FileDetachedEvent rename.
+     */
+    private const LEGACY_FILE_RELEASED_EVENT = 'App\\Application\\Event\\File\\FileReleasedEvent';
+
     /** @var list<class-string> */
     private const MESSAGE_CLASSES = [
         TaskCreatedEvent::class,
-        FileReleasedEvent::class,
+        FileDetachedEvent::class,
         TaskGroupRecalculationByGroupIdsRequestedEvent::class,
         TaskGroupRecalculationByTaskRequestedEvent::class,
         UserRegisteredEvent::class,
@@ -121,7 +127,7 @@ final class OutboxMessageMapper
                 estimateTime: $this->intOrNullField($data, 'estimateTime'),
                 parentId: $this->stringOrNullField($data, 'parentId'),
             ),
-            FileReleasedEvent::class => new FileReleasedEvent(
+            FileDetachedEvent::class, self::LEGACY_FILE_RELEASED_EVENT => new FileDetachedEvent(
                 fileId: $this->stringField($data, 'fileId'),
             ),
             TaskGroupRecalculationByGroupIdsRequestedEvent::class => new TaskGroupRecalculationByGroupIdsRequestedEvent(

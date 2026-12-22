@@ -21,9 +21,4 @@ interface AssetTaskLinkInterface
 
     /** Detaches every link of the task in one statement (task delete). */
     public function detachByTaskId(string $taskId): void;
-
-    /** True when the asset is linked to any task other than the excluded one. */
-    public function hasOtherTaskLink(string $assetId, string $excludedTaskId): bool;
-
-    public function belongsToTask(string $assetId, string $taskId): bool;
 }

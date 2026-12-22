@@ -36,6 +36,24 @@ final class ArrayUtils
     }
 
     /**
+     * @template T of IdentifiableInterface
+     *
+     * @param list<T> $entities
+     *
+     * @return array<string, T>
+     */
+    public static function keyById(array $entities): array
+    {
+        $byId = [];
+
+        foreach ($entities as $entity) {
+            $byId[$entity->getId()] = $entity;
+        }
+
+        return $byId;
+    }
+
+    /**
      * Drops duplicates silently, keeping the order of the first occurrence.
      *
      * The standard normalization for `uuid[]` fields on Model construction:

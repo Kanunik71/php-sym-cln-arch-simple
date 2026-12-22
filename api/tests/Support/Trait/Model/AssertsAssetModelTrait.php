@@ -17,8 +17,6 @@ trait AssertsAssetModelTrait
     /** @param list<string> $expectedTaskIds */
     private function assertAssetModelMatches(AssetModel $asset, AssetViewModel $view, array $expectedTaskIds): void
     {
-        $repo = $this->bed->assetRepository();
-
         $this->assertSame($asset->id, $view->id);
         $this->assertSame($asset->ownerId, $view->ownerId);
         $this->assertSame($asset->name, $view->name);
@@ -27,7 +25,7 @@ trait AssertsAssetModelTrait
         $this->assertSame($asset->type, $view->type);
         $this->assertSame(DateUtils::toAtom($asset->createdAt), $view->createdAt);
 
-        $imageFileIds = $repo->listFileIds($asset->id);
+        $imageFileIds = $this->bed->assetImageLink()->listImageFileIds($asset->id);
         $firstImageFileId = $imageFileIds[0] ?? null;
 
         if ($firstImageFileId === null) {

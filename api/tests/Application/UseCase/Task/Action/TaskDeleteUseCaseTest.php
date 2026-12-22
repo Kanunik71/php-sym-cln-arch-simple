@@ -125,8 +125,8 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
         );
 
         $this->bed->clear();
-        $this->assertFalse(
-            $this->bed->assetTaskLink()->belongsToTask($asset->id, $task->getId()),
-        );
+        $view = $this->bed->assetRepository()->findView($asset->id);
+        $this->assertNotNull($view);
+        $this->assertSame([], $view->taskIds);
     }
 }

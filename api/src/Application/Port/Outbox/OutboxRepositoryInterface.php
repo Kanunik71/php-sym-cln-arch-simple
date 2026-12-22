@@ -18,6 +18,9 @@ interface OutboxRepositoryInterface
 {
     public function addMessage(object $message): void;
 
+    /** @param list<object> $messages */
+    public function addMessages(array $messages): void;
+
     public function addStoragePurge(string $storageKey): void;
 
     /** @param list<string> $storageKeys */

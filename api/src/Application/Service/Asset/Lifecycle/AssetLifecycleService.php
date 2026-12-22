@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Asset\Lifecycle;
 
-use App\Application\Model\Asset\AssetModel;
+use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 
@@ -12,19 +12,21 @@ final readonly class AssetLifecycleService
 {
     public function __construct(
         private AssetRepositoryInterface $assetRepository,
+        private AssetImageLinkInterface $assetImageLink,
         private FileAssignmentService $fileAssignmentService,
     ) {
     }
 
     /**
-     * Deletes the already locked asset (+ owned file links) and releases its
-     * image files for orphan cleanup in the outbox.
+     * Deletes a batch of assets together with their image links and queues
+     * detached image files for orphan cleanup in the outbox.
+     *
+     * @param list<string> $assetIds
      */
-    public function delete(AssetModel $asset): void
+    public function deleteBatch(array $assetIds): void
     {
-        $fileIds = $this->assetRepository->listFileIds($asset->id);
-        $this->assetRepository->delete($asset);
-
-        $this->fileAssignmentService->apply($this->fileAssignmentService->diff($fileIds, []), []);
+        $fileIds = $this->assetImageLink->deleteByAssetIdsReturningFileIds($assetIds);
+        $this->assetRepository->deleteByIds($assetIds);
+        $this->fileAssignmentService->detach($fileIds);
     }
 }

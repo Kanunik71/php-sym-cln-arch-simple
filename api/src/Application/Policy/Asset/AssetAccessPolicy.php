@@ -9,13 +9,6 @@ use App\Application\Model\Asset\AssetModel;
 
 final readonly class AssetAccessPolicy
 {
-    public function assertBelongsToTask(bool $belongsToTask): void
-    {
-        if (!$belongsToTask) {
-            throw UnauthorizedAssetAccessException::create();
-        }
-    }
-
     public function assertOwner(string $ownerId, string $userId): void
     {
         if ($ownerId !== $userId) {

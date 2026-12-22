@@ -9,7 +9,6 @@ use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
-use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -97,67 +96,5 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
             $sql,
             ['task' => $taskId],
         );
-    }
-
-    public function hasOtherTaskLink(string $assetId, string $excludedTaskId): bool
-    {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $sql = strtr(
-            <<<'SQL'
-                SELECT 1 FROM {table} WHERE {asset} = :asset AND {task} <> :task LIMIT 1
-                SQL,
-            [
-                '{table}' => AssetEntity::JOIN_TABLE_TASK,
-                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
-                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
-            ],
-        );
-
-        $exists = $connection->fetchOne(
-            $sql,
-            [
-                'asset' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
-                'task' => DoctrineUuidUtils::toDatabaseValue($excludedTaskId, $platform),
-            ],
-            [
-                'asset' => DoctrineUuidUtils::bindingType(),
-                'task' => DoctrineUuidUtils::bindingType(),
-            ],
-        );
-
-        return $exists !== false && $exists !== null;
-    }
-
-    public function belongsToTask(string $assetId, string $taskId): bool
-    {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $sql = strtr(
-            <<<'SQL'
-                SELECT 1 FROM {table} WHERE {asset} = :asset AND {task} = :task LIMIT 1
-                SQL,
-            [
-                '{table}' => AssetEntity::JOIN_TABLE_TASK,
-                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
-                '{task}' => AssetEntity::JOIN_COLUMN_TASK_ID,
-            ],
-        );
-
-        $exists = $connection->fetchOne(
-            $sql,
-            [
-                'asset' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform),
-                'task' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform),
-            ],
-            [
-                'asset' => DoctrineUuidUtils::bindingType(),
-                'task' => DoctrineUuidUtils::bindingType(),
-            ],
-        );
-
-        return $exists !== false && $exists !== null;
     }
 }

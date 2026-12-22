@@ -12,7 +12,6 @@ use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\UpdateUserPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
-use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
@@ -28,7 +27,6 @@ final readonly class UserUpdateUseCase
         private PasswordPolicy $passwordPolicy,
         private UserRepositoryInterface $userRepository,
         private UserLockInterface $userLock,
-        private FileLockInterface $fileLock,
         private PasswordHasherInterface $passwordHasher,
         private FileDownloadUrlProviderInterface $fileDownloadUrlProvider,
         private UserLifecycleService $userLifecycleService,
@@ -68,7 +66,7 @@ final readonly class UserUpdateUseCase
             phone: $model->phone,
         );
 
-        $fileChanges = $this->fileAssignmentService->prepare($user->getFileIds(), $model->getFileIds(), $userId);
+        $fileChanges = $this->fileAssignmentService->diffAndAssert($user->getFileIds(), $model->getFileIds(), $userId);
 
         // TRANSACTION: writes only.
         $updatedUser = $this->transactionManager->run(
@@ -78,10 +76,6 @@ final readonly class UserUpdateUseCase
                 // is an UPDATE on the same row) must not be overwritten.
                 $this->userLock->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
-                $lockedFiles = $this->fileLock->lockForKeyShareByIds($fileChanges->newFileIds);
-
-                // --- CHECK ---
-                $this->fileAssignmentService->assertLocked($fileChanges, $lockedFiles);
 
                 // --- MUTATE ---
                 $saved = $this->userRepository->update($profile);
@@ -90,7 +84,7 @@ final readonly class UserUpdateUseCase
                     $this->refreshTokenService->revokeAllForUser($userId);
                 }
 
-                $this->fileAssignmentService->apply($fileChanges, $lockedFiles);
+                $this->fileAssignmentService->apply($fileChanges);
                 $this->userLifecycleService->afterUserPersisted($saved, created: false);
 
                 return $saved;

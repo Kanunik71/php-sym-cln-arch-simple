@@ -179,7 +179,7 @@ final readonly class AssetMapper
     /**
      * @return list<string>
      */
-    public function extractImageFileIds(AssetEntity $entity): array
+    private function extractImageFileIds(AssetEntity $entity): array
     {
         DoctrineCollectionAssertUtils::assertInitialized(
             $entity->getAssetFiles(),

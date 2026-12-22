@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Model\User;
 
 use App\Application\Model\Common\HasFilesInterface;
+use App\Application\Model\Common\IdentifiableInterface;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
@@ -16,7 +17,7 @@ use DateTimeImmutable;
  *
  * Fields with an invariant are Value Objects (EmailVo, PhoneVo); the rest are scalars.
  */
-final readonly class UserModel implements HasFilesInterface
+final readonly class UserModel implements HasFilesInterface, IdentifiableInterface
 {
     /** Persisted column max length (users.fname). */
     public const FNAME_MAX_LENGTH = 100;

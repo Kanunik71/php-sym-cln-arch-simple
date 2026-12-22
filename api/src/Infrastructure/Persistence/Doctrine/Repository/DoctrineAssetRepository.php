@@ -13,9 +13,13 @@ use App\Application\Model\Common\PaginationModel;
 use App\Application\Port\Asset\AssetLockInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use InvalidArgumentException;
 
 final readonly class DoctrineAssetRepository implements AssetRepositoryInterface, AssetLockInterface
 {
@@ -110,15 +114,63 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         );
     }
 
-    public function listFileIds(string $assetId): array
+    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array
     {
-        $entity = $this->assetEntityFetcher->findViewById($assetId);
-
-        if ($entity === null) {
-            throw AssetNotFoundException::forResource($assetId);
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
         }
 
-        return $this->assetMapper->extractImageFileIds($entity);
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'SELECT {id} FROM {table} WHERE {owner_id} = :ownerId AND {id} > :cursor ORDER BY {id} ASC LIMIT :limit',
+            [
+                '{id}' => AssetEntity::COLUMN_ID,
+                '{table}' => AssetEntity::TABLE,
+                '{owner_id}' => AssetEntity::COLUMN_OWNER_ID,
+            ],
+        );
+
+        $ids = $connection->fetchFirstColumn(
+            $sql,
+            [
+                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
+                'limit' => $limit,
+            ],
+            [
+                'ownerId' => DoctrineUuidUtils::bindingType(),
+                'cursor' => DoctrineUuidUtils::bindingType(),
+                'limit' => ParameterType::INTEGER,
+            ],
+        );
+
+        return DoctrineUuidUtils::binaryToStringArray($ids, $platform);
+    }
+
+    public function deleteByIds(array $assetIds): void
+    {
+        $assetIds = array_values(array_unique($assetIds));
+
+        if ($assetIds === []) {
+            return;
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($assetIds, $platform, 'deleteAssetId');
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {id} IN ({placeholders})',
+            [
+                '{table}' => AssetEntity::TABLE,
+                '{id}' => AssetEntity::COLUMN_ID,
+                '{placeholders}' => implode(', ', $placeholders),
+            ],
+        );
+
+        $connection->executeStatement($sql, $params, $types);
     }
 
     public function lockForUpdateByIds(array $ids): array
@@ -129,16 +181,5 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
     public function lockForKeyShareByIds(array $ids): array
     {
         return $this->assetMapper->toModelMap($this->assetEntityFetcher->lockForKeyShareByIds($ids));
-    }
-
-    public function delete(AssetModel $asset): void
-    {
-        $entity = $this->assetEntityFetcher->findViewById($asset->id);
-
-        if ($entity === null) {
-            return;
-        }
-
-        $this->entityManager->remove($entity);
     }
 }

@@ -93,7 +93,7 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
-        self::assertSame([$file->id], $this->bed->assetRepository()->listFileIds($second->id));
+        self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($second->id));
 
         $deleteAsset->execute(userId: $user->getId(), assetId: $second->id);
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);

@@ -4,24 +4,23 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Lifecycle;
 
-use App\Application\Event\File\FileReleasedEvent;
-use App\Application\Exception\File\FileNotFoundException;
+use App\Application\Event\File\FileDetachedEvent;
 use App\Application\Model\File\FileChangesModel;
-use App\Application\Model\File\FileModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Utils\Collection\ArrayUtils;
 
 /**
  * Single entry point for file assignments of any aggregate:
  *
  * - diff() computes what is added/removed between the stored and the new set;
  * - assertAttachable() validates the new file ids (outside the transaction);
- * - assertLocked() verifies the use case passed all newly referenced files
- *   locked FOR KEY SHARE;
- * - apply() promotes new files and queues FileReleasedEvent for removed ones
- *   inside the transaction. Deletion of orphaned files is done asynchronously
- *   by FileDeleteUnreferencedUseCase.
+ * - apply() promotes new files and queues FileDetachedEvent for removed ones
+ *   inside the transaction;
+ * - detach() queues FileDetachedEvent for every file of a deleted aggregate.
+ *   Deletion of orphaned files is done asynchronously by
+ *   FileDeleteUnreferencedUseCase.
  */
 final readonly class FileAssignmentService
 {
@@ -53,7 +52,7 @@ final readonly class FileAssignmentService
      * @param list<string> $oldFileIds
      * @param list<string> $newFileIds
      */
-    public function prepare(array $oldFileIds, array $newFileIds, string $userId): FileChangesModel
+    public function diffAndAssert(array $oldFileIds, array $newFileIds, string $userId): FileChangesModel
     {
         $changes = $this->diff($oldFileIds, $newFileIds);
         $this->assertAttachable($changes->newFileIds, $userId);
@@ -70,44 +69,37 @@ final readonly class FileAssignmentService
             return;
         }
 
-        $filesById = [];
-
-        foreach ($this->fileRepository->listByIds($fileIds) as $file) {
-            $filesById[$file->id] = $file;
-        }
+        $filesById = ArrayUtils::keyById($this->fileRepository->listByIds($fileIds));
 
         $this->attachFilePolicy->assertCanAttachFiles($fileIds, $filesById, $userId);
     }
 
     /**
-     * The use case owns the LOCK phase: newly referenced files must already be
-     * locked FOR KEY SHARE and passed in. Must be called inside the transaction
-     * that writes the new file ids, before the first mutation.
-     *
-     * @param array<string, FileModel> $lockedFilesById
+     * Must be called inside the transaction that writes the new file ids.
      */
-    public function assertLocked(FileChangesModel $changes, array $lockedFilesById): void
+    public function apply(FileChangesModel $changes): void
     {
-        foreach ($changes->newFileIds as $fileId) {
-            if (!isset($lockedFilesById[$fileId])) {
-                throw FileNotFoundException::forPayload($fileId);
-            }
-        }
+        $this->fileLifecycleService->promote($changes->newFileIds);
+
+        $this->detach($changes->removedFileIds);
     }
 
     /**
-     * Must be called inside the transaction that writes the new file ids.
+     * Queues FileDetachedEvent for every file id; called inside the transaction
+     * when the files are no longer assigned to the aggregate (removed from the
+     * set or the aggregate is deleted).
      *
-     * @param array<string, FileModel> $lockedFilesById
+     * @param list<string> $fileIds unique file ids
      */
-    public function apply(FileChangesModel $changes, array $lockedFilesById): void
+    public function detach(array $fileIds): void
     {
-        $this->assertLocked($changes, $lockedFilesById);
-
-        $this->fileLifecycleService->promote($changes->newFileIds);
-
-        foreach ($changes->removedFileIds as $fileId) {
-            $this->outbox->addMessage(new FileReleasedEvent(fileId: $fileId));
+        if ($fileIds === []) {
+            return;
         }
+
+        $this->outbox->addMessages(array_map(
+            static fn (string $fileId): FileDetachedEvent => new FileDetachedEvent(fileId: $fileId),
+            $fileIds,
+        ));
     }
 }

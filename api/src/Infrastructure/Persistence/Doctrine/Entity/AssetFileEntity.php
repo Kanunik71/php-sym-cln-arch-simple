@@ -14,6 +14,7 @@ class AssetFileEntity
     public const TABLE = 'asset_file';
     public const COLUMN_ASSET_ID = 'asset_id';
     public const COLUMN_FILE_ID = 'file_id';
+    public const COLUMN_POSITION = 'position';
 
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: AssetEntity::class, inversedBy: 'assetFiles')]

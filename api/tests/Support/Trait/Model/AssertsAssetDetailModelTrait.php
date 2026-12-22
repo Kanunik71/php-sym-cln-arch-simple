@@ -20,8 +20,6 @@ trait AssertsAssetDetailModelTrait
         AssetDetailModel $model,
         TaskModel ...$expectedTasks,
     ): void {
-        $repo = $this->bed->assetRepository();
-
         $this->assertSame($asset->id, $model->id);
         $this->assertSame($asset->ownerId, $model->ownerId);
         $this->assertSame($asset->name, $model->name);
@@ -41,7 +39,7 @@ trait AssertsAssetDetailModelTrait
             $this->assertSame(DateUtils::toAtom($task->getCreatedAt()), $taskModel->createdAt);
         }
 
-        $imageFileIds = $repo->listFileIds($asset->id);
+        $imageFileIds = $this->bed->assetImageLink()->listImageFileIds($asset->id);
         $this->assertCount(count($imageFileIds), $model->images);
 
         foreach ($imageFileIds as $index => $fileId) {

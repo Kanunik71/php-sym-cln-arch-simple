@@ -17,6 +17,8 @@ use Throwable;
 
 final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterface
 {
+    private const BULK_CHUNK_SIZE = 500;
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private OutboxMessageMapper $mapper,
@@ -26,9 +28,61 @@ final readonly class DoctrineOutboxRepository implements OutboxRepositoryInterfa
 
     public function addMessage(object $message): void
     {
-        $this->entityManager->persist(
-            $this->mapper->fromMessage($message, new DateTimeImmutable()),
-        );
+        $this->addMessages([$message]);
+    }
+
+    public function addMessages(array $messages): void
+    {
+        if ($messages === []) {
+            return;
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $now = new DateTimeImmutable();
+
+        foreach (array_chunk($messages, self::BULK_CHUNK_SIZE) as $chunk) {
+            $valueGroups = [];
+            $params = [];
+            $types = [];
+
+            foreach ($chunk as $index => $message) {
+                $entity = $this->mapper->fromMessage($message, $now);
+                $prefix = 'm'.$index.'_';
+
+                $valueGroups[] = sprintf(
+                    '(:%1$sid, :%1$skind, :%1$spayload, :%1$screated_at, :%1$savailable_at, :%1$sattempts)',
+                    $prefix,
+                );
+                $params[$prefix.'id'] = DoctrineUuidUtils::toDatabaseValue($entity->getId()->toRfc4122(), $platform);
+                $types[$prefix.'id'] = DoctrineUuidUtils::bindingType();
+                $params[$prefix.'kind'] = $entity->getKind()->value;
+                $types[$prefix.'kind'] = ParameterType::STRING;
+                $params[$prefix.'payload'] = $entity->getPayload();
+                $types[$prefix.'payload'] = ParameterType::STRING;
+                $params[$prefix.'created_at'] = $entity->getCreatedAt();
+                $types[$prefix.'created_at'] = Types::DATETIME_IMMUTABLE;
+                $params[$prefix.'available_at'] = $entity->getAvailableAt();
+                $types[$prefix.'available_at'] = Types::DATETIME_IMMUTABLE;
+                $params[$prefix.'attempts'] = $entity->getAttempts();
+                $types[$prefix.'attempts'] = ParameterType::INTEGER;
+            }
+
+            $sql = strtr(
+                'INSERT INTO {table} ({id}, {kind}, {payload}, {created_at}, {available_at}, {attempts}) VALUES ',
+                [
+                    '{table}' => OutboxMessageEntity::TABLE,
+                    '{id}' => OutboxMessageEntity::COLUMN_ID,
+                    '{kind}' => OutboxMessageEntity::COLUMN_KIND,
+                    '{payload}' => OutboxMessageEntity::COLUMN_PAYLOAD,
+                    '{created_at}' => OutboxMessageEntity::COLUMN_CREATED_AT,
+                    '{available_at}' => OutboxMessageEntity::COLUMN_AVAILABLE_AT,
+                    '{attempts}' => OutboxMessageEntity::COLUMN_ATTEMPTS,
+                ],
+            ).implode(', ', $valueGroups);
+
+            $connection->executeStatement($sql, $params, $types);
+        }
     }
 
     public function addStoragePurge(string $storageKey): void

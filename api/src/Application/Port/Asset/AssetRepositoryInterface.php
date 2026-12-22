@@ -48,8 +48,18 @@ interface AssetRepositoryInterface
      */
     public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
 
-    /** @return list<string> */
-    public function listFileIds(string $assetId): array;
+    /**
+     * Lightweight keyset batch of asset ids owned by the user, ordered by id ascending.
+     *
+     * @return list<string>
+     */
+    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array;
 
-    public function delete(AssetModel $asset): void;
+    /**
+     * Deletes asset rows by ids. Owned image links must be deleted before
+     * calling this method (AssetLifecycleService owns that ordering).
+     *
+     * @param list<string> $assetIds
+     */
+    public function deleteByIds(array $assetIds): void;
 }

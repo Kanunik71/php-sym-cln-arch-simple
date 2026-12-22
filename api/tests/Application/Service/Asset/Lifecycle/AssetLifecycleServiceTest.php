@@ -15,7 +15,13 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
     {
         $user = $this->bed->seedDefaultUser();
         $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $user->getId(), 'Laptop', 999.99);
+        $file = $this->bed->uploadTmpImage($user->getId());
+        $asset = $this->bed->createAsset(
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            taskIds: [$task->getId()],
+            imageFileIds: [$file->id],
+        );
         $assetId = $asset->id;
 
         $lifecycle = $this->bed->get(AssetLifecycleService::class);
@@ -25,11 +31,12 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
             $locked = $assetLock->lockForUpdateByIds([$assetId])[$assetId]
                 ?? throw new LogicException('Seeded asset is missing.');
 
-            $lifecycle->delete($locked);
+            $lifecycle->deleteBatch([$locked->id]);
         });
         $this->bed->relayOutbox();
 
         $this->bed->clear();
         $this->assertNull($this->bed->findAssetById($assetId));
+        $this->assertSame([], $this->bed->assetImageLink()->listImageFileIds($assetId));
     }
 }

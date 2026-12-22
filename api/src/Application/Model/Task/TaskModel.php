@@ -7,6 +7,7 @@ namespace App\Application\Model\Task;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
 use App\Application\Exception\ValidationException;
+use App\Application\Model\Common\IdentifiableInterface;
 use App\Application\Utils\Wire\NumberAssertUtils;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Shared\Utils\UidUtils;
@@ -16,7 +17,7 @@ use DateTimeImmutable;
  * Persistence model — mirrors tasks table columns (scalars only).
  * task_users links are passed separately to the repository on save.
  */
-final readonly class TaskModel implements \App\Application\Model\Common\IdentifiableInterface
+final readonly class TaskModel implements IdentifiableInterface
 {
     /** Persisted column max length (tasks.name). */
     public const NAME_MAX_LENGTH = 255;

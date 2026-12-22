@@ -11,15 +11,14 @@ use App\Tests\DatabaseTestCase;
 
 final class FileAssignmentServiceTest extends DatabaseTestCase
 {
-    public function testApplyRejectsFileMissingFromLockedSet(): void
+    public function testDiffAndAssertRejectsMissingFile(): void
     {
+        $user = $this->bed->seedDefaultUser();
         $assignment = $this->bed->get(FileAssignmentService::class);
         $missingFileId = UidUtils::generateString();
 
         $this->expectException(FileNotFoundException::class);
 
-        $this->bed->run(function () use ($assignment, $missingFileId): void {
-            $assignment->apply($assignment->diff([], [$missingFileId]), []);
-        });
+        $assignment->diffAndAssert([], [$missingFileId], $user->getId());
     }
 }

@@ -151,17 +151,23 @@ $repo->save($model);
 в себе лок другого агрегата и не смешивают фазы. Эталон —
 `AssetCreateUseCase`, `AssetUpdateUseCase`, `UserUpdateUseCase`.
 
-1. **PREPARE** — до `transactionManager->run()`, без DB-состояния и локов:
-   разбор/проверки полей запроса (`PasswordPolicy`), value objects, `id`,
-   время, дорогие вычисления (хеширование пароля), проверки по одним id
-   (`assertCanUpdate`). Всё, что не зависит от залоченного состояния, живёт
-   здесь.
+1. **PREPARE** — до `transactionManager->run()`, без локов и без чтения
+   залоченного состояния: разбор/проверки полей запроса (`PasswordPolicy`),
+   value objects, `id`, время, дорогие вычисления (хеширование пароля), проверки
+   по одним id (`assertCanUpdate`) и проверки прав/существования ресурсов, если
+   они не входят в строгую гарантию (см. политику ниже). Всё, что не зависит от
+   залоченного состояния, живёт здесь.
 2. **TRANSACTION** — ровно один `transactionManager->run()` на write-UseCase:
    - **LOCK** — только когда без лока ломается бизнес-результат: конкурентная
-     запись может нарушить инвариант, потерять данные или дать неверный ответ.
-     По возможности локов избегаем: идемпотентные мутации, порядок которых не
-     важен (например, soft delete пользователя и удаление его refresh-токенов),
-     выполняются без пессимистичной блокировки. Если лок нужен — все блокировки
+     запись может нарушить инвариант, потерять данные, дать неверный ответ или
+     бизнес **явно** требует, чтобы гонка (в том числе отзыв прав) ни при каких
+     условиях не пропустила операцию. По возможности локов избегаем: идемпотентные
+     мутации, порядок которых не важен (например, soft delete пользователя и
+     удаление его refresh-токенов), выполняются без пессимистичной блокировки.
+     Гонка, в которой права отозвали после проверки или ссылка исчезла, по
+     умолчанию допустима: проверки прав/существования делаются без локов в PREPARE,
+     а целостность ссылок обеспечивают FK (редкая ошибка транзакции при гонке
+     приемлема). Локи «на всякий случай» не ставим. Если лок нужен — все блокировки
      одним блоком в начале, через `*LockInterface`-порты (не через репозитории),
      в глобальном порядке
      `users → tasks → task_groups → assets → files` (внутри типа — по id,
@@ -227,13 +233,15 @@ $repo->save($model);
   `400` только за формат элемента. Application дубликаты не обрабатывает.
 - Модели с файлами реализуют `Common\HasFilesInterface::getFileIds()` — модель
   сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
-  Старый набор файлов сущности даёт репозиторий (`*RepositoryInterface::listFileIds`),
-  UseCase не объединяет поля вручную: `FileAssignmentService::prepare(old, new, userId)`
-  в PREPARE (diff + `AttachFilePolicy`); UseCase в LOCK-фазе вызывает
-  `FileLockInterface::lockForKeyShareByIds($newFileIds)`, в CHECK —
-  `FileAssignmentService::assertLocked($changes, $lockedFilesById)`, в MUTATE —
-  `apply($changes, $lockedFilesById)` (promote + `FileReleasedEvent` на удалённые).
-  Сам `FileAssignmentService` локи не берёт.
+  Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
+  (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
+  `AssetImageLinkInterface::listImageFileIds()` для `asset_file`, для батча —
+  `listImageFileIdsByAssetIds()`). UseCase не объединяет поля вручную:
+  `FileAssignmentService::diffAndAssert(old, new, userId)` в PREPARE (diff +
+  `AttachFilePolicy`); в MUTATE — `apply($changes)` (promote + `FileDetachedEvent`
+  на удалённые). При удалении агрегата UseCase передаёт факт его file ids в
+  Service, а тот вызывает `FileAssignmentService::detach($fileIds)`. Сам
+  `FileAssignmentService` локи не берёт.
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —

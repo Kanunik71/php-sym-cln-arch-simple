@@ -36,6 +36,22 @@ final class ArrayUtilsTest extends TestCase
         );
     }
 
+    public function testKeyByIdIndexesEntitiesById(): void
+    {
+        $first = $this->identifiable('a');
+        $second = $this->identifiable('b');
+
+        $this->assertSame(
+            ['a' => $first, 'b' => $second],
+            ArrayUtils::keyById([$first, $second]),
+        );
+    }
+
+    public function testKeyByIdReturnsEmptyArrayForEmptyInput(): void
+    {
+        $this->assertSame([], ArrayUtils::keyById([]));
+    }
+
     public function testValuesMapReturnsEmptyListForEmptyInput(): void
     {
         $this->assertSame([], ArrayUtils::valuesMap([], static fn (mixed $item): mixed => $item));

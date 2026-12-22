@@ -79,19 +79,6 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
         return $modelsById;
     }
 
-    public function lockForKeyShareByIds(array $ids): array
-    {
-        $ids = array_values(array_unique($ids));
-        sort($ids, SORT_STRING);
-        $modelsById = [];
-
-        foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
-            $modelsById += $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForKeyShareByIds($chunk));
-        }
-
-        return $modelsById;
-    }
-
     public function promoteToPermanentByIds(array $fileIds): void
     {
         if ($fileIds === []) {

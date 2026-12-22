@@ -7,12 +7,13 @@ namespace App\Application\Model\Notification;
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Exception\ValidationException;
+use App\Application\Model\Common\IdentifiableInterface;
 use App\Shared\Utils\UidUtils;
 
 /**
  * Persistence model — mirrors user_notification_preferences columns (scalars only).
  */
-final readonly class NotificationPreferenceModel
+final readonly class NotificationPreferenceModel implements IdentifiableInterface
 {
     public function __construct(
         public string $id,

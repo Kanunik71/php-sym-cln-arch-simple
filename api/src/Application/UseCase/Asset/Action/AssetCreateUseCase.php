@@ -12,10 +12,10 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\File\FileLockInterface;
-use App\Application\Port\Task\TaskLockInterface;
+use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
+use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -24,11 +24,10 @@ final readonly class AssetCreateUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskLockInterface $taskLock,
+        private TaskRepositoryInterface $taskRepository,
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
         private AssetTaskLinkInterface $assetTaskLink,
-        private FileLockInterface $fileLock,
         private FileAssignmentService $fileAssignmentService,
         private TransactionManagerInterface $transactionManager,
     ) {
@@ -38,7 +37,17 @@ final readonly class AssetCreateUseCase
     {
         $taskIds = $taskId === null ? $model->taskIds : [$taskId];
 
-        // PREPARE: no DB state, no locks.
+        // PREPARE: no locks, checks on immutable facts.
+        $tasksById = ArrayUtils::keyById($this->taskRepository->listByIds($taskIds));
+
+        $this->taskAccessPolicy->assertTasksAccessible(
+            $taskIds,
+            $tasksById,
+            $this->taskRepository->listUsersByTaskIds($taskIds),
+            $taskId,
+            $userId,
+        );
+
         $now = new DateTimeImmutable();
         $asset = new AssetModel(
             id: UidUtils::generateString(),
@@ -50,30 +59,14 @@ final readonly class AssetCreateUseCase
             updatedAt: $now,
         );
 
-        $fileChanges = $this->fileAssignmentService->prepare([], $model->getFileIds(), $userId);
+        $fileChanges = $this->fileAssignmentService->diffAndAssert([], $model->getFileIds(), $userId);
 
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $taskId, $model, $userId, $fileChanges): AssetModel {
-                // --- LOCK ---
-                $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds);
-                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds);
-                $lockedFiles = $this->fileLock->lockForKeyShareByIds($fileChanges->newFileIds);
-
-                // --- CHECK ---
-                $this->taskAccessPolicy->assertTasksAccessible(
-                    $taskIds,
-                    $tasksById,
-                    $usersByTaskId,
-                    $taskId,
-                    $userId,
-                );
-                $this->fileAssignmentService->assertLocked($fileChanges, $lockedFiles);
-
-                // --- MUTATE ---
+            function () use ($asset, $taskIds, $model, $fileChanges): AssetModel {
                 $saved = $this->assetRepository->save($asset);
                 $this->assetImageLink->replace($saved->id, $model->imageFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $this->fileAssignmentService->apply($fileChanges, $lockedFiles);
+                $this->fileAssignmentService->apply($fileChanges);
 
                 return $saved;
             },

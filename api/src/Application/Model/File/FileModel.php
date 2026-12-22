@@ -6,6 +6,7 @@ namespace App\Application\Model\File;
 
 use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Exception\ValidationException;
+use App\Application\Model\Common\IdentifiableInterface;
 use App\Application\Utils\Wire\StringAssertUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
@@ -13,7 +14,7 @@ use DateTimeImmutable;
 /**
  * Persistence model — mirrors files table columns (scalars only).
  */
-final readonly class FileModel
+final readonly class FileModel implements IdentifiableInterface
 {
     /** Persisted column max length (files.original_name). */
     public const ORIGINAL_NAME_MAX_LENGTH = 255;
@@ -56,6 +57,11 @@ final readonly class FileModel
             self::STORAGE_KEY_MAX_LENGTH,
             'File storage key',
         );
+    }
+
+    public function getId(): string
+    {
+        return $this->id;
     }
 
     public static function createTemporary(

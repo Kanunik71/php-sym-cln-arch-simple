@@ -63,8 +63,8 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
-        self::assertSame([$file->id], $this->bed->assetRepository()->listFileIds($second->id));
-        self::assertSame([], $this->bed->assetRepository()->listFileIds($first->id));
+        self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($second->id));
+        self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($first->id));
     }
 
     public function testDeletesImageWhenNoOtherAggregateReferencesIt(): void
