@@ -160,7 +160,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         return $createAsset->execute(
             new AssetCreateModel(
                 name: $name,
-                price: 100.0,
+                price: new MoneyVo(100.0),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [$fileId],
             ),

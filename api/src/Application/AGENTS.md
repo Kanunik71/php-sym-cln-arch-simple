@@ -154,7 +154,7 @@ $repo->save($model);
 1. **PREPARE** — до `transactionManager->run()`, без локов и без чтения
    залоченного состояния: разбор/проверки полей запроса (`PasswordPolicy`),
    value objects, `id`, время, дорогие вычисления (хеширование пароля), проверки
-   по одним id (`assertCanUpdate`) и проверки прав/существования ресурсов, если
+   по одним id (`UserAccessPolicy::isSelf`) и проверки прав/существования ресурсов, если
    они не входят в строгую гарантию (см. политику ниже). Всё, что не зависит от
    залоченного состояния, живёт здесь.
 2. **TRANSACTION** — ровно один `transactionManager->run()` на write-UseCase:
@@ -235,8 +235,8 @@ $repo->save($model);
   сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
   Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
   (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
-  `AssetImageLinkInterface::listImageFileIds()` для `asset_file`, для батча —
-  `listImageFileIdsByAssetIds()`). UseCase не объединяет поля вручную:
+  `AssetImageLinkInterface::listImageFileIds()` для `asset_file`). UseCase не
+  объединяет поля вручную:
   `FileAssignmentService::diffAndAssert(old, new, userId)` в PREPARE (diff +
   `AttachFilePolicy`); в MUTATE — `apply($changes)` (promote + `FileDetachedEvent`
   на удалённые). При удалении агрегата UseCase передаёт факт его file ids в
@@ -339,7 +339,7 @@ public function findBy(array $criteria): array;   // и внутри Entity
 | Роль | Ответственность | Не делает |
 |------|-----------------|-----------|
 | `*Mapper` (App) | persistence Model → response Model; собирает URL | не ходит в БД |
-| `*Policy` | предусловия use case: auth, uniqueness, exists, контракт | не читает данные, не персистит, не возвращает response Model |
+| `*Policy` | предусловия use case: auth, uniqueness, exists, контракт | не читает данные, не персистит, не возвращает response Model, не бросает исключения |
 | `*Cache` | ключ, TTL и инвалидация кеша | не ходит в БД, не вызывает use case |
 | `*MessageHandler` (Infra) | реакция на Event | не use case |
 
@@ -349,20 +349,33 @@ public function findBy(array $criteria): array;   // и внутри Entity
 не суффикс: `Application/Mapper/` против Infrastructure `Mapper/`.
 
 **Policy.** Именование: per use case — `{Operation}{Entity}Policy`,
-общее правило доступа — `{Entity}AccessPolicy`. Политика не запрашивает
-данные: ни Repository, ни link-порт, ни cache, ни filesystem, ни HTTP. Всё, что
-нужно для проверки, загружает use case и передаёт фактом (модель, список,
-`bool`); в конструкторе допустим только конфиг (`UploadFilePolicy`). Поэтому
-политику можно звать и внутри транзакции, и в чистой проверке — суффикса `Io`
-в политиках нет.
+общее правило доступа — `{Entity}AccessPolicy`. Политика — **чистый предикат**
+над переданными фактами: возвращает решение (`bool`, `?string` с текстом
+нарушения, значение или `null`) и никогда не бросает исключения, не знает про
+`FailureRoleEnum`, `ErrorCodeEnum` и `Exception/*` — `assert*`-методов в
+политиках нет. Отказ с ролью и кодом оформляет вызывающий: use case (или
+переиспользуемый Service), который знает контекст запроса и источник id.
+
+Политика не запрашивает данные: ни Repository, ни link-порт, ни cache, ни
+filesystem, ни HTTP. Всё, что нужно для проверки, загружает use case и передаёт
+фактом (модель, список, `bool`); в конструкторе допустим только конфиг
+(`UploadFilePolicy`). Поэтому политику можно звать и внутри транзакции, и в
+чистой проверке — суффикса `Io` в политиках нет.
 
 ```php
-// ✅ данные загружены use case'ом, Policy проверяет факт
-$policy->assertEmailAvailable($email, $this->userRepository->existsByEmail($email));
-$policy->assertContainsTask($taskGroupId, $taskGroupTaskLink->contains($taskGroupId, $taskId));
+// ✅ данные загружены вызывающим, Policy — предикат; отказ бросает use case
+if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
+    throw UnauthorizedAssetAccessException::create();
+}
+if (($error = $this->passwordPolicy->validate($model->password)) !== null) {
+    throw new ValidationException($error);
+}
 
 // ❌ Policy сама читает данные
 $policy->assertCodeAvailable($code);   // внутри репозиторий
+
+// ❌ Policy выбирает роль и бросает исключение
+$policy->assertEmailAvailable($email, $exists);
 ```
 
 **Event / Exception.**
@@ -382,8 +395,14 @@ $policy->assertCodeAvailable($code);   // внутри репозиторий
   или параметр `execute`, `404`), а не ссылка из тела: та — `UnprocessablePayload`
   (`422`), `InternalError` — нарушение инварианта после записи (`500`). Фабрики
   `forResource()` / `forPayload()` выбирает тот, кто знает значение: use case
-  (параметр `execute` vs поле request-Model), а не репозиторий. Проверка
-  существования входного id — там же, одной строкой:
+  (параметр `execute` vs поле request-Model), а не репозиторий и не Policy.
+  Исключение создаёт только use case или Service; Policy возвращает решение.
+  Границу `403`/`422` задаёт место ссылки: `AccessDenied` (`403`) — только
+  запрошенный ресурс (id маршрута или параметр `execute`) существует, но
+  недоступен; отсутствующая или недоступная вложенная ссылка из тела (`taskIds`,
+  `imageFileIds`, `avatarFileId`) — `UnprocessablePayload` (`422`) с доменным
+  `codeId` через `forPayload()`. Проверка существования входного id — там же,
+  одной строкой:
   `$repo->findById($id) ?? throw XNotFoundException::forPayload($id)`.
   HTTP-статус в Application не живёт: роль переводит в статус
   `Presentation/Http/ApiExceptionSubscriber`.
@@ -495,7 +514,7 @@ BatchUtils::each($ids, fn (array $chunk) => $service->recalculate($repo->listByI
 
 - Инвариант **поля** — VO, а не функция проверки: ✅ `new EmailVo($raw)`,
   ❌ `EmailAssertUtils::assertValid($raw)`.
-- Предусловие над фактами — `Policy` (данные приносит вызывающий); шаг с
+- Предусловие над фактами — `Policy` (предикат без исключений, данные приносит вызывающий); шаг с
   репозиторием, шиной или файлами — `Service`. В `Utils` их быть не может: нет
   зависимостей.
 - Вызывается одним классом — приватный метод в этом классе, ❌ `Utils`.
@@ -543,7 +562,7 @@ $service->execute($request->getPayload());
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант
 7. Port — контракт; наружу Model или скаляр, Entity не выходит
-8. Policy не читает данные (Repository/Port/cache/filesystem/HTTP) — факты передаёт use case; Policy не персистит
+8. Policy — предикат: не читает данные (Repository/Port/cache/filesystem/HTTP) и не бросает исключения; факты передаёт вызывающий, а отказ с ролью бросает use case (или Service); Policy не персистит
 9. Delete — явные дети и side effects; cascade только внутри агрегата
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
 11. Async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase`), обработчик — Service или `*MessageHandler`

@@ -268,6 +268,28 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testUpdateWithForeignAvatarFileReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherUser = $this->createUser(email: 'other@example.com');
+        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(
+                fname: $this->demoUser->getFname(),
+                lname: $this->demoUser->getLname(),
+                avatarFileId: $foreignFile->id,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UnauthorizedFileAccess, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testDeleteUserReturnsNoContent(): void
     {
         $this->createAuthenticatedClient();

@@ -16,8 +16,6 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
 {
-    private const CHUNK_SIZE = 500;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private EntityReferenceAdapter $entityReference,
@@ -47,48 +45,6 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
         );
 
         return DoctrineUuidUtils::binaryToStringArray($binaryFileIds, $platform);
-    }
-
-    public function listImageFileIdsByAssetIds(array $assetIds): array
-    {
-        $assetIds = array_values(array_unique($assetIds));
-        $fileIdsByAssetId = [];
-
-        foreach ($assetIds as $assetId) {
-            $fileIdsByAssetId[$assetId] = [];
-        }
-
-        if ($assetIds === []) {
-            return [];
-        }
-
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        foreach (array_chunk($assetIds, self::CHUNK_SIZE) as $chunk) {
-            [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($chunk, $platform, 'assetId');
-            $sql = strtr(
-                'SELECT {asset_id}, {file_id} FROM {table} WHERE {asset_id} IN ({placeholders}) ORDER BY {asset_id}, {position} ASC',
-                [
-                    '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
-                    '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
-                    '{table}' => AssetFileEntity::TABLE,
-                    '{placeholders}' => implode(', ', $placeholders),
-                    '{position}' => AssetFileEntity::COLUMN_POSITION,
-                ],
-            );
-
-            /** @var list<array<string, mixed>> $rows */
-            $rows = $connection->fetchAllAssociative($sql, $params, $types);
-
-            foreach ($rows as $row) {
-                $assetId = DoctrineUuidUtils::binaryToString($row[AssetFileEntity::COLUMN_ASSET_ID], $platform);
-                $fileId = DoctrineUuidUtils::binaryToString($row[AssetFileEntity::COLUMN_FILE_ID], $platform);
-                $fileIdsByAssetId[$assetId][] = $fileId;
-            }
-        }
-
-        return $fileIdsByAssetId;
     }
 
     public function deleteByAssetIdsReturningFileIds(array $assetIds): array

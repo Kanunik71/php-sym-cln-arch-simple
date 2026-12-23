@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Создание ассета
-The API SHALL создавать ассет через `POST /api/assets` (`name` обязателен, trim, ≤255; `price` обязателен, ≥0, ≤99 999 999.99, округление до 2 знаков; `type` обязателен: `Virtual` или `Physical`; `taskIds[]`, `imageFileIds[]` опциональны) с `201` и `AssetViewModel`; владелец — всегда текущий пользователь (`ownerId` из body не принимается). Ошибки: отсутствие обязательного поля или невалидный формат/тип — `400 VALIDATION_ERROR`; значение поля вне правила — `422 VALIDATION_ERROR`; несуществующая ссылка в теле — `422 TASK_NOT_FOUND`/`FILE_NOT_FOUND`; несуществующий `taskId` из пути — `404 TASK_NOT_FOUND`; `403 UNAUTHORIZED_*`.
+The API SHALL создавать ассет через `POST /api/assets` (`name` обязателен, trim, ≤255; `price` обязателен, ≥0, ≤99 999 999.99, округление до 2 знаков; `type` обязателен: `Virtual` или `Physical`; `taskIds[]`, `imageFileIds[]` опциональны) с `201` и `AssetViewModel`; владелец — всегда текущий пользователь (`ownerId` из body не принимается). Ошибки: отсутствие обязательного поля или невалидный формат/тип — `400 VALIDATION_ERROR`; значение поля вне правила — `422 VALIDATION_ERROR`; несуществующая ссылка в теле — `422 TASK_NOT_FOUND`/`FILE_NOT_FOUND`; недоступная ссылка в теле — `422 UNAUTHORIZED_TASK_ACCESS`/`UNAUTHORIZED_FILE_ACCESS`; несуществующий `taskId` из пути — `404 TASK_NOT_FOUND`; недоступный ресурс из пути — `403 UNAUTHORIZED_*`.
 
 #### Scenario: Standalone-создание с задачами и картинками
 - **GIVEN** пользователь имеет доступ к задачам и владеет загруженными файлами

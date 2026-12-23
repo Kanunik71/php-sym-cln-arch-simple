@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\UseCase\TaskGroup\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
@@ -45,13 +47,15 @@ final readonly class TaskGroupCreateUseCase
                 $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds);
 
                 // --- CHECK ---
-                $this->taskAccessPolicy->assertTasksAccessible(
-                    $taskIds,
-                    $tasksById,
-                    $usersByTaskId,
-                    $taskId,
-                    $userId,
-                );
+                foreach ($taskIds as $id) {
+                    if (!isset($tasksById[$id])) {
+                        throw $id === $taskId ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
+                    }
+                }
+
+                if (!$this->taskAccessPolicy->canAccessAll($taskIds, $usersByTaskId, $userId)) {
+                    throw $taskId === null ? UnauthorizedTaskAccessException::forPayload() : UnauthorizedTaskAccessException::create();
+                }
 
                 // --- MUTATE ---
                 $saved = $this->taskGroupRepository->save($taskGroup);

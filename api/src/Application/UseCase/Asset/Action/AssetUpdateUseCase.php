@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
@@ -31,7 +32,9 @@ final readonly class AssetUpdateUseCase
         $asset = $this->assetRepository->findById($assetId)
             ?? throw AssetNotFoundException::forResource($assetId);
 
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+        if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
+            throw UnauthorizedAssetAccessException::create();
+        }
 
         $updated = $asset->withNameAndPrice($model->name, $model->price);
 

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\TaskGroup\Action;
 
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
+use App\Application\Exception\TaskGroup\UnauthorizedTaskGroupAccessException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskLockInterface;
@@ -37,18 +40,18 @@ final readonly class TaskGroupDeleteUseCase
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 // --- CHECK ---
-                $this->taskAccessPolicy->assertTasksAccessible(
-                    [$taskId],
-                    $tasksById,
-                    $usersByTaskId,
-                    $taskId,
-                    $userId,
-                );
-                $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
-                $this->taskGroupAccessPolicy->assertContainsTask(
-                    $taskGroupId,
-                    $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
-                );
+                if (!isset($tasksById[$taskId])) {
+                    throw TaskNotFoundException::forResource($taskId);
+                }
+                if (!$this->taskAccessPolicy->canAccess($usersByTaskId[$taskId] ?? [], $userId)) {
+                    throw UnauthorizedTaskAccessException::create();
+                }
+                if (!$this->taskGroupAccessPolicy->isOwner($taskGroup->ownerId, $userId)) {
+                    throw UnauthorizedTaskGroupAccessException::create();
+                }
+                if (!$this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
+                    throw TaskGroupNotFoundException::forResource($taskGroupId);
+                }
 
                 // --- MUTATE ---
                 $this->taskGroupRepository->delete($taskGroup);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Task\Query;
 
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
@@ -21,7 +22,9 @@ final readonly class TaskQueryUseCase
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
+        if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
+            throw UnauthorizedTaskAccessException::create();
+        }
 
         return $this->taskRepository->findView($taskId) ?? throw TaskNotFoundException::forResource($taskId);
     }

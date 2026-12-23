@@ -7,6 +7,7 @@ namespace App\Application\UseCase\Task\Action;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Exception\ValidationException;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
@@ -37,6 +38,10 @@ final readonly class TaskChangeStatusUseCase
     public function execute(TaskChangeStatusModel $model, string $taskId, string $userId): TaskViewModel
     {
         $status = $this->changeTaskStatusPolicy->resolveTargetStatus($model);
+        if ($status === null) {
+            throw new ValidationException('Invalid status. Allowed values: Active, Canceled, Finished.');
+        }
+
         $assignUserId = $status === TaskStatusEnum::Active ? $model->assignUserId : null;
         $assignUserId = $assignUserId !== null && $assignUserId !== '' ? $assignUserId : null;
 
@@ -52,7 +57,9 @@ final readonly class TaskChangeStatusUseCase
 
                 $users = $this->taskRepository->listUsers($task->id);
 
-                $this->taskAccessPolicy->assertUserCanAccess($users, $userId);
+                if (!$this->taskAccessPolicy->canAccess($users, $userId)) {
+                    throw UnauthorizedTaskAccessException::create();
+                }
 
                 [$updatedTask, $usersToSave] = $this->applyStatusChange($task, $users, $status, $model);
 
@@ -81,7 +88,8 @@ final readonly class TaskChangeStatusUseCase
         return match ($status) {
             TaskStatusEnum::Active => $this->activate($task, $users, $model),
             TaskStatusEnum::Canceled => [
-                $task->canceled(cancelReason: $this->changeTaskStatusPolicy->requireCancelReason($model)),
+                $task->canceled(cancelReason: $this->changeTaskStatusPolicy->resolveCancelReason($model)
+                    ?? throw new ValidationException('Field "cancelReason" is required for Canceled status.')),
                 $users,
             ],
             TaskStatusEnum::Finished => [$task->finished(), $users],
@@ -99,9 +107,12 @@ final readonly class TaskChangeStatusUseCase
         array $users,
         TaskChangeStatusModel $model,
     ): array {
-        $updated = $task->activated(
-            estimateTime: $this->changeTaskStatusPolicy->requireEstimateTime($model),
-        );
+        $estimateTime = $this->changeTaskStatusPolicy->resolveEstimateTime($model);
+        if ($estimateTime === null) {
+            throw new ValidationException('Field "estimateTime" is required for Active status.');
+        }
+
+        $updated = $task->activated(estimateTime: $estimateTime);
 
         $assignUserId = $model->assignUserId;
         if ($assignUserId !== null && $assignUserId !== '') {

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Asset;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
+use App\Application\Model\Task\TaskUserModel;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
@@ -95,7 +97,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             '/api/assets',
             (new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 taskIds: [$task->getId()],
             ))->toArray(),
@@ -132,7 +134,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             '/api/assets',
             (new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 taskIds: [UidUtils::nil()],
             ))->toArray(),
@@ -153,7 +155,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             '/api/assets',
             (new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [UidUtils::nil()],
             ))->toArray(),
@@ -200,6 +202,80 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
         $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
         $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateAssetWithForeignImageFileReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherUser = $this->createUser(email: 'other@example.com');
+        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: new MoneyVo(999.99),
+                type: AssetTypeEnum::Physical,
+                imageFileIds: [$foreignFile->id],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UnauthorizedFileAccess, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testUpdateAssetWithForeignImageFileReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $otherUser = $this->createUser(email: 'other@example.com');
+        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.$asset->id,
+            (new AssetUpdateModel(
+                name: 'Desktop',
+                price: new MoneyVo(1299.99),
+                imageFileIds: [$foreignFile->id],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UnauthorizedFileAccess, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateAssetWithForeignTaskReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherUser = $this->createUser(email: 'other@example.com');
+        $foreignTask = $this->bed->createTask(
+            ownerId: $otherUser->getId(),
+            name: 'Foreign task',
+            users: [TaskUserModel::create($otherUser->getId(), TaskUserStatusEnum::Active)],
+        );
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: new MoneyVo(999.99),
+                type: AssetTypeEnum::Physical,
+                taskIds: [$foreignTask->getId()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UnauthorizedTaskAccess, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testDeleteAssetReturnsNoContent(): void

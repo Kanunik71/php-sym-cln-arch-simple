@@ -9,6 +9,7 @@ use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Task\Read\TaskLightModel;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,7 +41,7 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
             $this->client,
             'POST',
             '/api/tasks/'.$task->getId().'/assets',
-            (new AssetCreateModel(name: 'Laptop', price: 999.99, type: AssetTypeEnum::Physical))->toArray(),
+            (new AssetCreateModel(name: 'Laptop', price: new MoneyVo(999.99), type: AssetTypeEnum::Physical))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 
@@ -55,7 +56,7 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
             $this->client,
             'POST',
             '/api/tasks/'.UidUtils::nil().'/assets',
-            (new AssetCreateModel(name: 'Laptop', price: 999.99, type: AssetTypeEnum::Physical))->toArray(),
+            (new AssetCreateModel(name: 'Laptop', price: new MoneyVo(999.99), type: AssetTypeEnum::Physical))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 

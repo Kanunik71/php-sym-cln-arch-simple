@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
+use App\Application\Exception\User\UserAlreadyExistsException;
+use App\Application\Exception\ValidationException;
 use App\Application\Mapper\User\UserRegisterModelMapper;
 use App\Application\Model\User\Action\UserRegisterModel;
 use App\Application\Model\User\Read\UserRegisterSuccessModel;
@@ -29,11 +31,14 @@ final readonly class UserRegisterUseCase
 
     public function execute(UserRegisterModel $model): UserRegisterSuccessModel
     {
-        $this->registerUserPolicy->assertEmailAvailable(
-            $model->email,
-            $this->userRepository->existsByEmail($model->email),
-        );
-        $this->passwordPolicy->assertValid($model->password);
+        if (!$this->registerUserPolicy->canRegister($this->userRepository->existsByEmail($model->email))) {
+            throw UserAlreadyExistsException::withEmail($model->email->toString());
+        }
+
+        $passwordError = $this->passwordPolicy->validate($model->password);
+        if ($passwordError !== null) {
+            throw new ValidationException($passwordError);
+        }
 
         $user = UserModel::create(
             email: $model->email,

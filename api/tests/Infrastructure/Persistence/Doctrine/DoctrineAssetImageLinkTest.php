@@ -26,30 +26,6 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
         self::assertSame([], $link->listImageFileIds(UidUtils::generateString()));
     }
 
-    public function testListsImageFileIdsByAssetIdsInOneMap(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
-        $withImages = $this->bed->createAsset(
-            ownerId: $user->getId(),
-            imageFileIds: [$second->id, $first->id],
-        );
-        $withoutImages = $this->bed->createAsset(ownerId: $user->getId());
-        $missingId = UidUtils::generateString();
-
-        $link = $this->bed->get(AssetImageLinkInterface::class);
-
-        self::assertSame(
-            [
-                $withImages->id => [$second->id, $first->id],
-                $withoutImages->id => [],
-                $missingId => [],
-            ],
-            $link->listImageFileIdsByAssetIds([$withImages->id, $withoutImages->id, $missingId]),
-        );
-    }
-
     public function testDeleteByAssetIdsReturningFileIdsDeletesOnlyGivenLinks(): void
     {
         $user = $this->bed->seedDefaultUser();

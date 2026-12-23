@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Task\Action;
 
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -27,7 +28,9 @@ final readonly class TaskDeleteUseCase
                 $task = $this->taskLock->lockForUpdateByIds([$taskId])[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
-                $this->taskAccessPolicy->assertOwner($task->ownerId, $userId);
+                if (!$this->taskAccessPolicy->isOwner($task->ownerId, $userId)) {
+                    throw UnauthorizedTaskAccessException::create();
+                }
                 $this->taskLifecycleService->delete($task);
             },
         );

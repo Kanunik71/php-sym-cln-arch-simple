@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\TaskGroup;
 
+use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
+use App\Application\Model\Task\TaskUserModel;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
@@ -49,6 +51,31 @@ final class TaskGroupControllerTest extends AuthenticatedWebTestCase
 
         $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateTaskGroupWithForeignTaskReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherUser = $this->createUser(email: 'other@example.com');
+        $foreignTask = $this->bed->createTask(
+            ownerId: $otherUser->getId(),
+            name: 'Foreign task',
+            users: [TaskUserModel::create($otherUser->getId(), TaskUserStatusEnum::Active)],
+        );
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/task-groups',
+            (new TaskGroupCreateModel(
+                name: 'Release 1.0',
+                taskIds: [$foreignTask->getId()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::UnauthorizedTaskAccess, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testSummaryReturnsOk(): void

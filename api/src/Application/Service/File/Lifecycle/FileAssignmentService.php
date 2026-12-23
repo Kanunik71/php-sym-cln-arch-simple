@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Service\File\Lifecycle;
 
 use App\Application\Event\File\FileDetachedEvent;
+use App\Application\Exception\File\FileNotFoundException;
+use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\FileChangesModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
@@ -71,7 +73,12 @@ final readonly class FileAssignmentService
 
         $filesById = ArrayUtils::keyById($this->fileRepository->listByIds($fileIds));
 
-        $this->attachFilePolicy->assertCanAttachFiles($fileIds, $filesById, $userId);
+        foreach ($fileIds as $fileId) {
+            $file = $filesById[$fileId] ?? throw FileNotFoundException::forPayload($fileId);
+            if (!$this->attachFilePolicy->canAttach($file, $userId)) {
+                throw UnauthorizedFileAccessException::forPayload($file->id, $userId);
+            }
+        }
     }
 
     /**

@@ -124,7 +124,10 @@ final readonly class FileUploadConfirmUseCase
             throw new ValidationException('Uploaded file mime type mismatch.');
         }
 
-        $this->uploadFilePolicy->assertValidUpload($stat->mimeType ?? $upload->mimeType, $stat->sizeBytes);
+        $uploadError = $this->uploadFilePolicy->validate($stat->mimeType ?? $upload->mimeType, $stat->sizeBytes);
+        if ($uploadError !== null) {
+            throw new ValidationException($uploadError);
+        }
 
         if ($upload->checksumSha256 !== null) {
             if ($stat->checksumSha256 === null || !hash_equals($upload->checksumSha256, strtolower($stat->checksumSha256))) {

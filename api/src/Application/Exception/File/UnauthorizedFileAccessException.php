@@ -18,6 +18,14 @@ final class UnauthorizedFileAccessException extends CodedException
         );
     }
 
+    public static function forPayload(string $fileId, string $userId): self
+    {
+        return new self(
+            sprintf('User "%s" cannot attach file "%s".', $userId, $fileId),
+            FailureRoleEnum::UnprocessablePayload,
+        );
+    }
+
     public static function invalidSignature(string $fileId): self
     {
         return new self(

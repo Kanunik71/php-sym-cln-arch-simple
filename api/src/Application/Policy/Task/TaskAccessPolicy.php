@@ -4,54 +4,36 @@ declare(strict_types=1);
 
 namespace App\Application\Policy\Task;
 
-use App\Application\Exception\Task\TaskNotFoundException;
-use App\Application\Exception\Task\UnauthorizedTaskAccessException;
-use App\Application\Model\Task\TaskModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;
 
 final readonly class TaskAccessPolicy
 {
-    public function assertOwner(string $ownerId, string $userId): void
+    public function isOwner(string $ownerId, string $userId): bool
     {
-        if ($ownerId !== $userId) {
-            throw UnauthorizedTaskAccessException::create();
-        }
+        return $ownerId === $userId;
     }
 
     /**
      * @param list<TaskUserModel> $users
      */
-    public function assertUserCanAccess(array $users, string $userId): void
+    public function canAccess(array $users, string $userId): bool
     {
-        if (!TaskUserListService::belongsTo($users, $userId)) {
-            throw UnauthorizedTaskAccessException::create();
-        }
+        return TaskUserListService::belongsTo($users, $userId);
     }
 
     /**
-     * Facts are locked task rows and their task_users membership.
-     *
-     * Missing ids are classified by source: the route task is a missing
-     * resource, a payload id is a broken payload.
-     *
      * @param list<string>                       $taskIds
-     * @param array<string, TaskModel>           $tasksById
      * @param array<string, list<TaskUserModel>> $usersByTaskId
      */
-    public function assertTasksAccessible(
-        array $taskIds,
-        array $tasksById,
-        array $usersByTaskId,
-        ?string $routeTaskId,
-        string $userId,
-    ): void {
+    public function canAccessAll(array $taskIds, array $usersByTaskId, string $userId): bool
+    {
         foreach ($taskIds as $taskId) {
-            if (!isset($tasksById[$taskId])) {
-                throw $taskId === $routeTaskId ? TaskNotFoundException::forResource($taskId) : TaskNotFoundException::forPayload($taskId);
+            if (!$this->canAccess($usersByTaskId[$taskId] ?? [], $userId)) {
+                return false;
             }
-
-            $this->assertUserCanAccess($usersByTaskId[$taskId] ?? [], $userId);
         }
+
+        return true;
     }
 }

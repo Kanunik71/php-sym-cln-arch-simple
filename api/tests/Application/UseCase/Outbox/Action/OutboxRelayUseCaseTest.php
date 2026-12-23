@@ -16,6 +16,7 @@ use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
@@ -294,7 +295,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         $this->bed->get(AssetCreateUseCase::class)->execute(
             new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [$file->id],
             ),

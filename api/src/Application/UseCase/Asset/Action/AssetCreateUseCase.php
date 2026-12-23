@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
@@ -16,7 +18,6 @@ use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Utils\Collection\ArrayUtils;
-use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
@@ -40,19 +41,22 @@ final readonly class AssetCreateUseCase
         // PREPARE: no locks, checks on immutable facts.
         $tasksById = ArrayUtils::keyById($this->taskRepository->listByIds($taskIds));
 
-        $this->taskAccessPolicy->assertTasksAccessible(
-            $taskIds,
-            $tasksById,
-            $this->taskRepository->listUsersByTaskIds($taskIds),
-            $taskId,
-            $userId,
-        );
+        foreach ($taskIds as $id) {
+            if (!isset($tasksById[$id])) {
+                throw $id === $taskId ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
+            }
+        }
+
+        $usersByTaskId = $this->taskRepository->listUsersByTaskIds($taskIds);
+        if (!$this->taskAccessPolicy->canAccessAll($taskIds, $usersByTaskId, $userId)) {
+            throw $taskId === null ? UnauthorizedTaskAccessException::forPayload() : UnauthorizedTaskAccessException::create();
+        }
 
         $now = new DateTimeImmutable();
         $asset = new AssetModel(
             id: UidUtils::generateString(),
             name: $model->name,
-            price: new MoneyVo($model->price),
+            price: $model->price,
             type: $model->type,
             ownerId: $userId,
             createdAt: $now,

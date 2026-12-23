@@ -7,12 +7,13 @@
 ## Requirements
 
 ### Requirement: Изображения — только свои файлы
-The API SHALL при указании `imageFileIds` требовать, чтобы каждый файл принадлежал текущему пользователю (`403 UNAUTHORIZED_FILE_ACCESS`) и существовал (`422 FILE_NOT_FOUND` — несуществующая ссылка в теле); статус файла не проверяется (`Temporary` повышается до `Permanent` при привязке, `Permanent` допустим). Порядок файлов определяет позиции; первый файл — `mainImage`. `PUT` заменяет `imageFileIds` целиком (включая пустой список — все изображения удаляются); новые файлы прикрепляются, удалённые — удаляются из БД и storage.
+The API SHALL при указании `imageFileIds` требовать, чтобы каждый файл принадлежал текущему пользователю (`422 UNAUTHORIZED_FILE_ACCESS` — ссылка из тела) и существовал (`422 FILE_NOT_FOUND` — несуществующая ссылка в теле); статус файла не проверяется (`Temporary` повышается до `Permanent` при привязке, `Permanent` допустим). Порядок файлов определяет позиции; первый файл — `mainImage`. `PUT` заменяет `imageFileIds` целиком (включая пустой список — все изображения удаляются); новые файлы прикрепляются, удалённые — удаляются из БД и storage.
 
 #### Scenario: Чужой файл
 - **GIVEN** `imageFileIds` содержит файл другого пользователя
 - **WHEN** создание или обновление ассета
-- **THEN** `403 UNAUTHORIZED_FILE_ACCESS`
+- **THEN** `422 UNAUTHORIZED_FILE_ACCESS`
+- **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithForeignImageFileReturnsUnprocessableEntity`, `testUpdateAssetWithForeignImageFileReturnsUnprocessableEntity`, `tests/Application/UseCase/Asset/Action/AssetCreateUseCaseTest::testRollsBackAssetWhenFileAttachFails`
 
 #### Scenario: Смена набора изображений
 - **GIVEN** владелец обновляет ассет

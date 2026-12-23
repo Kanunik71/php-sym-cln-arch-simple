@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Application\UseCase\TaskGroup\Query;
 
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -18,7 +18,6 @@ final readonly class TaskGroupQueryUseCase
 {
     public function __construct(
         private TaskAccessPolicy $taskAccessPolicy,
-        private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskRepositoryInterface $taskRepository,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
@@ -29,14 +28,15 @@ final readonly class TaskGroupQueryUseCase
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
+        if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
+            throw UnauthorizedTaskAccessException::create();
+        }
 
         $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
-        $this->taskGroupAccessPolicy->assertContainsTask(
-            $taskGroupId,
-            $this->taskGroupTaskLink->contains($taskGroupId, $taskId),
-        );
+        if (!$this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
+            throw TaskGroupNotFoundException::forResource($taskGroupId);
+        }
 
         return TaskGroupViewModelMapper::fromModel($taskGroup);
     }

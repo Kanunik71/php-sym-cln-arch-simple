@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\TaskGroup\Query;
 
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
@@ -25,7 +26,9 @@ final readonly class TaskGroupListQueryUseCase
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
+        if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
+            throw UnauthorizedTaskAccessException::create();
+        }
 
         $taskGroups = $this->taskGroupRepository->listByTaskId($taskId);
 

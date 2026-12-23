@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Model\File\Action\FileUploadInitModel;
 use App\Application\Model\File\FileUploadModel;
 use App\Application\Model\File\Read\FileUploadTicketModel;
@@ -27,7 +28,10 @@ final readonly class FileUploadInitUseCase
 
     public function execute(FileUploadInitModel $model, string $userId): FileUploadTicketModel
     {
-        $this->uploadFilePolicy->assertValidUpload($model->mimeType, $model->sizeBytes);
+        $uploadError = $this->uploadFilePolicy->validate($model->mimeType, $model->sizeBytes);
+        if ($uploadError !== null) {
+            throw new ValidationException($uploadError);
+        }
 
         $expiresAt = DateUtils::addSeconds(new DateTimeImmutable(), $this->uploadUrlTtlSeconds);
         $upload = $this->transactionManager->run(fn (): FileUploadModel => $this->uploadRepository->save(

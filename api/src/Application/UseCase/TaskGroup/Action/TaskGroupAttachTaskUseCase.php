@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Application\UseCase\TaskGroup\Action;
 
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
+use App\Application\Exception\TaskGroup\UnauthorizedTaskGroupAccessException;
 use App\Application\Mapper\TaskGroup\TaskGroupViewModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
@@ -41,14 +44,15 @@ final readonly class TaskGroupAttachTaskUseCase
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 // --- CHECK ---
-                $this->taskAccessPolicy->assertTasksAccessible(
-                    [$taskId],
-                    $tasksById,
-                    $usersByTaskId,
-                    $taskId,
-                    $userId,
-                );
-                $this->taskGroupAccessPolicy->assertOwner($taskGroup->ownerId, $userId);
+                if (!isset($tasksById[$taskId])) {
+                    throw TaskNotFoundException::forResource($taskId);
+                }
+                if (!$this->taskAccessPolicy->canAccess($usersByTaskId[$taskId] ?? [], $userId)) {
+                    throw UnauthorizedTaskAccessException::create();
+                }
+                if (!$this->taskGroupAccessPolicy->isOwner($taskGroup->ownerId, $userId)) {
+                    throw UnauthorizedTaskGroupAccessException::create();
+                }
 
                 // --- MUTATE ---
                 if ($this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {

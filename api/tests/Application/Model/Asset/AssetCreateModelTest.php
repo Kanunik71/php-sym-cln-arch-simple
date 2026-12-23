@@ -6,6 +6,7 @@ namespace App\Tests\Application\Model\Asset;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use PHPUnit\Framework\TestCase;
 
@@ -47,7 +48,7 @@ final class AssetCreateModelTest extends TestCase
 
         $model = new AssetCreateModel(
             name: 'Laptop',
-            price: 999.99,
+            price: new MoneyVo(999.99),
             type: AssetTypeEnum::Physical,
             taskIds: [$taskId, $taskId],
             imageFileIds: [$fileId, $fileId],

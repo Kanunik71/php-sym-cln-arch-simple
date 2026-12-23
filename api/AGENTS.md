@@ -67,7 +67,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Interface** | Прочий контракт | `CacheInterface`, `ArrayableModelInterface` |
 | **UseCase** | Use case: `UseCase/{Entity}/Action` — запись, `UseCase/{Entity}/Query` — чтение; оркестрация | `UserUpdateUseCase`, `UserListQueryUseCase` |
 | **Service** | Переиспользуемый шаг (`Service/{Entity}/Lifecycle`, `Service/Auth`, `Service/Common`) | `UserLifecycleService`, `RefreshTokenService` |
-| **Policy** | Предусловия use case (auth, uniqueness, exists) без I/O — факты передаёт вызывающий | `UpdateUserPolicy`, `TaskAccessPolicy` |
+| **Policy** | Предикаты предусловий (auth, uniqueness, exists) без I/O и без исключений — факты передаёт вызывающий | `TaskAccessPolicy`, `PasswordPolicy` |
 | **Cache** | Политика ключей и TTL | `TaskGroupSummaryCache` |
 | **Mapper** | Application `*Model` → response `*Model` | `UserViewModelMapper`, `FileItemModelMapper` |
 | **Utils** | Чистые функции: `Utils/Wire` — разбор wire-значений и whitelist, `Utils/Collection` — массивы, батчи, enum | `InputAssertUtils`, `ArrayUtils` |
@@ -121,7 +121,7 @@ CLI / worker → аргументы/handler  → UseCase / Service-метод(..
 | **Enum** | закрытое множество | только как поле Model |
 | **UseCase** (`Action` / `Query`) | use case (вход из Controller или другого use case) | **только** response Model \| void |
 | **Service** | переиспользуемый шаг (вход из use case, Console, MessageHandler) | Model \| скаляр \| void |
-| **Policy** | предусловия по переданным фактам (auth, uniqueness, exists) | ничего (бросает исключение) |
+| **Policy** | предикаты предусловий по переданным фактам (auth, uniqueness, exists) | решение (`bool`, `?string`, значение) — без исключений |
 | **Port** | контракт к Infrastructure | — |
 
 **Use case живёт в `Application/UseCase/{Entity}/Action|Query`.** Имя класса —

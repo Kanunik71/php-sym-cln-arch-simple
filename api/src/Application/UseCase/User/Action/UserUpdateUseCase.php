@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
+use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
+use App\Application\Exception\ValidationException;
 use App\Application\Mapper\User\UserViewModelMapper;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
-use App\Application\Policy\User\UpdateUserPolicy;
+use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -23,7 +25,7 @@ use App\Application\Service\User\Lifecycle\UserLifecycleService;
 final readonly class UserUpdateUseCase
 {
     public function __construct(
-        private UpdateUserPolicy $updateUserPolicy,
+        private UserAccessPolicy $userAccessPolicy,
         private PasswordPolicy $passwordPolicy,
         private UserRepositoryInterface $userRepository,
         private UserLockInterface $userLock,
@@ -41,7 +43,9 @@ final readonly class UserUpdateUseCase
      */
     public function execute(UserUpdateModel $model, string $userId, string $currentUserId): UserViewModel
     {
-        $this->updateUserPolicy->assertCanUpdate($userId, $currentUserId);
+        if (!$this->userAccessPolicy->isSelf($userId, $currentUserId)) {
+            throw UnauthorizedUserAccessException::create();
+        }
 
         // PREPARE: no locks, checks on immutable facts.
         $user = $this->userRepository->findById($userId)
@@ -51,7 +55,11 @@ final readonly class UserUpdateUseCase
         $passwordHash = null;
 
         if ($changePassword) {
-            $this->passwordPolicy->assertValid($model->password ?? '');
+            $passwordError = $this->passwordPolicy->validate($model->password ?? '');
+            if ($passwordError !== null) {
+                throw new ValidationException($passwordError);
+            }
+
             $passwordHash = $this->passwordHasher->hash($model->password ?? '');
         }
 

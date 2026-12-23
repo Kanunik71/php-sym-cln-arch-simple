@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
@@ -24,7 +25,9 @@ final readonly class AssetDetachFromTaskUseCase
     {
         $asset = $this->assetRepository->findById($assetId)
             ?? throw AssetNotFoundException::forResource($assetId);
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+        if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
+            throw UnauthorizedAssetAccessException::create();
+        }
 
         $this->transactionManager->run(function () use ($taskId, $assetId): void {
             $this->assetTaskLink->detach($assetId, $taskId);

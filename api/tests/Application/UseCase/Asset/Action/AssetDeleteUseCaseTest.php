@@ -11,6 +11,7 @@ use App\Application\Port\File\FileStorageInterface;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
 
 final class AssetDeleteUseCaseTest extends DatabaseTestCase
@@ -71,7 +72,7 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
         $first = $createAsset->execute(
             new AssetCreateModel(
                 name: 'Laptop',
-                price: 100.0,
+                price: new MoneyVo(100.0),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [$file->id],
             ),
@@ -80,7 +81,7 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
         $second = $createAsset->execute(
             new AssetCreateModel(
                 name: 'Phone',
-                price: 50.0,
+                price: new MoneyVo(50.0),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [$file->id],
             ),

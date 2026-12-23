@@ -10,7 +10,7 @@ namespace App\Application\Port\Asset;
  * Not part of AssetModel: replace() sets the full ordered set of images,
  * keeping link rows (and their position) out of the aggregate persistence.
  * The stored set is read through this port as well: listImageFileIds() for
- * one asset, listImageFileIdsByAssetIds() for a batch.
+ * one asset.
  */
 interface AssetImageLinkInterface
 {
@@ -20,16 +20,6 @@ interface AssetImageLinkInterface
      * @return list<string>
      */
     public function listImageFileIds(string $assetId): array;
-
-    /**
-     * Stored image file ids for several assets, keyed by asset id; each list
-     * is ordered by position. Requested assets without images map to [].
-     *
-     * @param list<string> $assetIds
-     *
-     * @return array<string, list<string>>
-     */
-    public function listImageFileIdsByAssetIds(array $assetIds): array;
 
     /**
      * Deletes image links of the given assets and returns the unique file ids

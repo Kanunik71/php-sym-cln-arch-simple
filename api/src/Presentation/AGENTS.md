@@ -103,9 +103,9 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 | Роль (`FailureRoleEnum`) | Когда | Статус |
 |--------------------------|-------|--------|
 | `MalformedPayload` | запрос не разбирается: битый JSON, тип/обязательность поля, UUID-формат, `page`/`perPage`/`sort`/`filter`, multipart | 400 |
-| `UnprocessablePayload` | значение поля или ссылка из тела нарушает правило (`ValidationException`, `*NotFoundException::forPayload`) | 422 |
+| `UnprocessablePayload` | значение поля или ссылка из тела нарушает правило (`ValidationException`, `*NotFoundException::forPayload`, `Unauthorized*AccessException::forPayload`) | 422 |
 | `TargetResourceMissing` | не найден ресурс, на который направлен запрос (id из маршрута) | 404 |
-| `AccessDenied` | `Unauthorized*AccessException` | 403 |
+| `AccessDenied` | запрошенный ресурс (цель операции, не вложенная ссылка из тела) существует, но недоступен (`Unauthorized*AccessException::create`/`forUser`) | 403 |
 | `StateConflict` | `*AlreadyExistsException`, `InvalidTaskStatusTransitionException` | 409 |
 | `Unauthenticated` | `InvalidCredentialsException`, `InvalidRefreshTokenException` | 401 |
 | `InternalError` | нарушение инварианта после записи/чтения (`*NotFoundException::afterGet`) | 500 |

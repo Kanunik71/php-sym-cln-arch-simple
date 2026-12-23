@@ -6,6 +6,7 @@ namespace App\Tests\Application\UseCase\TaskGroup\Action;
 
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Task\TaskUserModel;
@@ -95,11 +96,14 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
             users: [TaskUserModel::create($owner->getId(), TaskUserStatusEnum::Active)],
         );
 
-        $this->expectException(UnauthorizedTaskAccessException::class);
-
-        $this->bed->get(TaskGroupCreateUseCase::class)->execute(
-            new TaskGroupCreateModel(name: 'Release 1.0', taskIds: [$task->getId()]),
-            userId: $otherUser->getId(),
-        );
+        try {
+            $this->bed->get(TaskGroupCreateUseCase::class)->execute(
+                new TaskGroupCreateModel(name: 'Release 1.0', taskIds: [$task->getId()]),
+                userId: $otherUser->getId(),
+            );
+            self::fail('Foreign task in payload must be rejected.');
+        } catch (UnauthorizedTaskAccessException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
+        }
     }
 }

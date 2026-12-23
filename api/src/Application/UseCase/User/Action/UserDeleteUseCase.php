@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
+use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
@@ -22,7 +23,9 @@ final readonly class UserDeleteUseCase
 
     public function execute(string $userId, string $currentUserId): void
     {
-        $this->userAccessPolicy->assertSelfAccess($userId, $currentUserId);
+        if (!$this->userAccessPolicy->isSelf($userId, $currentUserId)) {
+            throw UnauthorizedUserAccessException::create();
+        }
 
         $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
 

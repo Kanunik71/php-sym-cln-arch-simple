@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Application\UseCase\Asset\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
 
@@ -21,7 +23,7 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
         $create = new AssetCreateModel(
             name: 'Laptop',
-            price: 999.99,
+            price: new MoneyVo(999.99),
             type: AssetTypeEnum::Physical,
         );
 
@@ -34,7 +36,7 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         );
 
         $this->assertSame($create->name, $result->name);
-        $this->assertSame($create->price, $result->price);
+        $this->assertSame($create->price->toFloat(), $result->price);
         $this->assertSame(AssetTypeEnum::Physical, $result->type);
         $this->assertSame([$task->getId()], $result->taskIds);
         $this->assertTrue($result->inProgress);
@@ -55,7 +57,7 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         $result = $createAsset->execute(
             new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 taskIds: [$task->getId()],
             ),
@@ -77,15 +79,15 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
             $createAsset->execute(
                 new AssetCreateModel(
                     name: 'Laptop',
-                    price: 999.99,
+                    price: new MoneyVo(999.99),
                     type: AssetTypeEnum::Physical,
                     imageFileIds: [$foreignFile->id],
                 ),
                 userId: $user->getId(),
             );
             self::fail('Attach of a foreign file must fail.');
-        } catch (UnauthorizedFileAccessException) {
-            // the expected attach failure — the asset and the attach share one transaction
+        } catch (UnauthorizedFileAccessException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
         }
 
         $assets = $this->bed->assetRepository();

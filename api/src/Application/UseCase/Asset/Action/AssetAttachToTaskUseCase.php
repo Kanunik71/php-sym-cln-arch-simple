@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -30,14 +32,18 @@ final readonly class AssetAttachToTaskUseCase
         $this->taskRepository->findById($taskId)
             ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccess(
+        if (!$this->taskAccessPolicy->canAccess(
             $this->taskRepository->listUsersByTaskIds([$taskId])[$taskId] ?? [],
             $userId,
-        );
+        )) {
+            throw UnauthorizedTaskAccessException::create();
+        }
 
         $asset = $this->assetRepository->findById($assetId)
             ?? throw AssetNotFoundException::forResource($assetId);
-        $this->assetAccessPolicy->assertUserCanAccess($asset, $userId);
+        if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
+            throw UnauthorizedAssetAccessException::create();
+        }
 
         $this->transactionManager->run(
             function () use ($asset, $taskId): void {

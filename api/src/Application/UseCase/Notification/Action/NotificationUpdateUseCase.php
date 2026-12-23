@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\Notification\Action;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Mapper\Notification\NotificationPreferenceViewModelMapper;
 use App\Application\Model\Notification\Action\UpdateNotificationPreferencesModel;
 use App\Application\Model\Notification\NotificationPreferenceModel;
@@ -24,7 +25,10 @@ final readonly class NotificationUpdateUseCase
     /** @return list<NotificationPreferenceViewModel> */
     public function execute(UpdateNotificationPreferencesModel $model, string $currentUserId): array
     {
-        $this->policy->assertConfigurableTypes($model);
+        $error = $this->policy->validate($model);
+        if ($error !== null) {
+            throw new ValidationException($error);
+        }
 
         $existingByType = [];
 

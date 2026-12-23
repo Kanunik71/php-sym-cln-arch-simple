@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace App\Application\Policy\File;
 
-use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\FileModel;
 
 final readonly class FileAccessPolicy
 {
-    public function assertUserCanAccess(FileModel $file, string $userId): void
+    public function canAccess(FileModel $file, string $userId): bool
     {
-        if ($file->ownerId !== $userId) {
-            throw UnauthorizedFileAccessException::forUser($file->id, $userId);
-        }
+        return $file->ownerId === $userId;
     }
 }

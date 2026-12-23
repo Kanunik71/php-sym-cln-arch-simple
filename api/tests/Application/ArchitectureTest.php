@@ -14,15 +14,16 @@ use PHPUnit\Framework\TestCase;
  * Use cases live under `Application/UseCase/{Entity}/Action|Query` and are named
  * `*UseCase` (`*QueryUseCase` for Query): they are called from a Controller,
  * another UseCase, or a job (Console, MessageHandler). Everything under
- * `Application/Service/**` is a Service (a reusable step): it runs no Policy,
- * builds no response Model, opens no transaction, and is not called from a use
- * case. Subfolders of `Service` (`Lifecycle`, `Auth`, `Common`, new ones) are
- * navigation only.
+ * `Application/Service/**` is a Service (a reusable step): it may use Policies
+ * as predicates and throw coded exceptions, but builds no response Model, opens
+ * no transaction, and is not called from a use case. Subfolders of `Service`
+ * (`Lifecycle`, `Auth`, `Common`, new ones) are navigation only.
  *
  * Jobs have no actor, Policy, or response Model, but may enter a use case
  * directly; a batch use case opens one short transaction per batch.
  *
- * A Policy reads no data: a use case loads it and passes facts to the Policy.
+ * A Policy reads no data and is a pure predicate: it returns a decision and never
+ * throws; a use case or a service turns a negative decision into a coded exception.
  *
  * `Presentation` does not import `Infrastructure`: identity arrives through
  * the Symfony `UserInterface` contract, not through `SecurityUser`.
@@ -134,6 +135,36 @@ final class ArchitectureTest extends TestCase
             to: static fn (string $class): bool => str_starts_with($class, 'App\\Application\\Port\\')
                 || str_starts_with($class, 'App\\Application\\Cache\\'),
             message: 'Policy must not read data: a use case loads it and passes facts to the Policy.',
+        );
+    }
+
+    public function testPolicyIsPurePredicate(): void
+    {
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if (!str_starts_with($class, 'App\\Application\\Policy\\')) {
+                continue;
+            }
+
+            foreach (self::importsOf($source) as $import) {
+                if (str_starts_with($import, 'App\\Application\\Exception\\')) {
+                    $violations[] = sprintf('%s imports %s', $class, $import);
+                }
+            }
+
+            foreach (token_get_all($source) as $token) {
+                if (is_array($token) && $token[0] === T_THROW) {
+                    $violations[] = $class.' throws';
+                    break;
+                }
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'Policy is a pure predicate: it returns a decision and never throws; a use case or a service turns a negative decision into a coded exception.',
         );
     }
 

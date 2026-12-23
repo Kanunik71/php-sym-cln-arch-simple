@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Asset\Query;
 
 use App\Application\Exception\Task\TaskNotFoundException;
+use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
@@ -24,7 +25,9 @@ final readonly class AssetListTaskQueryUseCase
     {
         $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
 
-        $this->taskAccessPolicy->assertUserCanAccess($this->taskRepository->listUsers($task->id), $userId);
+        if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
+            throw UnauthorizedTaskAccessException::create();
+        }
 
         return $this->assetRepository->listViewsByTaskId($taskId);
     }

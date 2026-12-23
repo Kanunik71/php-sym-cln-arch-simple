@@ -4,20 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Policy\Asset;
 
-use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
-use App\Application\Model\Asset\AssetModel;
-
 final readonly class AssetAccessPolicy
 {
-    public function assertOwner(string $ownerId, string $userId): void
+    public function canAccess(string $ownerId, string $userId): bool
     {
-        if ($ownerId !== $userId) {
-            throw UnauthorizedAssetAccessException::create();
-        }
-    }
-
-    public function assertUserCanAccess(AssetModel $asset, string $userId): void
-    {
-        $this->assertOwner($asset->ownerId, $userId);
+        return $ownerId === $userId;
     }
 }

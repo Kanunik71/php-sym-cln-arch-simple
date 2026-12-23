@@ -13,6 +13,7 @@ use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\File\Action\FileCleanupTmpUseCase;
+use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
 
 final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
@@ -80,7 +81,7 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
         $this->bed->get(AssetCreateUseCase::class)->execute(
             new AssetCreateModel(
                 name: 'Laptop',
-                price: 999.99,
+                price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
                 imageFileIds: [$file->id],
             ),
