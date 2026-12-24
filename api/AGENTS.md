@@ -80,7 +80,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Mapper** | `*Model` ↔ Entity | `UserMapper` |
 | **Repository** | Реализация `*RepositoryInterface` | `DoctrineUserRepository` |
 | **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter`, `TaskGroupMutex` |
-| **Provider** | Внешний ресурс | `LexikTokenProvider`, `SymfonyFileDownloadUrlProvider` |
+| **Provider** | Внешний ресурс | `LexikTokenProvider`, `LocalFileDownloadUrlProvider` |
 | **MessageHandler** | Асинхронный обработчик Event | `UserUpdatedMessageHandler` |
 | **Subscriber** | Слушатель событий библиотеки/фреймворка | `JwtAuthenticationFailureSubscriber` |
 | **Service** | Техническая реализация | `RedisCacheService` |

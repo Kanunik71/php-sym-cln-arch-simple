@@ -84,6 +84,26 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testCreateTaskGroupWithTooManyTaskIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/tasks/'.$task->getId().'/task-groups',
+            [
+                ...(new TaskGroupCreateModel(name: 'Release 1.0'))->toArray(),
+                'taskIds' => self::uniqueIds(TaskGroupCreateModel::MAX_TASK_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testAttachTaskGroupReturnsOk(): void
     {
         $this->createAuthenticatedClient();
@@ -180,5 +200,16 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+    }
+
+    /** @return list<string> */
+    private static function uniqueIds(int $count): array
+    {
+        $ids = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $ids[] = UidUtils::generateString();
+        }
+
+        return $ids;
     }
 }

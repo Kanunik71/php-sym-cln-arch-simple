@@ -43,8 +43,8 @@ final readonly class FileLifecycleService
     }
 
     /**
-     * Deletes the file rows in one statement per chunk and queues their
-     * storage purges in the outbox; must be called inside the transaction.
+     * Deletes the file rows in one statement and queues their storage purges
+     * in the outbox; must be called inside the transaction.
      *
      * @param list<string> $fileIds
      *

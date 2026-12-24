@@ -25,40 +25,29 @@ final readonly class TaskUnassignUserUseCase
 
     public function execute(string $userId): void
     {
-        $cursor = BatchUtils::FIRST_CURSOR;
+        BatchUtils::stream(
+            fetch: fn (string $cursor): array => $this->taskRepository->listParticipantTaskIdsBatch(
+                $userId,
+                $cursor,
+                $this->batchSize,
+            ),
+            cursorOf: static fn (array $batch): string => BatchUtils::last($batch),
+            handle: function (array $batch) use ($userId): void {
+                $this->transactionManager->run(function () use ($batch, $userId): void {
+                    $lockedById = $this->taskLock->lockForUpdateByIds($batch);
 
-        while (true) {
-            /** @var string|null $nextCursor */
-            $nextCursor = $this->transactionManager->run(function () use ($userId, $cursor): ?string {
-                $taskIds = $this->taskRepository->listParticipantTaskIdsBatch($userId, $cursor, $this->batchSize);
+                    foreach ($batch as $taskId) {
+                        $lockedTask = $lockedById[$taskId] ?? null;
 
-                if ($taskIds === []) {
-                    return null;
-                }
+                        if ($lockedTask === null) {
+                            continue;
+                        }
 
-                $lockedById = $this->taskLock->lockForUpdateByIds($taskIds);
-                $lastId = null;
-
-                foreach ($taskIds as $taskId) {
-                    $lastId = $taskId;
-                    $lockedTask = $lockedById[$taskId] ?? null;
-
-                    if ($lockedTask === null) {
-                        continue;
+                        $this->taskLifecycleService->unassignUser($lockedTask, $userId);
                     }
-
-                    $this->taskLifecycleService->unassignUser($lockedTask, $userId);
-                }
-
-                return $lastId;
-            });
-
-            if ($nextCursor === null) {
-                return;
-            }
-
-            $cursor = $nextCursor;
-            JitterUtils::pause($this->batchJitterMs);
-        }
+                });
+                JitterUtils::pause($this->batchJitterMs);
+            },
+        );
     }
 }

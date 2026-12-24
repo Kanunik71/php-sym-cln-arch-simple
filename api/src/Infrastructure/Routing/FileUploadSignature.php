@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Routing;
 
-final readonly class FileUploadSignature
+use App\Application\Port\File\FileUploadSignatureVerifierInterface;
+
+final readonly class FileUploadSignature implements FileUploadSignatureVerifierInterface
 {
     public function __construct(
         private string $secret,

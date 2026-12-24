@@ -12,7 +12,6 @@ final readonly class StoredObjectModel
     public function __construct(
         public int $sizeBytes,
         public ?string $mimeType = null,
-        public ?string $checksumSha256 = null,
     ) {
     }
 }

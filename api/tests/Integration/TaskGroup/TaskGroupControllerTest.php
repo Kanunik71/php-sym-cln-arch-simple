@@ -8,6 +8,7 @@ use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
+use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -96,5 +97,56 @@ final class TaskGroupControllerTest extends AuthenticatedWebTestCase
         $client->request('POST', '/api/task-groups');
 
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $client->getResponse()->getStatusCode());
+    }
+
+    public function testCreateTaskGroupWithTooManyTaskIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/task-groups',
+            [
+                ...(new TaskGroupCreateModel(name: 'Release 1.0'))->toArray(),
+                'taskIds' => self::uniqueIds(TaskGroupCreateModel::MAX_TASK_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateTaskGroupWithDuplicateTaskIdsWithinLimitReturnsCreated(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/task-groups',
+            [
+                ...(new TaskGroupCreateModel(name: 'Release 1.0'))->toArray(),
+                'taskIds' => array_fill(0, TaskGroupCreateModel::MAX_TASK_IDS + 1, $task->getId()),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+        $group = $this->decodeModel($this->client, TaskGroupViewModel::class);
+        self::assertTrue($this->bed->taskGroupTaskLink()->contains($group->id, $task->getId()));
+    }
+
+    /** @return list<string> */
+    private static function uniqueIds(int $count): array
+    {
+        $ids = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $ids[] = UidUtils::generateString();
+        }
+
+        return $ids;
     }
 }

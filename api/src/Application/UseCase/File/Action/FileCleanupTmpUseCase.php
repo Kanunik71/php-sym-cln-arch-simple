@@ -6,6 +6,7 @@ namespace App\Application\UseCase\File\Action;
 
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
+use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
 use DateTimeImmutable;
@@ -24,23 +25,20 @@ final readonly class FileCleanupTmpUseCase
     public function execute(): int
     {
         $updatedBefore = DateUtils::subHours(new DateTimeImmutable(), $this->tmpTtlHours);
-        $deletedCount = 0;
 
-        while (true) {
-            /** @var int $deletedInBatch */
-            $deletedInBatch = $this->transactionManager->run(
+        return BatchUtils::drain(function () use ($updatedBefore): int {
+            $deleted = $this->transactionManager->run(
                 fn (): int => $this->fileLifecycleService->deleteExpiredTemporaryBatch(
                     $updatedBefore,
                     $this->batchSize,
                 ),
             );
-            $deletedCount += $deletedInBatch;
 
-            if ($deletedInBatch === 0) {
-                return $deletedCount;
+            if ($deleted > 0) {
+                JitterUtils::pause($this->batchJitterMs);
             }
 
-            JitterUtils::pause($this->batchJitterMs);
-        }
+            return $deleted;
+        });
     }
 }

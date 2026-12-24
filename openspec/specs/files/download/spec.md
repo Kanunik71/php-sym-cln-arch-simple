@@ -29,4 +29,5 @@ The API SHALL отдавать `GET /api/files/{id}/download` как поток�
 
 - Состав файла — в [files](../spec.md); правила ролей и доступа — в требовании «Модель доступа» в [auth](../../auth/spec.md).
 - Реализация: `Content-Disposition` строится через `HeaderUtils::makeDisposition(DISPOSITION_INLINE, ...)` — имя файла санитизируется, для не-ASCII добавляется `filename*`.
-- Источники: `api/src/Presentation/Controller/File/FileController.php`, `api/src/Application/UseCase/File/Query/FileDownloadQueryUseCase.php`, `api/src/Infrastructure/Routing/SymfonyFileDownloadUrlProvider.php`, `api/src/Infrastructure/Routing/FileDownloadSignature.php`, `api/tests/Integration/File/FileControllerTest.php`.
+- Источники: `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/Query/FileDownloadQueryUseCase.php`, `api/src/Infrastructure/Routing/LocalFileDownloadUrlProvider.php`, `api/src/Infrastructure/Routing/FileDownloadSignature.php`, `api/tests/Integration/File/FileControllerTest.php`.
+- Контракты backend-agnostic: `FileDownloadUrlProviderInterface` только строит URL (локально — подписанный URL нашего `/download`, S3 — прямой presigned GET), `FileDownloadSignatureVerifierInterface` проверяет подпись локального URL; при S3-хранилище наш `/download`-эндпоинт в скачивании не участвует.

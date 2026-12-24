@@ -42,9 +42,4 @@ final readonly class LocalFileUploadTicketProvider implements FileUploadTicketPr
             expiresAt: DateUtils::toAtom($expiresAt),
         );
     }
-
-    public function matches(string $uploadId, ?string $expiresAt, ?string $signature): bool
-    {
-        return $this->signature->matches($uploadId, $expiresAt, $signature);
-    }
 }

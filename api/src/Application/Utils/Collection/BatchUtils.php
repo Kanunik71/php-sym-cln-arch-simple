@@ -117,4 +117,24 @@ final class BatchUtils
             $cursor = $cursorOf($batch);
         }
     }
+
+    /**
+     * Repeats a cursorless batch operation until it reports no processed items.
+     *
+     * @param callable(): int $processBatch returns processed count; 0 ends the loop
+     */
+    public static function drain(callable $processBatch): int
+    {
+        $total = 0;
+
+        while (true) {
+            $processed = $processBatch();
+
+            if ($processed === 0) {
+                return $total;
+            }
+
+            $total += $processed;
+        }
+    }
 }

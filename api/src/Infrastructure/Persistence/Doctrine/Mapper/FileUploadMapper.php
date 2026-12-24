@@ -26,7 +26,6 @@ final readonly class FileUploadMapper
             originalName: $entity->getOriginalName(),
             mimeType: $entity->getMimeType(),
             sizeBytes: $entity->getSizeBytes(),
-            checksumSha256: $entity->getChecksumSha256(),
             stagingKey: $entity->getStagingKey(),
             status: $entity->getStatus(),
             expiresAt: $entity->getExpiresAt(),
@@ -61,7 +60,6 @@ final readonly class FileUploadMapper
             ->setOriginalName($upload->originalName)
             ->setMimeType($upload->mimeType)
             ->setSizeBytes($upload->sizeBytes)
-            ->setChecksumSha256($upload->checksumSha256)
             ->setStagingKey($upload->stagingKey)
             ->setStatus($upload->status)
             ->setExpiresAt($upload->expiresAt)

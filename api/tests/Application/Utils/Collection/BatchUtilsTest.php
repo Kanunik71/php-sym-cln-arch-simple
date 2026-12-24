@@ -131,4 +131,33 @@ final class BatchUtilsTest extends TestCase
 
         $this->assertSame([BatchUtils::LAST_CURSOR], $cursors);
     }
+
+    public function testDrainRepeatsUntilZeroAndSumsProcessedItems(): void
+    {
+        $batches = [3, 2, 1, 0];
+        $calls = 0;
+
+        $total = BatchUtils::drain(function () use (&$batches, &$calls): int {
+            ++$calls;
+
+            return array_shift($batches) ?? 0;
+        });
+
+        $this->assertSame(6, $total);
+        $this->assertSame(4, $calls);
+    }
+
+    public function testDrainStopsOnFirstEmptyBatch(): void
+    {
+        $calls = 0;
+
+        $total = BatchUtils::drain(function () use (&$calls): int {
+            ++$calls;
+
+            return 0;
+        });
+
+        $this->assertSame(0, $total);
+        $this->assertSame(1, $calls);
+    }
 }

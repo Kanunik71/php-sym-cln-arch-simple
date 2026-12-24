@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Model\Asset\Action;
 
+use App\Application\Exception\ValidationException;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\Common\HasFilesInterface;
 use App\Application\Utils\Collection\ArrayUtils;
@@ -12,6 +13,8 @@ use App\Application\ValueObject\Common\MoneyVo;
 
 final readonly class AssetUpdateModel implements ArrayableModelInterface, HasFilesInterface
 {
+    public const MAX_IMAGE_FILE_IDS = 50;
+
     /** @var list<string> */
     public array $imageFileIds;
 
@@ -24,6 +27,10 @@ final readonly class AssetUpdateModel implements ArrayableModelInterface, HasFil
         array $imageFileIds = [],
     ) {
         $this->imageFileIds = ArrayUtils::uniquePreservingOrder($imageFileIds);
+
+        if (count($this->imageFileIds) > self::MAX_IMAGE_FILE_IDS) {
+            throw new ValidationException(sprintf('Field "imageFileIds" must not contain more than %d items.', self::MAX_IMAGE_FILE_IDS));
+        }
     }
 
     /** @param array<string, mixed> $data */

@@ -9,7 +9,9 @@ use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
+use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
+use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
@@ -291,5 +293,142 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCreateAssetWithTooManyTaskIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            [
+                ...(new AssetCreateModel(
+                    name: 'Laptop',
+                    price: new MoneyVo(999.99),
+                    type: AssetTypeEnum::Physical,
+                ))->toArray(),
+                'taskIds' => self::uniqueIds(AssetCreateModel::MAX_TASK_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateAssetWithTooManyImageFileIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            [
+                ...(new AssetCreateModel(
+                    name: 'Laptop',
+                    price: new MoneyVo(999.99),
+                    type: AssetTypeEnum::Physical,
+                ))->toArray(),
+                'imageFileIds' => self::uniqueIds(AssetCreateModel::MAX_IMAGE_FILE_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testCreateAssetWithDuplicateImageFileIdsWithinLimitReturnsCreated(): void
+    {
+        $this->createAuthenticatedClient();
+        $file = $this->bed->uploadTmpImage($this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            [
+                ...(new AssetCreateModel(
+                    name: 'Laptop',
+                    price: new MoneyVo(999.99),
+                    type: AssetTypeEnum::Physical,
+                ))->toArray(),
+                'imageFileIds' => array_fill(0, AssetCreateModel::MAX_IMAGE_FILE_IDS + 1, $file->id),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+        $created = $this->decodeModel($this->client, AssetViewModel::class);
+
+        $this->client->request('GET', '/api/assets/'.$created->id, server: $this->demoAuthorizedServer());
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $detail = $this->decodeModel($this->client, AssetDetailModel::class);
+        self::assertCount(1, $detail->images);
+    }
+
+    public function testUpdateAssetWithTooManyImageFileIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.$asset->id,
+            [
+                ...(new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)))->toArray(),
+                'imageFileIds' => self::uniqueIds(AssetUpdateModel::MAX_IMAGE_FILE_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+
+        $this->client->request('GET', '/api/assets/'.$asset->id, server: $this->demoAuthorizedServer());
+        $detail = $this->decodeModel($this->client, AssetDetailModel::class);
+        self::assertSame([], $detail->images);
+    }
+
+    public function testUpdateAssetWithDuplicateImageFileIdsWithinLimitReturnsOk(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $file = $this->bed->uploadTmpImage($this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.$asset->id,
+            [
+                ...(new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)))->toArray(),
+                'imageFileIds' => array_fill(0, AssetUpdateModel::MAX_IMAGE_FILE_IDS + 1, $file->id),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('GET', '/api/assets/'.$asset->id, server: $this->demoAuthorizedServer());
+        $detail = $this->decodeModel($this->client, AssetDetailModel::class);
+        self::assertCount(1, $detail->images);
+    }
+
+    /** @return list<string> */
+    private static function uniqueIds(int $count): array
+    {
+        $ids = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $ids[] = UidUtils::generateString();
+        }
+
+        return $ids;
     }
 }

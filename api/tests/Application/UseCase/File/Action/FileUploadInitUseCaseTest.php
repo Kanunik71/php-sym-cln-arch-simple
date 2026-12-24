@@ -23,7 +23,6 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
                 originalName: 'photo.jpg',
                 sizeBytes: strlen($bytes),
                 mimeType: 'image/jpeg',
-                checksumSha256: hash('sha256', $bytes),
             ),
             $user->getId(),
         );
@@ -31,6 +30,8 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
         self::assertSame('tmp/'.$ticket->uploadId, $ticket->key);
         self::assertSame('PUT', $ticket->method);
         self::assertSame(['Content-Type' => 'image/jpeg'], $ticket->headers);
+        self::assertSame([], $ticket->fields);
+        self::assertNull($ticket->fileField);
         self::assertStringContainsString('/api/files/uploads/'.$ticket->uploadId, $ticket->url);
 
         $upload = $this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId);
@@ -38,6 +39,5 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
         self::assertSame(FileUploadStatusEnum::Pending, $upload->status);
         self::assertSame($user->getId(), $upload->ownerId);
         self::assertSame($ticket->key, $upload->stagingKey);
-        self::assertSame(hash('sha256', $bytes), $upload->checksumSha256);
     }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Routing;
 
-final readonly class FileDownloadSignature
+use App\Application\Port\File\FileDownloadSignatureVerifierInterface;
+
+final readonly class FileDownloadSignature implements FileDownloadSignatureVerifierInterface
 {
     public function __construct(
         private string $secret,

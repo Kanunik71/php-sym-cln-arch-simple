@@ -23,33 +23,21 @@ final readonly class NotificationPreferenceDeleteOwnedByUserUseCase
 
     public function execute(string $userId): void
     {
-        $cursor = BatchUtils::FIRST_CURSOR;
-
-        while (true) {
-            /** @var string|null $nextCursor */
-            $nextCursor = $this->transactionManager->run(function () use ($userId, $cursor): ?string {
-                $preferences = $this->preferenceRepository->listByOwnerIdBatch($userId, $cursor, $this->batchSize);
-
-                if ($preferences === []) {
-                    return null;
-                }
-
-                $lastId = null;
-
-                foreach ($preferences as $preference) {
-                    $lastId = $preference->id;
-                    $this->preferenceLifecycleService->delete($preference);
-                }
-
-                return $lastId;
-            });
-
-            if ($nextCursor === null) {
-                return;
-            }
-
-            $cursor = $nextCursor;
-            JitterUtils::pause($this->batchJitterMs);
-        }
+        BatchUtils::stream(
+            fetch: fn (string $cursor): array => $this->preferenceRepository->listByOwnerIdBatch(
+                $userId,
+                $cursor,
+                $this->batchSize,
+            ),
+            cursorOf: static fn (array $batch): string => BatchUtils::last($batch)->id,
+            handle: function (array $batch): void {
+                $this->transactionManager->run(function () use ($batch): void {
+                    foreach ($batch as $preference) {
+                        $this->preferenceLifecycleService->delete($preference);
+                    }
+                });
+                JitterUtils::pause($this->batchJitterMs);
+            },
+        );
     }
 }

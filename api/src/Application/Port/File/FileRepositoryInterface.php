@@ -43,8 +43,8 @@ interface FileRepositoryInterface
     public function isReferenced(string $fileId): bool;
 
     /**
-     * Deletes the given rows in one statement per chunk and returns the storage
-     * keys of the rows actually deleted.
+     * Deletes the given rows in one statement and returns the storage keys of
+     * the rows actually deleted.
      *
      * @param list<string> $fileIds
      *
@@ -56,11 +56,11 @@ interface FileRepositoryInterface
     public function listByOwnerId(string $ownerId): array;
 
     /**
-     * Keyset batch of files owned by the user, ordered by id ascending.
+     * Keyset batch of ids of files owned by the user, ordered by id ascending.
      *
-     * @return list<FileModel>
+     * @return list<string>
      */
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array;
 
     public function delete(FileModel $file): void;
 }

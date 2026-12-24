@@ -10,17 +10,18 @@ use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Exception\ValidationException;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
-use App\Application\Port\File\FileUploadTicketProviderInterface;
+use App\Application\Port\File\FileUploadSignatureVerifierInterface;
 use DateTimeImmutable;
 
 /**
- * Local stand-in for a direct S3 presigned PUT: verifies the short-lived
- * signature and streams the request body into the staging object.
+ * Local stand-in for a direct-to-storage upload: verifies the short-lived
+ * signature of our upload URL and streams the request body into the staging
+ * object. S3 presigned uploads go straight to S3 and never reach this use case.
  */
 final readonly class FileUploadLocalReceiveUseCase
 {
     public function __construct(
-        private FileUploadTicketProviderInterface $ticketProvider,
+        private FileUploadSignatureVerifierInterface $signatureVerifier,
         private FileUploadRepositoryInterface $uploadRepository,
         private FileStorageInterface $fileStorage,
     ) {
@@ -33,7 +34,7 @@ final readonly class FileUploadLocalReceiveUseCase
         ?string $signature,
         mixed $contents,
     ): void {
-        if (!$this->ticketProvider->matches($uploadId, $expiresAt, $signature)) {
+        if (!$this->signatureVerifier->matches($uploadId, $expiresAt, $signature)) {
             throw UnauthorizedFileAccessException::invalidSignature($uploadId);
         }
 

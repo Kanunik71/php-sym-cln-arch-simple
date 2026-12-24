@@ -40,7 +40,6 @@ final readonly class FileUploadInitUseCase
                 originalName: $model->originalName,
                 mimeType: $model->mimeType,
                 sizeBytes: $model->sizeBytes,
-                checksumSha256: $model->checksumSha256,
                 expiresAt: $expiresAt,
             ),
         ));

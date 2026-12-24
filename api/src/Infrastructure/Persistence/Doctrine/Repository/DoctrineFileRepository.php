@@ -18,12 +18,11 @@ use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use InvalidArgumentException;
 use LogicException;
 
 final readonly class DoctrineFileRepository implements FileRepositoryInterface, FileLockInterface
 {
-    private const CHUNK_SIZE = 500;
-
     /**
      * @param iterable<FileReferenceProviderInterface> $referenceProviders
      */
@@ -55,28 +54,17 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
     public function listByIds(array $ids): array
     {
-        $models = [];
+        $ids = array_values(array_unique($ids));
 
-        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK_SIZE) as $chunk) {
-            foreach ($this->fileEntityFetcher->listByIds($chunk) as $entity) {
-                $models[] = $this->fileMapper->toModel($entity);
-            }
-        }
-
-        return $models;
+        return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByIds($ids));
     }
 
     public function lockForUpdateByIds(array $ids): array
     {
         $ids = array_values(array_unique($ids));
         sort($ids, SORT_STRING);
-        $modelsById = [];
 
-        foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
-            $modelsById += $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($chunk));
-        }
-
-        return $modelsById;
+        return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($ids));
     }
 
     public function promoteToPermanentByIds(array $fileIds): void
@@ -186,28 +174,25 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($fileIds, $platform, 'deleteFileId');
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {id} IN ({placeholders}) RETURNING {storage_key}',
+            [
+                '{table}' => FileEntity::TABLE,
+                '{id}' => FileEntity::COLUMN_ID,
+                '{placeholders}' => implode(', ', $placeholders),
+                '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
+            ],
+        );
+
+        $deletedKeys = $connection->fetchFirstColumn($sql, $params, $types);
         $storageKeys = [];
-
-        foreach (array_chunk($fileIds, self::CHUNK_SIZE) as $chunk) {
-            [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($chunk, $platform, 'deleteFileId');
-            $sql = strtr(
-                'DELETE FROM {table} WHERE {id} IN ({placeholders}) RETURNING {storage_key}',
-                [
-                    '{table}' => FileEntity::TABLE,
-                    '{id}' => FileEntity::COLUMN_ID,
-                    '{placeholders}' => implode(', ', $placeholders),
-                    '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
-                ],
-            );
-
-            $deletedKeys = $connection->fetchFirstColumn($sql, $params, $types);
-            foreach ($deletedKeys as $deletedKey) {
-                if (!is_string($deletedKey)) {
-                    throw new LogicException('Expected storage key string from the files table.');
-                }
-
-                $storageKeys[] = $deletedKey;
+        foreach ($deletedKeys as $deletedKey) {
+            if (!is_string($deletedKey)) {
+                throw new LogicException('Expected storage key string from the files table.');
             }
+
+            $storageKeys[] = $deletedKey;
         }
 
         foreach ($fileIds as $fileId) {
@@ -233,11 +218,39 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
         return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByOwnerId($ownerId));
     }
 
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array
     {
-        return $this->fileMapper->toModelArray(
-            $this->fileEntityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        if ($limit < 1) {
+            throw new InvalidArgumentException('Limit must be at least 1.');
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'SELECT {id} FROM {table} WHERE {owner_id} = :ownerId AND {id} > :cursor ORDER BY {id} ASC LIMIT :limit',
+            [
+                '{id}' => FileEntity::COLUMN_ID,
+                '{table}' => FileEntity::TABLE,
+                '{owner_id}' => FileEntity::COLUMN_OWNER_ID,
+            ],
         );
+
+        $ids = $connection->fetchFirstColumn(
+            $sql,
+            [
+                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
+                'limit' => $limit,
+            ],
+            [
+                'ownerId' => DoctrineUuidUtils::bindingType(),
+                'cursor' => DoctrineUuidUtils::bindingType(),
+                'limit' => ParameterType::INTEGER,
+            ],
+        );
+
+        return DoctrineUuidUtils::binaryToStringArray($ids, $platform);
     }
 
     public function delete(FileModel $file): void

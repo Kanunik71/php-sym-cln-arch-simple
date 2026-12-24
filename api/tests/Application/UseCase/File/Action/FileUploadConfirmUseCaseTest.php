@@ -27,7 +27,6 @@ final class FileUploadConfirmUseCaseTest extends DatabaseTestCase
                 originalName: 'photo.jpg',
                 sizeBytes: strlen($bytes),
                 mimeType: 'image/jpeg',
-                checksumSha256: hash('sha256', $bytes),
             ),
             $user->getId(),
         );
@@ -54,16 +53,15 @@ final class FileUploadConfirmUseCaseTest extends DatabaseTestCase
         self::assertSame($view->id, $repeated->id);
     }
 
-    public function testConfirmFailsOnChecksumMismatch(): void
+    public function testConfirmFailsOnMimeMismatch(): void
     {
         $user = $this->bed->seedDefaultUser();
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel(
-                originalName: 'photo.jpg',
+                originalName: 'photo.png',
                 sizeBytes: strlen($bytes),
-                mimeType: 'image/jpeg',
-                checksumSha256: hash('sha256', 'other bytes'),
+                mimeType: 'image/png',
             ),
             $user->getId(),
         );
@@ -71,7 +69,7 @@ final class FileUploadConfirmUseCaseTest extends DatabaseTestCase
 
         try {
             $this->bed->get(FileUploadConfirmUseCase::class)->execute($ticket->uploadId, $user->getId());
-            self::fail('Checksum mismatch must fail confirmation.');
+            self::fail('Mime mismatch must fail confirmation.');
         } catch (ValidationException) {
             // expected
         }

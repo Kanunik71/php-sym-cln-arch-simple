@@ -89,15 +89,10 @@ final readonly class LocalFileStorageAdapter implements FileStorageInterface
         }
 
         $mimeType = mime_content_type($path);
-        $checksum = hash_file('sha256', $path);
-        if ($checksum === false) {
-            throw new RuntimeException(sprintf('Cannot hash file "%s".', $path));
-        }
 
         return new StoredObjectModel(
             sizeBytes: $size,
             mimeType: $mimeType !== false ? $mimeType : null,
-            checksumSha256: $checksum,
         );
     }
 

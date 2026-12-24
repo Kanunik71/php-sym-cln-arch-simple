@@ -9,6 +9,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\Outbox\OutboxRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
 use DateTimeImmutable;
@@ -33,15 +34,12 @@ final readonly class FileCleanupUploadsUseCase
 
     public function execute(): int
     {
-        $deletedCount = 0;
-
-        while (true) {
+        return BatchUtils::drain(function (): int {
             $now = new DateTimeImmutable();
             $staleBefore = DateUtils::subSeconds($now, $this->confirmingStaleSeconds);
             $completedBefore = DateUtils::subHours($now, $this->completedRetentionHours);
 
-            /** @var int $deletedInBatch */
-            $deletedInBatch = $this->transactionManager->run(
+            $deleted = $this->transactionManager->run(
                 function () use ($now, $staleBefore, $completedBefore): int {
                     $items = $this->uploadRepository->deleteExpiredBatch(
                         $now,
@@ -67,13 +65,12 @@ final readonly class FileCleanupUploadsUseCase
                     return count($items);
                 },
             );
-            $deletedCount += $deletedInBatch;
 
-            if ($deletedInBatch === 0) {
-                return $deletedCount;
+            if ($deleted > 0) {
+                JitterUtils::pause($this->batchJitterMs);
             }
 
-            JitterUtils::pause($this->batchJitterMs);
-        }
+            return $deleted;
+        });
     }
 }

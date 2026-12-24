@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
-use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
@@ -24,31 +23,19 @@ final readonly class FileDeleteOwnedByUserUseCase
 
     public function execute(string $userId): void
     {
-        $cursor = BatchUtils::FIRST_CURSOR;
-
-        while (true) {
-            /** @var string|null $nextCursor */
-            $nextCursor = $this->transactionManager->run(function () use ($userId, $cursor): ?string {
-                $files = $this->fileRepository->listByOwnerIdBatch($userId, $cursor, $this->batchSize);
-
-                if ($files === []) {
-                    return null;
-                }
-
-                $fileIds = array_map(static fn (FileModel $file): string => $file->id, $files);
-                $lastId = $fileIds[count($fileIds) - 1];
-
-                $this->fileLifecycleService->deleteBatch($fileIds);
-
-                return $lastId;
-            });
-
-            if ($nextCursor === null) {
-                return;
-            }
-
-            $cursor = $nextCursor;
-            JitterUtils::pause($this->batchJitterMs);
-        }
+        BatchUtils::stream(
+            fetch: fn (string $cursor): array => $this->fileRepository->listOwnedIdsBatch(
+                $userId,
+                $cursor,
+                $this->batchSize,
+            ),
+            cursorOf: static fn (array $batch): string => BatchUtils::last($batch),
+            handle: function (array $batch): void {
+                $this->transactionManager->run(function () use ($batch): void {
+                    $this->fileLifecycleService->deleteBatch($batch);
+                });
+                JitterUtils::pause($this->batchJitterMs);
+            },
+        );
     }
 }

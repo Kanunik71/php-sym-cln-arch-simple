@@ -22,7 +22,6 @@ final readonly class FileUploadModel
 
     public string $originalName;
     public string $mimeType;
-    public ?string $checksumSha256;
     public string $stagingKey;
 
     public function __construct(
@@ -31,7 +30,6 @@ final readonly class FileUploadModel
         string $originalName,
         string $mimeType,
         public int $sizeBytes,
-        ?string $checksumSha256,
         string $stagingKey,
         public FileUploadStatusEnum $status,
         public DateTimeImmutable $expiresAt,
@@ -57,12 +55,6 @@ final readonly class FileUploadModel
         if ($sizeBytes <= 0) {
             throw new ValidationException('Upload size must be positive.');
         }
-
-        if ($checksumSha256 !== null && preg_match('/^[0-9a-f]{64}$/', $checksumSha256) !== 1) {
-            throw new ValidationException('Upload checksum must be a 64-character lowercase hex string.');
-        }
-
-        $this->checksumSha256 = $checksumSha256;
     }
 
     public static function createPending(
@@ -70,7 +62,6 @@ final readonly class FileUploadModel
         string $originalName,
         string $mimeType,
         int $sizeBytes,
-        ?string $checksumSha256,
         DateTimeImmutable $expiresAt,
     ): self {
         $id = UidUtils::generateString();
@@ -82,7 +73,6 @@ final readonly class FileUploadModel
             originalName: $originalName,
             mimeType: $mimeType,
             sizeBytes: $sizeBytes,
-            checksumSha256: $checksumSha256,
             stagingKey: self::stagingKey($id),
             status: FileUploadStatusEnum::Pending,
             expiresAt: $expiresAt,
@@ -109,7 +99,6 @@ final readonly class FileUploadModel
             originalName: $this->originalName,
             mimeType: $this->mimeType,
             sizeBytes: $this->sizeBytes,
-            checksumSha256: $this->checksumSha256,
             stagingKey: $this->stagingKey,
             status: $status,
             expiresAt: $this->expiresAt,

@@ -242,9 +242,10 @@ Messaging/
 
 | Класс | Роль |
 |-------|------|
-| `SymfonyFileDownloadUrlProvider` | Абсолютный URL скачивания (`FileDownloadUrlProviderInterface`, маршрут `files_download`) |
-| `LocalFileUploadTicketProvider` | Локальный presigned upload-тикет (`FileUploadTicketProviderInterface`): подписанный URL на `PUT /api/files/uploads/{id}` |
-| `FileUploadSignature` | HMAC-подпись локального upload-URL |
+| `LocalFileDownloadUrlProvider` | Абсолютный URL локального скачивания (`FileDownloadUrlProviderInterface`, маршрут `files_download`) |
+| `FileDownloadSignature` | HMAC-подпись локального download-URL (`FileDownloadSignatureVerifierInterface`) |
+| `LocalFileUploadTicketProvider` | Локальный upload-тикет (`FileUploadTicketProviderInterface`): подписанный URL на `PUT /api/files/uploads/{id}` |
+| `FileUploadSignature` | HMAC-подпись локального upload-URL (`FileUploadSignatureVerifierInterface`) |
 
 ### Notification
 

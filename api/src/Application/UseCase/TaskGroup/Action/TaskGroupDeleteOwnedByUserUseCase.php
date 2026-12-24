@@ -23,33 +23,21 @@ final readonly class TaskGroupDeleteOwnedByUserUseCase
 
     public function execute(string $userId): void
     {
-        $cursor = BatchUtils::FIRST_CURSOR;
-
-        while (true) {
-            /** @var string|null $nextCursor */
-            $nextCursor = $this->transactionManager->run(function () use ($userId, $cursor): ?string {
-                $taskGroups = $this->taskGroupRepository->listByOwnerIdBatch($userId, $cursor, $this->batchSize);
-
-                if ($taskGroups === []) {
-                    return null;
-                }
-
-                $lastId = null;
-
-                foreach ($taskGroups as $taskGroup) {
-                    $lastId = $taskGroup->id;
-                    $this->taskGroupLifecycleService->delete($taskGroup);
-                }
-
-                return $lastId;
-            });
-
-            if ($nextCursor === null) {
-                return;
-            }
-
-            $cursor = $nextCursor;
-            JitterUtils::pause($this->batchJitterMs);
-        }
+        BatchUtils::stream(
+            fetch: fn (string $cursor): array => $this->taskGroupRepository->listByOwnerIdBatch(
+                $userId,
+                $cursor,
+                $this->batchSize,
+            ),
+            cursorOf: static fn (array $batch): string => BatchUtils::last($batch)->id,
+            handle: function (array $batch): void {
+                $this->transactionManager->run(function () use ($batch): void {
+                    foreach ($batch as $taskGroup) {
+                        $this->taskGroupLifecycleService->delete($taskGroup);
+                    }
+                });
+                JitterUtils::pause($this->batchJitterMs);
+            },
+        );
     }
 }

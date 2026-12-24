@@ -7,7 +7,6 @@ namespace App\Presentation\Controller\File;
 use App\Application\Model\File\Action\FileUploadInitModel;
 use App\Application\UseCase\File\Action\FileUploadConfirmUseCase;
 use App\Application\UseCase\File\Action\FileUploadInitUseCase;
-use App\Application\UseCase\File\Action\FileUploadLocalReceiveUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,7 +19,6 @@ final class FileUploadController extends BaseController
 {
     public function __construct(
         private readonly FileUploadInitUseCase $initUpload,
-        private readonly FileUploadLocalReceiveUseCase $receiveLocalUpload,
         private readonly FileUploadConfirmUseCase $confirmUpload,
     ) {
     }
@@ -35,19 +33,6 @@ final class FileUploadController extends BaseController
         );
 
         return $this->json($ticket, Response::HTTP_CREATED);
-    }
-
-    #[Route('/{id}', name: 'local_upload', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['PUT'])]
-    public function localUpload(string $id, Request $request): JsonResponse
-    {
-        $this->receiveLocalUpload->execute(
-            uploadId: $id,
-            expiresAt: $request->query->has('exp') ? $request->query->getString('exp') : null,
-            signature: $request->query->has('sig') ? $request->query->getString('sig') : null,
-            contents: $request->getContent(true),
-        );
-
-        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/{id}/complete', name: 'complete', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['POST'])]

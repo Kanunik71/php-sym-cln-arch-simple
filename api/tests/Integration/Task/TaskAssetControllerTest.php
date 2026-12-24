@@ -64,6 +64,30 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testCreateAssetWithTooManyTaskIdsReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/tasks/'.$task->getId().'/assets',
+            [
+                ...(new AssetCreateModel(
+                    name: 'Laptop',
+                    price: new MoneyVo(999.99),
+                    type: AssetTypeEnum::Physical,
+                ))->toArray(),
+                'taskIds' => self::uniqueIds(AssetCreateModel::MAX_TASK_IDS + 1),
+            ],
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testAttachAssetReturnsNoContent(): void
     {
         $this->createAuthenticatedClient();
@@ -129,5 +153,16 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
     private function assertNoContentResponse(): void
     {
         $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+    }
+
+    /** @return list<string> */
+    private static function uniqueIds(int $count): array
+    {
+        $ids = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $ids[] = UidUtils::generateString();
+        }
+
+        return $ids;
     }
 }

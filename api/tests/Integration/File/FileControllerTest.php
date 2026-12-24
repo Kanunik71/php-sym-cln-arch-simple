@@ -21,15 +21,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class FileControllerTest extends AuthenticatedWebTestCase
 {
-    public function testFilesRequireAuthentication(): void
-    {
-        $client = $this->createClientAndResetDatabase();
-
-        $client->request('GET', '/api/files/00000000-0000-4000-8000-000000000001');
-
-        $this->assertSame(Response::HTTP_UNAUTHORIZED, $client->getResponse()->getStatusCode());
-    }
-
     public function testPresignedUploadFlow(): void
     {
         $this->createAuthenticatedClient();
@@ -38,7 +29,6 @@ final class FileControllerTest extends AuthenticatedWebTestCase
             originalName: 'photo.jpg',
             sizeBytes: strlen($bytes),
             mimeType: 'image/jpeg',
-            checksumSha256: hash('sha256', $bytes),
         );
 
         self::assertSame('tmp/'.$ticket->uploadId, $ticket->key);
@@ -186,7 +176,6 @@ final class FileControllerTest extends AuthenticatedWebTestCase
         string $originalName,
         int $sizeBytes,
         string $mimeType,
-        ?string $checksumSha256 = null,
     ): FileUploadTicketModel {
         $this->requestJson(
             $this->client,
@@ -196,7 +185,6 @@ final class FileControllerTest extends AuthenticatedWebTestCase
                 'originalName' => $originalName,
                 'sizeBytes' => $sizeBytes,
                 'mimeType' => $mimeType,
-                'checksumSha256' => $checksumSha256,
             ],
             server: $this->demoAuthorizedServer(),
         );

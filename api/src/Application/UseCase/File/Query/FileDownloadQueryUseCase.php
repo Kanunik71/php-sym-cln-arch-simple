@@ -7,14 +7,14 @@ namespace App\Application\UseCase\File\Query;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\Read\DownloadFileModel;
-use App\Application\Port\File\FileDownloadUrlProviderInterface;
+use App\Application\Port\File\FileDownloadSignatureVerifierInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
 
 final readonly class FileDownloadQueryUseCase
 {
     public function __construct(
-        private FileDownloadUrlProviderInterface $downloadUrls,
+        private FileDownloadSignatureVerifierInterface $signatureVerifier,
         private FileRepositoryInterface $fileRepository,
         private FileStorageInterface $fileStorage,
     ) {
@@ -22,7 +22,7 @@ final readonly class FileDownloadQueryUseCase
 
     public function execute(string $fileId, ?string $expiresAt, ?string $signature): DownloadFileModel
     {
-        if (!$this->downloadUrls->matches($fileId, $expiresAt, $signature)) {
+        if (!$this->signatureVerifier->matches($fileId, $expiresAt, $signature)) {
             throw UnauthorizedFileAccessException::invalidSignature($fileId);
         }
 

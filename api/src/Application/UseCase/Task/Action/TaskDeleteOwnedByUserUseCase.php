@@ -25,40 +25,29 @@ final readonly class TaskDeleteOwnedByUserUseCase
 
     public function execute(string $userId): void
     {
-        $cursor = BatchUtils::FIRST_CURSOR;
+        BatchUtils::stream(
+            fetch: fn (string $cursor): array => $this->taskRepository->listOwnedTaskIdsBatch(
+                $userId,
+                $cursor,
+                $this->batchSize,
+            ),
+            cursorOf: static fn (array $batch): string => BatchUtils::last($batch),
+            handle: function (array $batch): void {
+                $this->transactionManager->run(function () use ($batch): void {
+                    $lockedById = $this->taskLock->lockForUpdateByIds($batch);
 
-        while (true) {
-            /** @var string|null $nextCursor */
-            $nextCursor = $this->transactionManager->run(function () use ($userId, $cursor): ?string {
-                $taskIds = $this->taskRepository->listOwnedTaskIdsBatch($userId, $cursor, $this->batchSize);
+                    foreach ($batch as $taskId) {
+                        $lockedTask = $lockedById[$taskId] ?? null;
 
-                if ($taskIds === []) {
-                    return null;
-                }
+                        if ($lockedTask === null) {
+                            continue;
+                        }
 
-                $lockedById = $this->taskLock->lockForUpdateByIds($taskIds);
-                $lastId = null;
-
-                foreach ($taskIds as $taskId) {
-                    $lastId = $taskId;
-                    $lockedTask = $lockedById[$taskId] ?? null;
-
-                    if ($lockedTask === null) {
-                        continue;
+                        $this->taskLifecycleService->delete($lockedTask);
                     }
-
-                    $this->taskLifecycleService->delete($lockedTask);
-                }
-
-                return $lastId;
-            });
-
-            if ($nextCursor === null) {
-                return;
-            }
-
-            $cursor = $nextCursor;
-            JitterUtils::pause($this->batchJitterMs);
-        }
+                });
+                JitterUtils::pause($this->batchJitterMs);
+            },
+        );
     }
 }

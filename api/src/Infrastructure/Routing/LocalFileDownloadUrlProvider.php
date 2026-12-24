@@ -7,7 +7,7 @@ namespace App\Infrastructure\Routing;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final readonly class SymfonyFileDownloadUrlProvider implements FileDownloadUrlProviderInterface
+final readonly class LocalFileDownloadUrlProvider implements FileDownloadUrlProviderInterface
 {
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
@@ -34,10 +34,5 @@ final readonly class SymfonyFileDownloadUrlProvider implements FileDownloadUrlPr
     public function buildDownloadUrlOrNull(?string $fileId): ?string
     {
         return $fileId !== null ? $this->buildDownloadUrl($fileId) : null;
-    }
-
-    public function matches(string $fileId, ?string $expiresAt, ?string $signature): bool
-    {
-        return $this->signature->matches($fileId, $expiresAt, $signature);
     }
 }

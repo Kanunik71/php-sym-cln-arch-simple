@@ -129,12 +129,6 @@ final readonly class FileUploadConfirmUseCase
             throw new ValidationException($uploadError);
         }
 
-        if ($upload->checksumSha256 !== null) {
-            if ($stat->checksumSha256 === null || !hash_equals($upload->checksumSha256, strtolower($stat->checksumSha256))) {
-                throw new ValidationException('Uploaded file checksum mismatch.');
-            }
-        }
-
         $this->fileStorage->move($upload->stagingKey, FileModel::storageKey($upload->id));
     }
 

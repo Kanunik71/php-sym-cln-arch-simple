@@ -30,7 +30,6 @@ class FileUploadEntity
     public const COLUMN_ORIGINAL_NAME = 'original_name';
     public const COLUMN_MIME_TYPE = 'mime_type';
     public const COLUMN_SIZE_BYTES = 'size_bytes';
-    public const COLUMN_CHECKSUM_SHA256 = 'checksum_sha256';
     public const COLUMN_STAGING_KEY = 'staging_key';
     public const COLUMN_STATUS = 'status';
     public const COLUMN_EXPIRES_AT = 'expires_at';
@@ -57,9 +56,6 @@ class FileUploadEntity
 
     #[ORM\Column(name: self::COLUMN_SIZE_BYTES, type: 'integer')]
     private int $sizeBytes = 0;
-
-    #[ORM\Column(name: self::COLUMN_CHECKSUM_SHA256, length: 64, nullable: true)]
-    private ?string $checksumSha256 = null;
 
     #[ORM\Column(name: self::COLUMN_STAGING_KEY, length: FileModel::STORAGE_KEY_MAX_LENGTH, unique: true)]
     private string $stagingKey = '';
@@ -147,18 +143,6 @@ class FileUploadEntity
     public function setSizeBytes(int $sizeBytes): self
     {
         $this->sizeBytes = $sizeBytes;
-
-        return $this;
-    }
-
-    public function getChecksumSha256(): ?string
-    {
-        return $this->checksumSha256;
-    }
-
-    public function setChecksumSha256(?string $checksumSha256): self
-    {
-        $this->checksumSha256 = $checksumSha256;
 
         return $this;
     }
