@@ -240,11 +240,6 @@ services:
             $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
-    App\Application\UseCase\Notification\Action\NotificationPreferenceDeleteOwnedByUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
     App\Application\Port\TaskGroup\TaskGroupMutexInterface:
         alias: App\Infrastructure\Mutex\TaskGroupMutex
 

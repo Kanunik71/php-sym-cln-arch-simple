@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\Notification\Query;
 
+use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
 use App\Application\Mapper\Notification\NotificationPreferenceViewModelMapper;
-use App\Application\Model\Notification\NotificationPreferenceModel;
 use App\Application\Model\Notification\Read\NotificationPreferenceViewModel;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 
@@ -19,11 +19,9 @@ final readonly class NotificationQueryUseCase
     /** @return list<NotificationPreferenceViewModel> */
     public function execute(string $currentUserId): array
     {
-        return NotificationPreferenceViewModelMapper::fromModelList(
-            NotificationPreferenceModel::resolve(
-                $currentUserId,
-                $this->preferenceRepository->listByOwnerId($currentUserId),
-            ),
-        );
+        $preferences = $this->preferenceRepository->findByOwnerId($currentUserId)
+            ?? throw NotificationPreferencesNotFoundException::afterGet($currentUserId);
+
+        return NotificationPreferenceViewModelMapper::fromModelList($preferences->resolved());
     }
 }

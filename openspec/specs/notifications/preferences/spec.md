@@ -7,16 +7,16 @@
 ## Requirements
 
 ### Requirement: Чтение настроек
-The API SHALL возвращать `GET /api/users/me/notification-preferences` как каталог типов с учётом переопределений в БД; пункт без строки — дефолт каталога (`user_updated` включён, каналы email и sms).
+The API SHALL возвращать `GET /api/users/me/notification-preferences` как каталог типов с учётом сохранённого снимка настроек пользователя; тип, отсутствующий в снимке, получает дефолт каталога (`user_updated` включён, каналы email и sms).
 
 #### Scenario: Чтение настроек
-- **GIVEN** пользователь без строки переопределения
+- **GIVEN** пользователь сохранённых настроек не менял
 - **WHEN** `GET /api/users/me/notification-preferences`
 - **THEN** `200`, каталог; `user_updated` — enabled, `[email, sms]`
 - **Covers:** `tests/Integration/Notification/NotificationPreferenceControllerTest::testGetPreferencesReturnsOk`
 
 ### Requirement: Обновление переопределений
-The API SHALL принимать `PUT /api/users/me/notification-preferences` (`preferences[]`: `type`, `enabled`, `channels` ⊆ `{email, sms}`, пустой список каналов допустим), перезаписывая только присланные пункты и создавая отсутствующие строки; неприсланные пункты каталога не меняются; ответ — каталог с переопределениями (`{type, enabled, channels}`; `id`/`ownerId` не возвращаются). Повтор одного типа в запросе не отклоняется — применяется последнее вхождение.
+The API SHALL принимать `PUT /api/users/me/notification-preferences` (`preferences[]`: `type`, `enabled`, `channels` ⊆ `{email, sms}`, пустой список каналов допустим), обновляя только присланные пункты сохранённого снимка и дозаполняя отсутствующие типы дефолтами каталога; строку БД не создаёт, неприсланные пункты каталога не меняются. Ответ — каталог (`{type, enabled, channels}`; `id`/`ownerId` не возвращаются). Повтор типа в запросе не отклоняется — применяется последнее вхождение.
 
 #### Scenario: Обновление переопределения
 - **GIVEN** пользователь присылает `{"preferences":[{"type":"user_updated","enabled":false,"channels":["email"]}]}`
@@ -25,10 +25,16 @@ The API SHALL принимать `PUT /api/users/me/notification-preferences` (`
 - **Covers:** `testUpdatePreferencesReturnsOk`, `NotificationUpdateUseCaseTest::testUpdatesPreferences`
 
 #### Scenario: Создание строки при отсутствии
-- **GIVEN** записи для типа нет
+- **GIVEN** снимок настроек не содержит `user_updated` (тип добавлен после регистрации)
 - **WHEN** `PUT` с `user_updated`
-- **THEN** `200`, строка создана и заменяет дефолт каталога, остальные пункты не меняются
-- **Covers:** `NotificationUpdateUseCaseTest::testCreatesOverrideWhenPreferenceMissing`
+- **THEN** `200`, значение типа сохранено в снимке (новая строка БД не создаётся); остальные отсутствующие настраиваемые типы каталога дозаполнены дефолтами
+- **Covers:** `NotificationUpdateUseCaseTest::testFillsMissingTypesWithCatalogDefaults`
+
+#### Scenario: Неприсланные типы не меняются
+- **GIVEN** у пользователя сохранено `user_updated` с `enabled = false`, каналы `[email]`
+- **WHEN** `PUT` с пустым `preferences: []`
+- **THEN** `200`, `user_updated` остаётся `enabled = false`, каналы `[email]`
+- **Covers:** `NotificationUpdateUseCaseTest::testKeepsUnsentPreferences`
 
 #### Scenario: Повтор типа в запросе
 - **GIVEN** запрос содержит два пункта с одним и тем же `type`
@@ -45,8 +51,45 @@ The API SHALL отклонять `PUT` с транзакционным типо�
 - **THEN** `422 VALIDATION_ERROR`
 - **Covers:** `testUpdatePreferencesRejectsTransactionalType`, `NotificationUpdateUseCaseTest::testThrowsWhenTypeIsTransactional`
 
+### Requirement: Нормализация каналов настроек
+The API SHALL возвращать `channels` в ответе `GET`/`PUT /api/users/me/notification-preferences` без дублей в фиксированном порядке `email`, `sms` независимо от порядка и повторов во входном списке.
+
+#### Scenario: Повтор и порядок каналов
+- **GIVEN** клиент присылает `channels: ["sms", "email", "sms"]`
+- **WHEN** `PUT /api/users/me/notification-preferences`
+- **THEN** `200`, в ответе `channels` — `["email", "sms"]`
+- **Covers:** `NotificationUpdateUseCaseTest::testNormalizesChannels`
+
+### Requirement: Нарушение инварианта снимка настроек
+The API SHALL отвечать `500` при отсутствии строки настроек у существующего пользователя (`codeId = NOTIFICATION_PREFERENCES_NOT_FOUND`; в prod `codeId = VALIDATION_ERROR` по [errors](../../errors/spec.md)) и при снимке, не соответствующем формату (`500`, в prod `codeId = VALIDATION_ERROR`); пустой снимок `{}` валиден и даёт дефолты каталога.
+
+#### Scenario: Отсутствует строка настроек при чтении
+- **GIVEN** у существующего пользователя нет строки настроек
+- **WHEN** `GET /api/users/me/notification-preferences`
+- **THEN** `500` (в debug `codeId = NOTIFICATION_PREFERENCES_NOT_FOUND`, в prod `codeId = VALIDATION_ERROR`)
+- **Covers:** `NotificationQueryUseCaseTest::testThrowsWhenSnapshotMissing`, `tests/Integration/Notification/NotificationPreferenceControllerTest::testGetPreferencesReturnsInternalErrorWhenSnapshotMissing`
+
+#### Scenario: Отсутствует строка настроек при обновлении
+- **GIVEN** у существующего пользователя нет строки настроек
+- **WHEN** `PUT /api/users/me/notification-preferences`
+- **THEN** `500` (в debug `codeId = NOTIFICATION_PREFERENCES_NOT_FOUND`), строка не создаётся
+- **Covers:** `NotificationUpdateUseCaseTest::testThrowsWhenSnapshotMissing`
+
+#### Scenario: Некорректная форма снимка
+- **GIVEN** сохранённый снимок не соответствует формату (например, `enabled` не булево или неизвестный канал)
+- **WHEN** `GET /api/users/me/notification-preferences`
+- **THEN** `500` (в prod `codeId = VALIDATION_ERROR`)
+- **Covers:** `NotificationQueryUseCaseTest::testThrowsOnMalformedSnapshot`
+
+#### Scenario: Пустой снимок валиден
+- **GIVEN** сохранённый снимок настроек — `{}`
+- **WHEN** `GET /api/users/me/notification-preferences`
+- **THEN** `200`, `user_updated` — включён, каналы `[email, sms]`
+- **Covers:** `NotificationQueryUseCaseTest::testReturnsCatalogDefaultWhenTypeMissingFromSnapshot`
+
 ## Notes
 
 - Типы, каналы и каталог дефолтов — в [notifications](../spec.md); отправка — в [delivery](../delivery/spec.md).
-- Реализация: `PUT` сохраняет присланные пункты в одной транзакции (`TransactionManagerInterface::run`).
-- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.
+- Реализация: `GET` читает строку настроек по `user_id` (`NotificationPreferenceRepositoryInterface::findByOwnerId`) и отдаёт `NotificationPreferencesModel::resolved()` — сохранённые значения поверх дефолтов каталога; пустой снимок `{}` валиден. Нет строки у существующего пользователя — `NotificationPreferencesNotFoundException::afterGet` (`500`, `NOTIFICATION_PREFERENCES_NOT_FOUND`; в prod маскируется в `VALIDATION_ERROR`); снимок не по формату — `LogicException` (`500`).
+- Реализация: `PUT` в одной транзакции (`TransactionManagerInterface::run`) вызывает `merge($ownerId, defaults, updates)` — одну raw-SQL инструкцию `UPDATE … SET preferences = (CAST(:defaults AS jsonb) || preferences) || CAST(:updates AS jsonb), updated_at = :now WHERE user_id = :ownerId RETURNING id`; строка БД не создаётся (`merge() === null` → `NOTIFICATION_PREFERENCES_NOT_FOUND`), поля `preferences[]` валидируются `UpdateNotificationPreferencesPolicy` (transactional-тип → `422 VALIDATION_ERROR`), повтор типа — последнее вхождение. Каналы нормализуются в `NotificationPreferenceModel` (без дублей, `email → sms`).
+- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Model/Notification/**`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/src/Infrastructure/Persistence/Doctrine/Repository/DoctrineNotificationPreferenceRepository.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.

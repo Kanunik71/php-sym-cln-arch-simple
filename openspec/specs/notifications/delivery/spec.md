@@ -22,7 +22,7 @@ The API SHALL по событию `UserRegisteredEvent` (публикуется 
 - **Covers:** `tests/Infrastructure/Messaging/User/Handler/UserMessageHandlerTest::testRepeatedDeliverySendsAgain`
 
 ### Requirement: Оп-ин отправка с уважением настроек и телефона
-The API SHALL по событию `UserUpdatedEvent` (публикуется после успешного `PUT` профиля) отправлять уведомление `user_updated` по эффективным настройкам: `enabled=false` → ничего; каналы берутся из строки переопределения или дефолта каталога; SMS опускается при отсутствии телефона (warning в лог), email остаётся. При `DELETE` аккаунта событие не публикуется.
+The API SHALL по событию `UserUpdatedEvent` (публикуется после успешного `PUT` профиля) отправлять уведомление `user_updated` по эффективным настройкам: `enabled=false` → ничего; каналы берутся из сохранённого снимка настроек, а для типа, отсутствующего в снимке, — из дефолта каталога; SMS опускается при отсутствии телефона (warning в лог), email остаётся. При `DELETE` аккаунта событие не публикуется.
 
 #### Scenario: Отправка с телефоном
 - **GIVEN** `user_updated` включён, у пользователя есть телефон
@@ -42,14 +42,31 @@ The API SHALL по событию `UserUpdatedEvent` (публикуется п�
 - **THEN** только email; SMS пропущен с warning в логах
 - **Covers:** `testUserUpdatedRespectsPreferencesAndSkipsSmsWithoutPhone`
 
-#### Scenario: Тип отключён
-- **GIVEN** для `user_updated` задан `enabled=false`
+#### Scenario: Тип отсутствует в снимке
+- **GIVEN** сохранённый снимок настроек не содержит `user_updated` (тип добавлен после регистрации), у пользователя есть телефон
 - **WHEN** обработан `UserUpdatedEvent`
-- **THEN** уведомление не отправлено
+- **THEN** отправлены email и SMS по дефолту каталога
+- **Covers:** `NotificationServiceTest::testUserUpdatedUsesCatalogDefaultWhenKeyMissing`
+
+### Requirement: Нарушение инварианта снимка при оп-ин отправке
+The API SHALL при обработке `UserUpdatedEvent` для существующего пользователя без строки настроек не отправлять уведомление и завершаться ошибкой `NOTIFICATION_PREFERENCES_NOT_FOUND` (обработчик падает — retry/failed по [async](../../async/spec.md)); пустой снимок `{}` валиден и даёт дефолты каталога. Транзакционный `user_registered` отправляется всегда и снимок не читает.
+
+#### Scenario: Снимок настроек отсутствует
+- **GIVEN** пользователь существует, но строки настроек у него нет
+- **WHEN** обработан `UserUpdatedEvent`
+- **THEN** уведомление не отправлено, обработчик завершается ошибкой `NOTIFICATION_PREFERENCES_NOT_FOUND`
+- **Covers:** `NotificationServiceTest::testThrowsWhenSnapshotMissing`
+
+#### Scenario: Транзакционная отправка без снимка
+- **GIVEN** пользователь существует, но строки настроек у него нет
+- **WHEN** обработан `UserRegisteredEvent`
+- **THEN** email-уведомление `user_registered` отправлено
+- **Covers:** `NotificationServiceTest::testUserRegisteredAlwaysSendsEmail`
 
 ## Notes
 
 - Типы, каналы и каталог дефолтов — в [notifications](../spec.md); настройки пользователя — в [preferences](../preferences/spec.md); асинхронность и retry — в [async](../../async/spec.md).
+- Реализация: эффективные настройки — `NotificationPreferenceRepositoryInterface::findByOwnerId` + `NotificationPreferencesModel::preferenceFor($type)` (сохранённый ключ важнее дефолта каталога; отсутствующий/удалённый ключ — дефолт каталога/игнор; пустой снимок `{}` валиден); для transactional `user_registered` снимок не читается — email отправляется всегда. Нет строки настроек у существующего пользователя — `NotificationPreferencesNotFoundException::afterGet` (`NOTIFICATION_PREFERENCES_NOT_FOUND`), обработчик падает и сообщение уходит в retry/failed по `async`; битая форма снимка — `LogicException` (`500`).
 - Реализация: SMS отправляется заглушкой — сообщение пишется в лог вместо вызова провайдера.
 - Реализация: письма отправляются в HTML без text-альтернативы.
-- Источники: `api/src/Application/Service/Notification/Lifecycle/NotificationService.php`, `api/src/Infrastructure/Messaging/User/Handler/UserRegisteredMessageHandler.php`, `api/src/Infrastructure/Messaging/User/Handler/UserUpdatedMessageHandler.php`, `api/tests/Application/Service/Notification/Lifecycle/NotificationServiceTest.php`.
+- Источники: `api/src/Application/Service/Notification/Lifecycle/NotificationService.php`, `api/src/Application/Model/Notification/**`, `api/src/Application/Exception/Notification/**`, `api/src/Infrastructure/Messaging/User/Handler/UserRegisteredMessageHandler.php`, `api/src/Infrastructure/Messaging/User/Handler/UserUpdatedMessageHandler.php`, `api/tests/Application/Service/Notification/Lifecycle/NotificationServiceTest.php`, `api/tests/Infrastructure/Messaging/User/Handler/UserMessageHandlerTest.php`.

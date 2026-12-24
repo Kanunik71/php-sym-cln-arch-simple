@@ -36,6 +36,26 @@ final class ArrayUtils
     }
 
     /**
+     * @template T
+     * @template TKey of array-key
+     *
+     * @param array<T>          $items
+     * @param callable(T): TKey $keyOf
+     *
+     * @return array<TKey, T>
+     */
+    public static function keyBy(array $items, callable $keyOf): array
+    {
+        $keyed = [];
+
+        foreach ($items as $item) {
+            $keyed[$keyOf($item)] = $item;
+        }
+
+        return $keyed;
+    }
+
+    /**
      * @template T of IdentifiableInterface
      *
      * @param list<T> $entities
@@ -44,13 +64,10 @@ final class ArrayUtils
      */
     public static function keyById(array $entities): array
     {
-        $byId = [];
-
-        foreach ($entities as $entity) {
-            $byId[$entity->getId()] = $entity;
-        }
-
-        return $byId;
+        return self::keyBy(
+            $entities,
+            static fn (IdentifiableInterface $entity): string => $entity->getId(),
+        );
     }
 
     /**

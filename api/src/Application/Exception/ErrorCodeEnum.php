@@ -20,5 +20,6 @@ enum ErrorCodeEnum: string
     case UnauthorizedFileAccess = 'UNAUTHORIZED_FILE_ACCESS';
     case TaskGroupNotFound = 'TASK_GROUP_NOT_FOUND';
     case UnauthorizedTaskGroupAccess = 'UNAUTHORIZED_TASK_GROUP_ACCESS';
+    case NotificationPreferencesNotFound = 'NOTIFICATION_PREFERENCES_NOT_FOUND';
     case ValidationError = 'VALIDATION_ERROR';
 }

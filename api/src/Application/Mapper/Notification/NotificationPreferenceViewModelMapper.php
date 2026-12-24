@@ -14,7 +14,7 @@ final class NotificationPreferenceViewModelMapper
         return new NotificationPreferenceViewModel(
             type: $preference->type,
             enabled: $preference->enabled,
-            channels: $preference->getChannels(),
+            channels: $preference->channels,
         );
     }
 

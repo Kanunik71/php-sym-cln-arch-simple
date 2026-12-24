@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\Notification\Action;
 
+use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
 use App\Application\Exception\ValidationException;
 use App\Application\Mapper\Notification\NotificationPreferenceViewModelMapper;
 use App\Application\Model\Notification\Action\UpdateNotificationPreferencesModel;
 use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Model\Notification\Read\NotificationPreferenceViewModel;
 use App\Application\Policy\Notification\UpdateNotificationPreferencesPolicy;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
@@ -30,38 +32,25 @@ final readonly class NotificationUpdateUseCase
             throw new ValidationException($error);
         }
 
-        $existingByType = [];
+        $updates = [];
 
-        foreach ($this->preferenceRepository->listByOwnerId($currentUserId) as $preference) {
-            $existingByType[$preference->type->value] = $preference;
+        foreach ($model->preferences as $item) {
+            // A repeated type keeps the last entry.
+            $updates[$item->type->value] = new NotificationPreferenceModel(
+                type: $item->type,
+                enabled: $item->enabled,
+                channels: $item->channels,
+            );
         }
 
         $preferences = $this->transactionManager->run(
-            function () use ($model, $currentUserId, $existingByType): array {
-                foreach ($model->preferences as $item) {
-                    $existing = $existingByType[$item->type->value]
-                        ?? NotificationPreferenceModel::defaultFor($currentUserId, $item->type);
-
-                    $updated = $existing->update(
-                        enabled: $item->enabled,
-                        channels: $item->channels,
-                    );
-
-                    // A repeated type must reuse the same row, not insert a second one.
-                    $existingByType[$item->type->value] = $updated;
-
-                    $this->preferenceRepository->save($updated);
-                }
-
-                return array_values($existingByType);
-            },
-        );
-
-        return NotificationPreferenceViewModelMapper::fromModelList(
-            NotificationPreferenceModel::resolve(
+            fn (): NotificationPreferencesModel => $this->preferenceRepository->merge(
                 $currentUserId,
-                $preferences,
-            ),
+                NotificationPreferenceModel::defaults(),
+                array_values($updates),
+            ) ?? throw NotificationPreferencesNotFoundException::afterGet($currentUserId),
         );
+
+        return NotificationPreferenceViewModelMapper::fromModelList($preferences->resolved());
     }
 }

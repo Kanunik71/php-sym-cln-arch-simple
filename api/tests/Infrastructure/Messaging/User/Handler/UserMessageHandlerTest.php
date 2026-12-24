@@ -8,6 +8,8 @@ use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Event\User\UserRegisteredEvent;
 use App\Application\Event\User\UserUpdatedEvent;
+use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Port\Notification\MailerInterface;
 use App\Application\Port\Notification\NotificationTemplateRendererInterface;
 use App\Application\Port\Notification\SmsSenderInterface;
@@ -28,7 +30,6 @@ final class UserMessageHandlerTest extends DatabaseTestCase
     {
         $user = $this->bed->createUser(
             email: 'john@example.com',
-            withDefaultNotificationPreferences: false,
         );
         $mailer = new RecordingMailer();
 
@@ -45,7 +46,6 @@ final class UserMessageHandlerTest extends DatabaseTestCase
     {
         $user = $this->bed->createUser(
             email: 'john@example.com',
-            withDefaultNotificationPreferences: false,
         );
         $mailer = new RecordingMailer();
 
@@ -73,12 +73,15 @@ final class UserMessageHandlerTest extends DatabaseTestCase
     public function testUpdatedHandlerSkipsNotificationWhenTypeDisabled(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
-        $preference = $this->bed->findNotificationPreference($user->getId(), NotificationTypeEnum::UserUpdated);
-        $this->assertNotNull($preference);
-        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->save($preference->update(
-            enabled: false,
-            channels: [NotificationChannelEnum::Email],
-        )));
+        $stored = $this->bed->findNotificationPreferences($user->getId());
+        $this->assertNotNull($stored);
+        $this->bed->run(fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save(
+            $stored->withPreference(new NotificationPreferenceModel(
+                type: NotificationTypeEnum::UserUpdated,
+                enabled: false,
+                channels: [NotificationChannelEnum::Email],
+            )),
+        ));
         $mailer = new RecordingMailer();
 
         $this->createHandler(UserUpdatedMessageHandler::class, $mailer)->__invoke(

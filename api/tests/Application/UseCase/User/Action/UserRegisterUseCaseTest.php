@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\User\Action;
 
+use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Event\User\UserRegisteredEvent;
 use App\Application\Exception\User\UserAlreadyExistsException;
@@ -40,9 +41,12 @@ final class UserRegisterUseCaseTest extends DatabaseTestCase
         $this->assertSame('+79001234567', $result->phone);
         $this->assertTrue($this->bed->userExistsByEmail('john@example.com'));
 
-        $this->assertNull(
-            $this->bed->findNotificationPreference($result->id, NotificationTypeEnum::UserUpdated),
-        );
+        $preferences = $this->bed->findNotificationPreferences($result->id);
+        $this->assertNotNull($preferences);
+        $this->assertArrayHasKey(NotificationTypeEnum::UserUpdated->value, $preferences->preferences);
+        $stored = $preferences->preferences[NotificationTypeEnum::UserUpdated->value];
+        $this->assertTrue($stored->enabled);
+        $this->assertSame([NotificationChannelEnum::Email, NotificationChannelEnum::Sms], $stored->channels);
 
         $this->bed->relayOutbox();
 

@@ -6,7 +6,7 @@ namespace App\Application\Service\Notification\Lifecycle;
 
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
-use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\Notification\MailerInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
@@ -74,16 +74,18 @@ final readonly class NotificationService
             return [NotificationChannelEnum::Email];
         }
 
-        $preference = $this->preferenceRepository->findByOwnerIdAndType($user->getId(), $type)
-            ?? NotificationPreferenceModel::defaultFor($user->getId(), $type);
+        $preferences = $this->preferenceRepository->findByOwnerId($user->getId())
+            ?? throw NotificationPreferencesNotFoundException::afterGet($user->getId());
 
-        if (!$preference->isEnabled()) {
+        $preference = $preferences->preferenceFor($type);
+
+        if (!$preference->enabled) {
             return [];
         }
 
         $channels = [];
 
-        foreach ($preference->getChannels() as $channel) {
+        foreach ($preference->channels as $channel) {
             if ($channel === NotificationChannelEnum::Sms && $user->getPhone() === null) {
                 $this->logger->warning('Skipping SMS notification: user has no phone.', [
                     'userId' => $user->getId(),

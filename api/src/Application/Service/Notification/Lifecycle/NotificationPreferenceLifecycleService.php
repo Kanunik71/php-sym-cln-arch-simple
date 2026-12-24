@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Service\Notification\Lifecycle;
 
-use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 
 final readonly class NotificationPreferenceLifecycleService
@@ -14,8 +14,13 @@ final readonly class NotificationPreferenceLifecycleService
     ) {
     }
 
-    public function delete(NotificationPreferenceModel $preference): void
+    public function createDefaults(string $ownerId): void
     {
-        $this->preferenceRepository->delete($preference);
+        $this->preferenceRepository->save(NotificationPreferencesModel::default($ownerId));
+    }
+
+    public function deleteByOwnerId(string $ownerId): void
+    {
+        $this->preferenceRepository->deleteByOwnerId($ownerId);
     }
 }

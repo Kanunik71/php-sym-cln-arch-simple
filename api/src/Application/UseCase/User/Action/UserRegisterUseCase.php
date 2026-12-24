@@ -15,6 +15,7 @@ use App\Application\Policy\User\RegisterUserPolicy;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
+use App\Application\Service\Notification\Lifecycle\NotificationPreferenceLifecycleService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 
 final readonly class UserRegisterUseCase
@@ -25,6 +26,7 @@ final readonly class UserRegisterUseCase
         private UserRepositoryInterface $userRepository,
         private PasswordHasherInterface $passwordHasher,
         private UserLifecycleService $userLifecycleService,
+        private NotificationPreferenceLifecycleService $notificationPreferenceLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -53,6 +55,7 @@ final readonly class UserRegisterUseCase
             function () use ($user): UserModel {
                 $saved = $this->userRepository->save($user);
                 $this->userLifecycleService->afterUserPersisted($saved, created: true);
+                $this->notificationPreferenceLifecycleService->createDefaults($saved->getId());
 
                 return $saved;
             },

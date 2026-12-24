@@ -6,6 +6,9 @@ namespace App\Tests\Application\Service\Notification\Lifecycle;
 
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
+use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
+use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Port\Notification\MailerInterface;
 use App\Application\Port\Notification\NotificationTemplateRendererInterface;
 use App\Application\Port\Notification\SmsSenderInterface;
@@ -19,7 +22,8 @@ final class NotificationServiceTest extends DatabaseTestCase
 {
     public function testUserRegisteredAlwaysSendsEmail(): void
     {
-        $user = $this->bed->createUser(email: 'john@example.com', withDefaultNotificationPreferences: false);
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->deleteByOwnerId($user->getId()));
         $mailer = new RecordingMailer();
         $sms = new RecordingSmsSender();
 
@@ -56,13 +60,23 @@ final class NotificationServiceTest extends DatabaseTestCase
         $this->assertSame('+79001234567', $sms->sent[0]['to']);
     }
 
-    public function testUserUpdatedUsesCatalogDefaultWhenUnset(): void
+    public function testUserUpdatedUsesCatalogDefaultWhenKeyMissing(): void
     {
         $user = $this->bed->createUser(
             email: 'john@example.com',
             phone: '+79001234567',
-            withDefaultNotificationPreferences: false,
         );
+        $stored = $this->bed->findNotificationPreferences($user->getId());
+        $this->assertNotNull($stored);
+        $this->bed->run(fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save(
+            new NotificationPreferencesModel(
+                id: $stored->id,
+                ownerId: $stored->ownerId,
+                preferences: [],
+                createdAt: $stored->createdAt,
+                updatedAt: $stored->updatedAt,
+            ),
+        ));
         $mailer = new RecordingMailer();
         $sms = new RecordingSmsSender();
 
@@ -76,12 +90,15 @@ final class NotificationServiceTest extends DatabaseTestCase
     public function testUserUpdatedSkipsWhenDisabled(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com', phone: '+79001234567');
-        $preference = $this->bed->findNotificationPreference($user->getId(), NotificationTypeEnum::UserUpdated);
-        $this->assertNotNull($preference);
-        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->save($preference->update(
-            enabled: false,
-            channels: [NotificationChannelEnum::Email, NotificationChannelEnum::Sms],
-        )));
+        $stored = $this->bed->findNotificationPreferences($user->getId());
+        $this->assertNotNull($stored);
+        $this->bed->run(fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save(
+            $stored->withPreference(new NotificationPreferenceModel(
+                type: NotificationTypeEnum::UserUpdated,
+                enabled: false,
+                channels: [NotificationChannelEnum::Email, NotificationChannelEnum::Sms],
+            )),
+        ));
 
         $mailer = new RecordingMailer();
         $sms = new RecordingSmsSender();
@@ -90,6 +107,17 @@ final class NotificationServiceTest extends DatabaseTestCase
 
         $this->assertSame([], $mailer->sent);
         $this->assertSame([], $sms->sent);
+    }
+
+    public function testThrowsWhenSnapshotMissing(): void
+    {
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->deleteByOwnerId($user->getId()));
+
+        $this->expectException(NotificationPreferencesNotFoundException::class);
+
+        $this->createService(new RecordingMailer(), new RecordingSmsSender())
+            ->notify($user->getId(), NotificationTypeEnum::UserUpdated);
     }
 
     public function testUnknownUserSkipsNotification(): void

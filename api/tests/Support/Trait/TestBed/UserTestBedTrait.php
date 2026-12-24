@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Trait\TestBed;
 
-use App\Application\Enum\Notification\NotificationTypeEnum;
-use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\User\UserRepositoryInterface;
@@ -37,7 +36,6 @@ trait UserTestBedTrait
         ?string $passwordHash = null,
         ?DateTimeImmutable $createdAt = null,
         ?string $phone = null,
-        bool $withDefaultNotificationPreferences = true,
     ): UserModel {
         $now = $createdAt ?? new DateTimeImmutable();
         $user = new UserModel(
@@ -54,11 +52,9 @@ trait UserTestBedTrait
 
         $saved = $this->run(fn (): UserModel => $this->users->save($user));
 
-        if ($withDefaultNotificationPreferences) {
-            $this->run(fn (): NotificationPreferenceModel => $this->notificationPreferences->save(
-                NotificationPreferenceModel::createDefaultUserUpdated($saved->getId()),
-            ));
-        }
+        $this->run(fn (): NotificationPreferencesModel => $this->notificationPreferences->save(
+            NotificationPreferencesModel::default($saved->getId()),
+        ));
 
         return $saved;
     }
@@ -73,8 +69,8 @@ trait UserTestBedTrait
         return $this->users->findById($id);
     }
 
-    public function findNotificationPreference(string $ownerId, NotificationTypeEnum $type): ?NotificationPreferenceModel
+    public function findNotificationPreferences(string $ownerId): ?NotificationPreferencesModel
     {
-        return $this->notificationPreferences->findByOwnerIdAndType($ownerId, $type);
+        return $this->notificationPreferences->findByOwnerId($ownerId);
     }
 }

@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace App\Application\Port\Notification;
 
-use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Model\Notification\NotificationPreferenceModel;
+use App\Application\Model\Notification\NotificationPreferencesModel;
 
 interface NotificationPreferenceRepositoryInterface
 {
-    public function save(NotificationPreferenceModel $preference): NotificationPreferenceModel;
+    public function save(NotificationPreferencesModel $preferences): NotificationPreferencesModel;
 
-    public function findByOwnerIdAndType(string $ownerId, NotificationTypeEnum $type): ?NotificationPreferenceModel;
-
-    /** @return list<NotificationPreferenceModel> */
-    public function listByOwnerId(string $ownerId): array;
+    public function findByOwnerId(string $ownerId): ?NotificationPreferencesModel;
 
     /**
-     * Keyset batch of preferences owned by the user, ordered by id ascending.
+     * Atomically merges catalog defaults (missing keys only) and the submitted
+     * updates into the stored snapshot in one UPDATE; returns null when the
+     * user has no preferences row.
      *
-     * @return list<NotificationPreferenceModel>
+     * @param list<NotificationPreferenceModel> $defaults
+     * @param list<NotificationPreferenceModel> $updates
      */
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+    public function merge(string $ownerId, array $defaults, array $updates): ?NotificationPreferencesModel;
 
-    public function delete(NotificationPreferenceModel $preference): void;
+    public function deleteByOwnerId(string $ownerId): void;
 }

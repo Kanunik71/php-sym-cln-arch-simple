@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\User\Action;
 
-use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
@@ -91,7 +90,7 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         $this->assertNotNull($this->bed->findAssetById($assetId));
         $this->assertNotNull($this->bed->findTaskById($taskId));
         $this->assertNotNull(
-            $this->bed->findNotificationPreference($deletedUserId, NotificationTypeEnum::UserUpdated),
+            $this->bed->findNotificationPreferences($deletedUserId),
         );
     }
 

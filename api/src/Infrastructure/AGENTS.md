@@ -56,7 +56,7 @@ Persistence/Doctrine/
 | Папка | Что лежит | Примеры |
 |-------|-----------|---------|
 | корень `Doctrine/` | транзакции, ретрай и ссылки на Entity | `DoctrineTransactionManager`, `ResettableEntityManager`, `EntityReferenceAdapter` |
-| `Entity/` | Doctrine-сущности таблиц | `TaskEntity`, `TaskUserEntity`, `UserEntity`, `AssetEntity`, `AssetFileEntity`, `FileEntity`, `TaskGroupEntity`, `UserNotificationPreferenceEntity` |
+| `Entity/` | Doctrine-сущности таблиц | `TaskEntity`, `TaskUserEntity`, `UserEntity`, `AssetEntity`, `AssetFileEntity`, `FileEntity`, `TaskGroupEntity`, `UserNotificationPreferencesEntity` |
 | `Mapper/` | `*Model` ↔ Entity (`toModel` / `toEntity`, для read-связей — `toViewModel` / `toDetailModel`) | `TaskMapper`, `UserMapper`, `AssetMapper`, `FileMapper`, `TaskGroupMapper`, `NotificationPreferenceMapper` |
 | `Repository/` | Application Port (`*RepositoryInterface`, `*LockInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository` |
 | `Link/` | Application Port (`*TaskLinkInterface`): межагрегатные M2M-связи | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink` |

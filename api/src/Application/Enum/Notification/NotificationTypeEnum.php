@@ -6,9 +6,6 @@ namespace App\Application\Enum\Notification;
 
 enum NotificationTypeEnum: string
 {
-    /** Persisted column max length (user_notification_preferences.type). */
-    public const MAX_LENGTH = 50;
-
     case UserRegistered = 'user_registered';
     case UserUpdated = 'user_updated';
 

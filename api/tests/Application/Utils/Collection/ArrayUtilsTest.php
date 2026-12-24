@@ -36,6 +36,30 @@ final class ArrayUtilsTest extends TestCase
         );
     }
 
+    public function testKeyByIndexesItemsByKey(): void
+    {
+        $this->assertSame(
+            ['a' => 1, 'b' => 2],
+            ArrayUtils::keyBy([1, 2], static fn (int $item): string => $item === 1 ? 'a' : 'b'),
+        );
+    }
+
+    public function testKeyByKeepsLastValueForDuplicateKey(): void
+    {
+        $first = $this->identifiable('dup');
+        $second = $this->identifiable('dup');
+
+        $this->assertSame(
+            ['dup' => $second],
+            ArrayUtils::keyBy([$first, $second], static fn (IdentifiableInterface $item): string => $item->getId()),
+        );
+    }
+
+    public function testKeyByReturnsEmptyArrayForEmptyInput(): void
+    {
+        $this->assertSame([], ArrayUtils::keyBy([], static fn (mixed $item): string => (string) $item));
+    }
+
     public function testKeyByIdIndexesEntitiesById(): void
     {
         $first = $this->identifiable('a');

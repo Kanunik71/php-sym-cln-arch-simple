@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\User\Action;
 
-use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Model\File\FileModel;
 use App\Application\Model\Task\TaskUserModel;
@@ -63,7 +62,7 @@ final class UserDeletionCleanupUseCaseTest extends DatabaseTestCase
         self::assertNull($this->bed->findTaskById($ownedTask->getId()));
         self::assertNull($this->bed->findFileById($file->id));
         self::assertNull($this->bed->findTaskGroupById($ownGroup->id));
-        self::assertNull($this->bed->findNotificationPreference($userId, NotificationTypeEnum::UserUpdated));
+        self::assertNull($this->bed->findNotificationPreferences($userId));
 
         $remainingTask = $this->bed->findTaskById($sharedTask->getId());
         self::assertNotNull($remainingTask);
