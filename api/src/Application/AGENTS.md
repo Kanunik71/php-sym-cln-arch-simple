@@ -79,12 +79,15 @@ Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
   `TransactionManagerInterface` не использует. Batch use case, запускаемый job'ом,
   открывает по одной короткой транзакции на батч. Side effects
   (messenger, object storage) — durable-интенты в outbox **внутри** транзакции
-  (`OutboxRepositoryInterface`); доставляет их только воркер-джоб
+  (`Port/Outbox/OutboxWriterInterface`); доставляет их только воркер-джоб
   `app:outbox:relay` (`OutboxRelayUseCase::relay()`, планировщик — раз в
-  секунду) фазами: claim по lease → доставка вне транзакции → отметка
-  результата. Use case и Service доставку не вызывают; внешний мир
-  (storage/messenger) видит изменение после доставки воркером. Cache
-  (`CacheInterface`) — best-effort после commit, в outbox не идёт.
+  секунду) фазами: claim по lease с fencing-токеном `claim_token` → доставка
+  вне транзакции через `OutboxDispatcherInterface::deliver()` → отметка
+  результата по токену. Неудачные попытки
+  повторяются с экспоненциальным backoff и jitter, исчерпавшие попытки получают
+  терминальный `failed_at` и чистятся по retention. Use case и Service доставку
+  не вызывают; внешний мир (storage/messenger) видит изменение после доставки
+  воркером. Cache (`CacheInterface`) — best-effort после commit, в outbox не идёт.
 - **Строковые локи БД — только в UseCase.** Порты `*LockInterface`
   (`UserLockInterface` и т.д.) инжектятся только в `UseCase`; `*RepositoryInterface`
   методов локов не содержит (порты разделены, адаптер реализует оба). `Service`
@@ -314,11 +317,25 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
   сигнатуре. Сборка критериев из `array` — забота Infrastructure, не Service.
 - Не заводить новый тип «под одну колонку», если хватает скаляра или уже
   существующей Model.
-- `Port/Messaging/MessageBusInterface` — порт async-доставки; Application пишет
-  события в `Port/Outbox/OutboxRepositoryInterface` внутри транзакции, а
-  `dispatch($message, $idempotencyKey)` вызывает только `OutboxRelayUseCase`
-  (воркер `app:outbox:relay`); id интента — ключ идемпотентности сообщения.
-  Application не знает о Symfony Messenger; адаптер — в Infrastructure.
+- `Port/Outbox/OutboxWriterInterface` — запись интентов продюсерами
+  (`addMessage(OutboxTypeEnum $type, object $payload)` / `addMessages(list<OutboxMessageModel>)`),
+  без worker-методов; `OutboxTypeEnum` и `OutboxMessageModel` живут в Application
+  (`Enum/Outbox`, `Model/Outbox`). Реализация writer-порта —
+  `DoctrineOutboxRepository` (raw-INSERT строк `type`/`payload`): маппинг `type` +
+  объект payload → JSON-строка — через `Infrastructure/Outbox/OutboxPayloadMapper`
+  (`encode`), весь батч кодируется до записи.
+  `Port/Outbox/OutboxRelayRepositoryInterface` — worker-методы (`claimBatch` с
+  токеном владения, `markUnsupportedDead`, `markExhaustedDead`,
+  `markProcessed`/`markFailed`/`markDead`, `deleteFinishedBefore`), его видит
+  только relay.
+  `Port/Outbox/OutboxDispatcherInterface::deliver()` отдаёт интент по `type` в
+  `Infrastructure/Outbox` (`OutboxDispatcher` + handlers `DispatchMessageOutboxHandler`,
+  `StoragePurgeOutboxHandler`), поэтому `MessageBusInterface::dispatch($message, $idempotencyKey)`
+  вызывает только `DispatchMessageOutboxHandler` (id интента — ключ
+  идемпотентности сообщения). Application не знает о Symfony Messenger и
+  конкретных каналах доставки; `OutboxIntentModel::$type` — typed `OutboxTypeEnum`
+  (закрытое множество контракта), payload — opaque JSON.
+  Адаптеры — в Infrastructure.
 
 ```php
 // ✅ порт говорит на языке Application
@@ -380,8 +397,10 @@ $policy->assertEmailAvailable($email, $exists);
 
 **Event / Exception.**
 
-- Event пишут Lifecycle или use case в outbox (`OutboxRepositoryInterface`)
-  внутри транзакции; доставляет воркер `app:outbox:relay`.
+- Event пишут Lifecycle или use case в outbox (`OutboxWriterInterface`:
+  `OutboxTypeEnum` + объект payload) внутри транзакции; доставляет воркер
+  `app:outbox:relay`. События-эффекты (`Application/Event/**`, включая
+  `StoragePurgeEvent`) несут `fromArray`/`toArray` своего wire-контракта.
   Обработчик очереди — Infrastructure `*MessageHandler`, не UseCase.
 - Нормализация payload — в конструкторе Event: одинаковый набор значений даёт
   одинаковое сообщение (`ArrayUtils::uniqueSorted`).
@@ -557,7 +576,7 @@ $service->execute($request->getPayload());
 
 1. Use case — `Application/UseCase/{Entity}/Action|Query/*UseCase` (`*QueryUseCase` для Query); вход — `execute`, выход — response Model \| void
 2. Граница входа: Controller → `*UseCase`, job (Console/MessageHandler) → `*UseCase` или `Service`; Service не зовёт use case
-3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run`, доставляет воркер `app:outbox:relay`; строковые локи — только через `*LockInterface` в UseCase, не в Service
+3. Транзакцию открывает use case; Service участвует, но не открывает; batch use case — по одной транзакции на батч; `flush` — один раз в конце `run`; outbox-интенты пишутся внутри `run` через `OutboxWriterInterface`, доставляет воркер `app:outbox:relay`; строковые локи — только через `*LockInterface` в UseCase, не в Service
 4. `array`/`mixed` — только wire-граница; внутри — Model/VO/enum
 5. Роли Model разделены; persistence Model не уходит клиенту
 6. Закрытое множество — typed enum; VO — только под инвариант
@@ -565,7 +584,7 @@ $service->execute($request->getPayload());
 8. Policy — предикат: не читает данные (Repository/Port/cache/filesystem/HTTP) и не бросает исключения; факты передаёт вызывающий, а отказ с ролью бросает use case (или Service); Policy не персистит
 9. Delete — явные дети и side effects; cascade только внутри агрегата
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
-11. Async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase`), обработчик — Service или `*MessageHandler`
+11. Async: событие пишется в outbox (`Port\Outbox\OutboxWriterInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`), обработчик эффекта — handler в `Infrastructure/Outbox`, обработчик очереди — Service или `*MessageHandler`
 12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
 13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
 

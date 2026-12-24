@@ -21,6 +21,7 @@ use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\ContainerUtils;
 use App\Tests\Support\Trait\TestBed\AssetTestBedTrait;
 use App\Tests\Support\Trait\TestBed\FileTestBedTrait;
+use App\Tests\Support\Trait\TestBed\OutboxTestBedTrait;
 use App\Tests\Support\Trait\TestBed\TaskGroupTestBedTrait;
 use App\Tests\Support\Trait\TestBed\TaskTestBedTrait;
 use App\Tests\Support\Trait\TestBed\UserTestBedTrait;
@@ -35,6 +36,7 @@ final class TestBed
     use AssetTestBedTrait;
     use FileTestBedTrait;
     use TaskGroupTestBedTrait;
+    use OutboxTestBedTrait;
 
     public const DEMO_EMAIL = 'demo@example.com';
 

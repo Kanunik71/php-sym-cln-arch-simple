@@ -9,11 +9,11 @@
 ## What Changes
 
 - Строка outbox — generic-контракт: `type` (стабильное имя контракта) + JSON `payload` полей без PHP-классов; явный codec `класс ↔ type` с encode/decode; legacy-строки конвертируются миграцией.
-- `OutboxRelayUseCase` — только механика: зависит от порта-диспетчера `dispatch(OutboxIntentModel)`, не знает каналов. Доставка — `Infrastructure/Outbox`: `OutboxDispatcher` (registry `type → handler`) и handler'ы `DispatchMessageHandler`, `StoragePurgeHandler`.
+- `OutboxRelayUseCase` — только механика: зависит от порта-диспетчера `deliver(OutboxIntentModel)`, не знает каналов. Доставка — `Infrastructure/Outbox`: `OutboxDispatcher` (registry `type → handler`) и handler'ы `DispatchMessageOutboxHandler`, `StoragePurgeOutboxHandler`.
 - **BREAKING** (внутренний контракт строки и логов): колонка `kind` → `type`, payload сообщений — поля контракта вместо `{class, data}`, поле лога `kind` → `type`.
 - Модель интента — `{id, type, payload, attempts}` без nullable-полей; `OutboxKindEnum` удаляется из Application; порты разделяются: writer (продюсеры), relay-репозиторий (воркер), диспетчер; один Doctrine-адаптер реализует writer и relay-репозиторий.
-- Lease: fencing-токен `claim_token` вместо сравнения времени; продление lease в процессе батча; при потере lease остаток батча не доставляется и не перезаписывает чужие claim'ы.
-- Retry: экспоненциальная задержка с потолком и jitter; последняя неудачная попытка переводит интент в терминальное состояние `failed_at` (dead) с `last_error`; dead строки не выбираются, не засоряют pending-индекс и удаляются батчами по отдельному retention; миграция помечает уже исчерпанные строки dead.
+- Lease: fencing-токен `claim_token` вместо сравнения времени; продление lease между доставками интентов; при потере lease остаток батча не доставляется и не перезаписывает чужие claim'ы.
+- Retry: экспоненциальная задержка с потолком и jitter; последняя неудачная попытка переводит интент в терминальное состояние `failed_at` (dead) с `last_error`; исчерпанные строки (включая накопленные до обновления) помечаются dead воркером; dead строки не выбираются, не засоряют pending-индекс и удаляются батчами по отдельному retention.
 - Конфиг: `retry_base_delay_seconds`, `retry_multiplier`, `retry_max_delay_seconds`, `dead_retention_hours` вместо `retry_delay_seconds`.
 - **Вне scope:** claim/воркер по типам (`type IN (...)`, env-набор типов, type-leading индекс), отдельная dead-letter очередь/UI, ручной requeue, воркеры на других языках. Схема (`type` отдельной колонкой) готова к этому будущему change.
 
@@ -26,8 +26,9 @@
 ### Modified Capabilities
 
 - `async`: Transactional outbox — generic `type + payload`, доставка через диспетчер/handler'ы, lease-токен и продление, backoff, терминальное dead-состояние и очистка.
-- `console-observability`: логи сбоев outbox — поле `kind` → `type`; сбой декодирования payload становится обычным сбоем доставки (retry → dead) вместо особой ветки при claim; формулировки исчерпания попыток под `failed_at`.
+- `console-observability`: логи сбоев outbox — поле `kind` → `type`; сбой декодирования payload становится обычным сбоем доставки (retry → dead) вместо особой ветки при claim; лог потери аренды; формулировки исчерпания попыток под `failed_at`.
+- `files/cleanup`: тип outbox-эффекта очистки storage в требовании и сценарии — `storage.purge` вместо `storage_purge`.
 
 ## Impact
 
-Затронуты `api/src/Application/UseCase/Outbox`, `Model/Outbox`, `Port/Outbox`, `Enum/Outbox` (удаление); `api/src/Infrastructure/Outbox` (новый слой: диспетчер, handler'ы, codec), Doctrine-репозиторий/маппер/сущность outbox, `config/services.yaml` и параметры `app.outbox.*`; новая миграция БД (переименование/конвертация данных, `claim_token`, `failed_at`, индексы). HTTP-контракт и сообщения RabbitMQ на проводе не меняются. Обновляются `openspec/specs/async/spec.md`, `openspec/specs/console-observability/spec.md`, `api/AGENTS.md`, `api/src/Application/AGENTS.md`, `api/src/Infrastructure/AGENTS.md`; тесты outbox. Безопасность не затрагивается.
+Затронуты `api/src/Application/UseCase/Outbox`, `Model/Outbox`, `Port/Outbox`, `Enum/Outbox` (удаление); `api/src/Infrastructure/Outbox` (новый слой: диспетчер, handler'ы, codec), Doctrine-репозиторий/маппер/сущность outbox, `config/services.yaml` и параметры `app.outbox.*`; `api/src/Shared/Utils/JitterUtils.php`; новая миграция БД (переименование/конвертация данных, `claim_token`, `failed_at`, индексы). HTTP-контракт и сообщения RabbitMQ на проводе не меняются. Обновляются `openspec/specs/async/spec.md`, `openspec/specs/console-observability/spec.md`, `openspec/specs/files/cleanup/spec.md` (и Notes доменов), `api/AGENTS.md`, `api/src/Application/AGENTS.md`, `api/src/Infrastructure/AGENTS.md`, `api/tests/AGENTS.md`; тесты outbox. Безопасность не затрагивается.

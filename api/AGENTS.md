@@ -179,7 +179,12 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 часть суффикса.
 
 `FileItemModelMapper` — особый случай: `fileId` / `fileIds` → `FileItemModel`
-(собирает подписанный URL).
+(собирает подписанный URL). `OutboxPayloadMapper` (`Infrastructure/Outbox/`) —
+особый случай Infrastructure Mapper: проверка соответствия `OutboxTypeEnum`
+(словарь контракта живёт в `Application/Enum/Outbox/`) и класса payload-объекта,
+сериализация payload'ов outbox (событие/эффект ↔ `type` + JSON-объект полей), а
+не `*Model` ↔ Entity (см. абзац Outbox в
+[`src/Infrastructure/AGENTS.md`](src/Infrastructure/AGENTS.md)).
 
 ---
 
@@ -208,7 +213,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 5. Persistence `*Model` отдельно от request (`Action/`) и response (`Read/`); Entity не выходит из Infrastructure
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр
-8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: событие пишется в outbox (`Port\Outbox\OutboxRepositoryInterface`) внутри транзакции, `dispatch` — только `OutboxRelayUseCase` (claim по lease → доставка вне транзакции → отметка; id интента — idempotency key)
+8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: побочные эффекты (события, удаление storage) пишутся продюсерами в outbox (`Port\Outbox\OutboxWriterInterface`: `OutboxTypeEnum` + объект payload) внутри транзакции; адаптер `DoctrineOutboxRepository` (`OutboxWriterInterface`) кодирует payload через `OutboxPayloadMapper` (весь батч до записи) и пишет raw-INSERT; доставляет только воркер `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`, claim по lease с токеном `claim_token`, backoff, терминальный `failed_at`); worker-порт `OutboxRelayRepositoryInterface` видит только relay; `MessageBusInterface::dispatch` вызывает только handler в `Infrastructure/Outbox` (id интента — idempotency key)
 9. Каскад в БД — только по белому списку `Infrastructure/AGENTS.md`; `cascade remove` — только внутри одного агрегата
 10. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
 11. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)

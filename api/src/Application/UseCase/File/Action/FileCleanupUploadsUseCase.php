@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Application\UseCase\File\Action;
 
 use App\Application\Enum\File\FileUploadStatusEnum;
+use App\Application\Enum\Outbox\OutboxTypeEnum;
+use App\Application\Event\File\StoragePurgeEvent;
 use App\Application\Model\File\FileModel;
+use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Port\File\FileUploadRepositoryInterface;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\DateUtils;
@@ -23,7 +26,7 @@ final readonly class FileCleanupUploadsUseCase
 {
     public function __construct(
         private FileUploadRepositoryInterface $uploadRepository,
-        private OutboxRepositoryInterface $outboxRepository,
+        private OutboxWriterInterface $outboxRepository,
         private TransactionManagerInterface $transactionManager,
         private int $completedRetentionHours = 24,
         private int $confirmingStaleSeconds = 300,
@@ -59,7 +62,13 @@ final readonly class FileCleanupUploadsUseCase
                     }
 
                     if ($storageKeys !== []) {
-                        $this->outboxRepository->addStoragePurges($storageKeys);
+                        $this->outboxRepository->addMessages(array_map(
+                            static fn (string $storageKey): OutboxMessageModel => new OutboxMessageModel(
+                                OutboxTypeEnum::StoragePurge,
+                                new StoragePurgeEvent(storageKey: $storageKey),
+                            ),
+                            $storageKeys,
+                        ));
                     }
 
                     return count($items);

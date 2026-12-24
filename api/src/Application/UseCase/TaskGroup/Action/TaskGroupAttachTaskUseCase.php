@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\TaskGroup\Action;
 
+use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
@@ -14,7 +15,7 @@ use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -28,7 +29,7 @@ final readonly class TaskGroupAttachTaskUseCase
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
         private TaskGroupLockInterface $taskGroupLock,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
-        private OutboxRepositoryInterface $outbox,
+        private OutboxWriterInterface $outbox,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -60,9 +61,10 @@ final readonly class TaskGroupAttachTaskUseCase
                 }
 
                 $this->taskGroupTaskLink->attach($taskGroupId, $taskId);
-                $this->outbox->addMessage(new TaskGroupRecalculationByGroupIdsRequestedEvent(
-                    taskGroupIds: [$taskGroupId],
-                ));
+                $this->outbox->addMessage(
+                    OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
+                    new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: [$taskGroupId]),
+                );
 
                 return $taskGroup;
             },

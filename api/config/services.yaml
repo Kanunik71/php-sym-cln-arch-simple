@@ -14,8 +14,11 @@ parameters:
     app.cache.task_group_summary_ttl_seconds: 60
     app.outbox.batch_size: 100
     app.outbox.max_attempts: 10
-    app.outbox.retry_delay_seconds: 60
+    app.outbox.retry_base_delay_seconds: 60
+    app.outbox.retry_multiplier: 2
+    app.outbox.retry_max_delay_seconds: 3600
     app.outbox.retention_hours: 168
+    app.outbox.dead_retention_hours: 720
     app.outbox.lease_seconds: 300
     app.db.retry_max_attempts: 5
     app.db.retry_base_delay_ms: 50
@@ -182,8 +185,24 @@ services:
     App\Application\Port\Messaging\MessageBusInterface:
         alias: App\Infrastructure\Messaging\MessengerMessageBus
 
-    App\Application\Port\Outbox\OutboxRepositoryInterface:
+    App\Application\Port\Outbox\OutboxWriterInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
+
+    App\Application\Port\Outbox\OutboxRelayRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository
+
+    App\Application\Port\Outbox\OutboxDispatcherInterface:
+        alias: App\Infrastructure\Outbox\OutboxDispatcher
+
+    App\Infrastructure\Outbox\OutboxDispatcher:
+        arguments:
+            $handlers: !tagged_iterator app.outbox.handler
+
+    App\Infrastructure\Outbox\Handler\DispatchMessageOutboxHandler:
+        tags: [app.outbox.handler]
+
+    App\Infrastructure\Outbox\Handler\StoragePurgeOutboxHandler:
+        tags: [app.outbox.handler]
 
     app.logger.command:
         class: App\Infrastructure\Logging\SafeLoggerAdapter
@@ -195,17 +214,16 @@ services:
         arguments:
             $logger: '@monolog.logger.db'
 
-    App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOutboxRepository:
-        arguments:
-            $logger: '@app.logger.command'
-
     App\Application\UseCase\Outbox\Action\OutboxRelayUseCase:
         arguments:
             $logger: '@app.logger.command'
             $batchSize: '%app.outbox.batch_size%'
             $maxAttempts: '%app.outbox.max_attempts%'
-            $retryDelaySeconds: '%app.outbox.retry_delay_seconds%'
+            $retryBaseDelaySeconds: '%app.outbox.retry_base_delay_seconds%'
+            $retryMultiplier: '%app.outbox.retry_multiplier%'
+            $retryMaxDelaySeconds: '%app.outbox.retry_max_delay_seconds%'
             $retentionHours: '%app.outbox.retention_hours%'
+            $deadRetentionHours: '%app.outbox.dead_retention_hours%'
             $leaseSeconds: '%app.outbox.lease_seconds%'
             $batchJitterMs: '%app.batch_jitter_ms%'
             $cleanupBatchSize: '%app.outbox.cleanup_batch_size%'

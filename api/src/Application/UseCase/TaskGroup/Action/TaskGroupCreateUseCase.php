@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\TaskGroup\Action;
 
+use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
@@ -12,7 +13,7 @@ use App\Application\Model\TaskGroup\Action\TaskGroupCreateModel;
 use App\Application\Model\TaskGroup\Read\TaskGroupViewModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Policy\Task\TaskAccessPolicy;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -25,7 +26,7 @@ final readonly class TaskGroupCreateUseCase
         private TaskLockInterface $taskLock,
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
-        private OutboxRepositoryInterface $outbox,
+        private OutboxWriterInterface $outbox,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -62,9 +63,10 @@ final readonly class TaskGroupCreateUseCase
                 $this->taskGroupTaskLink->replace($saved->id, $taskIds);
 
                 if ($taskIds !== []) {
-                    $this->outbox->addMessage(new TaskGroupRecalculationByGroupIdsRequestedEvent(
-                        taskGroupIds: [$saved->id],
-                    ));
+                    $this->outbox->addMessage(
+                        OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
+                        new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: [$saved->id]),
+                    );
                 }
 
                 return $saved;

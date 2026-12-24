@@ -240,7 +240,7 @@ final class ArchitectureTest extends TestCase
     public function testOnlyOutboxRelayDispatchesMessages(): void
     {
         $allowed = [
-            'App\\Application\\UseCase\\Outbox\\Action\\OutboxRelayUseCase',
+            'App\\Infrastructure\\Outbox\\Handler\\DispatchMessageOutboxHandler',
             'App\\Infrastructure\\Messaging\\MessengerMessageBus',
         ];
         $violations = [];
@@ -254,7 +254,7 @@ final class ArchitectureTest extends TestCase
         self::assertSame(
             [],
             $violations,
-            'Messages must be recorded in the outbox inside the transaction; only OutboxRelayUseCase dispatches them.',
+            'Messages must be recorded in the outbox inside the transaction; only the outbox dispatch handler and its bus adapter dispatch them.',
         );
     }
 

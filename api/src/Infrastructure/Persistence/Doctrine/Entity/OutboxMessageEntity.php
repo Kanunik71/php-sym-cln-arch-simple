@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Entity;
 
-use App\Application\Enum\Outbox\OutboxKindEnum;
+use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -14,17 +14,20 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: self::TABLE)]
 #[ORM\Index(name: 'IDX_OUTBOX_PENDING', columns: [self::COLUMN_AVAILABLE_AT, self::COLUMN_CREATED_AT, self::COLUMN_ID])]
 #[ORM\Index(name: 'IDX_OUTBOX_PROCESSED', columns: [self::COLUMN_PROCESSED_AT])]
+#[ORM\Index(name: 'IDX_OUTBOX_FAILED', columns: [self::COLUMN_FAILED_AT])]
 class OutboxMessageEntity
 {
     public const TABLE = 'outbox_messages';
 
     public const COLUMN_ID = 'id';
-    public const COLUMN_KIND = 'kind';
+    public const COLUMN_TYPE = 'type';
     public const COLUMN_PAYLOAD = 'payload';
     public const COLUMN_CREATED_AT = 'created_at';
     public const COLUMN_AVAILABLE_AT = 'available_at';
     public const COLUMN_PROCESSED_AT = 'processed_at';
     public const COLUMN_CLAIMED_UNTIL = 'claimed_until';
+    public const COLUMN_CLAIM_TOKEN = 'claim_token';
+    public const COLUMN_FAILED_AT = 'failed_at';
     public const COLUMN_ATTEMPTS = 'attempts';
     public const COLUMN_LAST_ERROR = 'last_error';
 
@@ -32,8 +35,8 @@ class OutboxMessageEntity
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;
 
-    #[ORM\Column(name: self::COLUMN_KIND, type: 'string', enumType: OutboxKindEnum::class, length: 50)]
-    private OutboxKindEnum $kind = OutboxKindEnum::DispatchMessage;
+    #[ORM\Column(name: self::COLUMN_TYPE, type: 'string', length: 100, enumType: OutboxTypeEnum::class)]
+    private OutboxTypeEnum $type;
 
     #[ORM\Column(name: self::COLUMN_PAYLOAD, type: 'text')]
     private string $payload = '';
@@ -49,6 +52,12 @@ class OutboxMessageEntity
 
     #[ORM\Column(name: self::COLUMN_CLAIMED_UNTIL, nullable: true)]
     private ?DateTimeImmutable $claimedUntil = null;
+
+    #[ORM\Column(name: self::COLUMN_CLAIM_TOKEN, type: 'uuid', nullable: true)]
+    private ?Uuid $claimToken = null;
+
+    #[ORM\Column(name: self::COLUMN_FAILED_AT, nullable: true)]
+    private ?DateTimeImmutable $failedAt = null;
 
     #[ORM\Column(name: self::COLUMN_ATTEMPTS)]
     private int $attempts = 0;
@@ -68,14 +77,14 @@ class OutboxMessageEntity
         return $this->id;
     }
 
-    public function getKind(): OutboxKindEnum
+    public function getType(): OutboxTypeEnum
     {
-        return $this->kind;
+        return $this->type;
     }
 
-    public function setKind(OutboxKindEnum $kind): self
+    public function setType(OutboxTypeEnum $type): self
     {
-        $this->kind = $kind;
+        $this->type = $type;
 
         return $this;
     }
@@ -136,6 +145,30 @@ class OutboxMessageEntity
     public function setClaimedUntil(?DateTimeImmutable $claimedUntil): self
     {
         $this->claimedUntil = $claimedUntil;
+
+        return $this;
+    }
+
+    public function getClaimToken(): ?Uuid
+    {
+        return $this->claimToken;
+    }
+
+    public function setClaimToken(?Uuid $claimToken): self
+    {
+        $this->claimToken = $claimToken;
+
+        return $this;
+    }
+
+    public function getFailedAt(): ?DateTimeImmutable
+    {
+        return $this->failedAt;
+    }
+
+    public function setFailedAt(?DateTimeImmutable $failedAt): self
+    {
+        $this->failedAt = $failedAt;
 
         return $this;
     }

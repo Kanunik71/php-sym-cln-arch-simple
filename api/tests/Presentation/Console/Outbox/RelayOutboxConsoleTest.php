@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Presentation\Console\Outbox;
 
+use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\User\UserUpdatedEvent;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
 use App\Presentation\Console\Outbox\RelayOutboxConsole;
 use App\Tests\DatabaseTestCase;
@@ -19,8 +20,11 @@ final class RelayOutboxConsoleTest extends DatabaseTestCase
     public function testLogsSummaryOnlyWhenIntentsWereProcessed(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $outbox = $this->bed->get(OutboxRepositoryInterface::class);
-        $this->bed->run(fn () => $outbox->addMessage(new UserUpdatedEvent(userId: $user->getId())));
+        $outbox = $this->bed->get(OutboxWriterInterface::class);
+        $this->bed->run(fn () => $outbox->addMessage(
+            OutboxTypeEnum::UserUpdated,
+            new UserUpdatedEvent(userId: $user->getId()),
+        ));
 
         $handler = new TestHandler();
         $command = new RelayOutboxConsole(

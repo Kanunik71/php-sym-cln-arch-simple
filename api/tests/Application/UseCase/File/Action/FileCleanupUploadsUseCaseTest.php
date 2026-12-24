@@ -38,4 +38,20 @@ final class FileCleanupUploadsUseCaseTest extends DatabaseTestCase
         self::assertFalse($storage->exists($ticket->key));
         self::assertFalse($storage->exists(FileModel::storageKey($ticket->uploadId)));
     }
+
+    public function testKeepsActiveSession(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $bytes = TestBed::minimalJpeg();
+        $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
+            new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
+            $user->getId(),
+        );
+
+        $deleted = $this->bed->get(FileCleanupUploadsUseCase::class)->execute();
+
+        self::assertSame(0, $deleted);
+        self::assertNotNull($this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId));
+        self::assertSame(0, $this->bed->outboxRowsCount());
+    }
 }

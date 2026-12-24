@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Lifecycle;
 
+use App\Application\Enum\Outbox\OutboxTypeEnum;
+use App\Application\Event\File\StoragePurgeEvent;
 use App\Application\Model\File\FileModel;
+use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use DateTimeImmutable;
 
 final readonly class FileLifecycleService
 {
     public function __construct(
         private FileRepositoryInterface $fileRepository,
-        private OutboxRepositoryInterface $outbox,
+        private OutboxWriterInterface $outbox,
     ) {
     }
 
@@ -39,7 +42,10 @@ final readonly class FileLifecycleService
         }
 
         $this->fileRepository->delete($file);
-        $this->outbox->addStoragePurge($file->storageKey);
+        $this->outbox->addMessage(
+            OutboxTypeEnum::StoragePurge,
+            new StoragePurgeEvent(storageKey: $file->storageKey),
+        );
     }
 
     /**
@@ -57,7 +63,7 @@ final readonly class FileLifecycleService
         }
 
         $storageKeys = $this->fileRepository->deleteByIdsReturningStorageKeys($fileIds);
-        $this->outbox->addStoragePurges($storageKeys);
+        $this->addStoragePurges($storageKeys);
 
         return count($storageKeys);
     }
@@ -71,9 +77,27 @@ final readonly class FileLifecycleService
         $storageKeys = $this->fileRepository->deleteExpiredTemporaryBatch($updatedBefore, $limit);
 
         if ($storageKeys !== []) {
-            $this->outbox->addStoragePurges($storageKeys);
+            $this->addStoragePurges($storageKeys);
         }
 
         return count($storageKeys);
+    }
+
+    /**
+     * @param list<string> $storageKeys
+     */
+    private function addStoragePurges(array $storageKeys): void
+    {
+        if ($storageKeys === []) {
+            return;
+        }
+
+        $this->outbox->addMessages(array_map(
+            static fn (string $storageKey): OutboxMessageModel => new OutboxMessageModel(
+                OutboxTypeEnum::StoragePurge,
+                new StoragePurgeEvent(storageKey: $storageKey),
+            ),
+            $storageKeys,
+        ));
     }
 }

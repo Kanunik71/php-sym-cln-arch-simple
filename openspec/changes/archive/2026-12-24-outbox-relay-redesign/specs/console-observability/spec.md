@@ -12,7 +12,7 @@ The API SHALL NOT менять результат консольной кома�
 
 #### Scenario: Сбой записи в лог в outbox
 - **GIVEN** запись в канал `command` падает с исключением
-- **WHEN** relay логирует провал доставки интента
+- **WHEN** relay логирует провал доставки интента или потерю аренды
 - **THEN** интент помечается failed/processed/dead по обычным правилам, lease освобождается или продлевается по обычным правилам, остальные интенты батча обрабатываются
 
 ### Requirement: Сбои доставки outbox в логах
@@ -32,6 +32,16 @@ The API SHALL логировать провал доставки каждого 
 - **GIVEN** payload интента не декодируется обработчиком своего типа
 - **WHEN** relay доставляет батч
 - **THEN** это обычный сбой доставки: запись `WARNING`/`ERROR` по номеру попытки с `intent_id`, `type`, `attempt`, `max_attempts`, `exception`; интент повторяется с задержкой и по исчерпании становится `failed_at`; остальные интенты батча обрабатываются
+
+## ADDED Requirements
+
+### Requirement: Лог потери аренды outbox
+The API SHALL при потере аренды во время доставки батча писать в канал `command` `WARNING`-запись `Outbox lease lost during batch.` с полями `claim_token`, `intents`, `updated`; остаток батча SHALL NOT доставляться.
+
+#### Scenario: Аренда потеряна между доставками
+- **GIVEN** продление аренды обновило меньше строк батча, чем интентов
+- **WHEN** relay проверяет продление аренды
+- **THEN** написана `WARNING`-запись `Outbox lease lost during batch.` с `claim_token`, `intents`, `updated`; остаток батча не доставлен, уже обработанные интенты отмечены по своим правилам
 
 ## REMOVED Requirements
 

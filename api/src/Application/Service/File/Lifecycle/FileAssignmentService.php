@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Application\Service\File\Lifecycle;
 
+use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\File\FileDetachedEvent;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\FileChangesModel;
+use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\Port\Outbox\OutboxRepositoryInterface;
+use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Utils\Collection\ArrayUtils;
 
 /**
@@ -30,7 +32,7 @@ final readonly class FileAssignmentService
         private AttachFilePolicy $attachFilePolicy,
         private FileRepositoryInterface $fileRepository,
         private FileLifecycleService $fileLifecycleService,
-        private OutboxRepositoryInterface $outbox,
+        private OutboxWriterInterface $outbox,
     ) {
     }
 
@@ -105,7 +107,10 @@ final readonly class FileAssignmentService
         }
 
         $this->outbox->addMessages(array_map(
-            static fn (string $fileId): FileDetachedEvent => new FileDetachedEvent(fileId: $fileId),
+            static fn (string $fileId): OutboxMessageModel => new OutboxMessageModel(
+                OutboxTypeEnum::FileDetached,
+                new FileDetachedEvent(fileId: $fileId),
+            ),
             $fileIds,
         ));
     }

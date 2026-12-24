@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Контракт структурированных логов консольных команд: отдельный канал `command`, событие завершения прогона с длительностью и кодом возврата, сводки фоновых задач без idle-шума и видимость сбоев доставки и декодирования transactional outbox.
+Контракт структурированных логов консольных команд: отдельный канал `command`, событие завершения прогона с длительностью и кодом возврата, сводки фоновых задач без idle-шума и видимость сбоев доставки transactional outbox.
 
 ## Requirements
 
@@ -29,20 +29,17 @@ The API SHALL записывать логи консольных команд в
 - **THEN** запись попадает в файл логов, а dev-консоль её не выводит
 
 ### Requirement: Устойчивость к сбою записи лога
-
-The API SHALL NOT менять результат консольной команды, код возврата, stdout, разметку `last_error`/lease и обработку остальных интентов outbox из-за сбоя записи в канал `command`.
+The API SHALL NOT менять результат консольной команды, код возврата, stdout, разметку `last_error`/claim-полей и обработку остальных интентов outbox из-за сбоя записи в канал `command`.
 
 #### Scenario: Сбой записи в лог на команде
-
 - **GIVEN** запись в канал `command` падает с исключением
 - **WHEN** команда логирует `INFO`/`WARNING`-сводку или журналируется завершение её прогона
 - **THEN** stdout и код возврата команды совпадают с обычным прогоном без сбоя записи
 
 #### Scenario: Сбой записи в лог в outbox
-
 - **GIVEN** запись в канал `command` падает с исключением
-- **WHEN** relay или claim логирует провал доставки или декодирования интента
-- **THEN** интент помечается failed/processed по обычным правилам, lease освобождается или не теряется, остальные интенты батча обрабатываются
+- **WHEN** relay логирует провал доставки интента
+- **THEN** интент помечается failed/processed/dead по обычным правилам, claim-поля освобождаются по обычным правилам, остальные интенты батча обрабатываются
 
 ### Requirement: Событие завершения прогона
 
@@ -129,33 +126,19 @@ The API SHALL логировать команду `app:task-groups:recalculate <
 - **THEN** написана `WARNING`-запись с `command = app:task-groups:recalculate` и `task_group_id = <id>`, команда возвращает `FAILURE`
 
 ### Requirement: Сбои доставки outbox в логах
-
-The API SHALL логировать провал доставки каждого интента outbox в канал `command` с полями `intent_id`, `kind`, `attempt`, `max_attempts`, `exception`. Если `attempt < max_attempts`, запись SHALL быть `WARNING` (`Outbox intent delivery failed.`); при `attempt >= max_attempts` — `ERROR` (`Outbox intent delivery exhausted.`). Остальные интенты батча SHALL обрабатываться как раньше; семантика lease, повторов и разметки ошибки SHALL NOT меняться.
+The API SHALL логировать провал доставки каждого интента outbox в канал `command` с полями `intent_id`, `type`, `attempt`, `max_attempts`, `exception`. Если `attempt < max_attempts`, запись SHALL быть `WARNING` (`Outbox intent delivery failed.`), интент получает `last_error` и отложенный `available_at`; при `attempt >= max_attempts` — `ERROR` (`Outbox intent delivery exhausted.`) и терминальное состояние `failed_at`. Остальные интенты батча SHALL обрабатываться как раньше.
 
 #### Scenario: Провал попытки с повтором
-
 - **GIVEN** интент outbox не доставлен и лимит попыток не исчерпан
 - **WHEN** relay завершает батч с ошибкой доставки
-- **THEN** написана `WARNING`-запись с `intent_id`, `kind`, `attempt`, `max_attempts` и `exception`; интент помечен к повтору с задержкой, остальные интенты батча обработаны
+- **THEN** написана `WARNING`-запись с `intent_id`, `type`, `attempt`, `max_attempts` и `exception`; интент помечен к повтору с задержкой, остальные интенты батча обработаны
 
 #### Scenario: Исчерпание попыток
-
 - **GIVEN** интент outbox не доставлен на последней допустимой попытке
 - **WHEN** relay завершает батч с ошибкой доставки
-- **THEN** написана `ERROR`-запись `Outbox intent delivery exhausted.` с `intent_id`, `kind`, `attempt = max_attempts`, `max_attempts` и `exception`; интент помечен `last_error`/`available_at` как при обычном провале и больше не выбирается условием `attempts < max_attempts`
+- **THEN** написана `ERROR`-запись `Outbox intent delivery exhausted.` с `intent_id`, `type`, `attempt = max_attempts`, `max_attempts` и `exception`; интент переведён в `failed_at` с `last_error` и больше не выбирается
 
-### Requirement: Сбои декодирования payload outbox в логах
-
-The API SHALL логировать сбой декодирования payload интента при claim в канал `command` с полями `intent_id`, `kind`, `attempt`, `max_attempts`, `exception`: `WARNING` до исчерпания попыток и `ERROR` на последней попытке. Интент SHALL помечаться failed как раньше; остальные интенты батча SHALL возвращаться и обрабатываться.
-
-#### Scenario: Битый payload интента
-
-- **GIVEN** в outbox есть интент с payload, который не декодируется, и лимит попыток не исчерпан
-- **WHEN** relay захватывает батч
-- **THEN** интент помечен failed, а в канал `command` написана `WARNING`-запись с `intent_id`, `kind`, `attempt`, `max_attempts` и `exception`; валидные интенты батча возвращены для доставки
-
-#### Scenario: Исчерпание попыток декодирования
-
-- **GIVEN** у интента с битым payload последняя допустимая попытка
-- **WHEN** relay захватывает батч
-- **THEN** интент помечен failed, а в канал `command` написана `ERROR`-запись с `intent_id`, `kind`, `attempt = max_attempts`, `max_attempts` и `exception`
+#### Scenario: Сбой декодирования payload
+- **GIVEN** payload интента не декодируется обработчиком своего типа
+- **WHEN** relay доставляет батч
+- **THEN** это обычный сбой доставки: запись `WARNING`/`ERROR` по номеру попытки с `intent_id`, `type`, `attempt`, `max_attempts`, `exception`; интент повторяется с задержкой и по исчерпании становится `failed_at`; остальные интенты батча обрабатываются
