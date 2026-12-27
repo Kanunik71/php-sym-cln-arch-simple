@@ -23,8 +23,8 @@
 ## Порядок работы над задачей
 
 Канон потока — `openspec/README.md` («Поток работы над change»): propose →
-`@custom-analyse` → apply → `@custom-verify` → archive. DoD — корневой
-`README.md` («Поток»).
+(при `**Риск**: высокий` — `@custom-analyse` →) apply → `@custom-verify` →
+archive. DoD — корневой `README.md` («Поток»).
 
 - Имя change — `<slug>`, задача трекера в него не входит. Трекер подключается
   только по указанию в тексте (строка `**Трекер**:` в `proposal.md`); его

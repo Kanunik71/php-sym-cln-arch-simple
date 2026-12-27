@@ -2,8 +2,8 @@ name: cln-flow
 version: 1
 description: >-
   cln-arch-sym-simple workflow - proposal → specs → design → tasks → verification
-  (fork of spec-driven; slug-only change names, optional tracker, verification
-  written by custom-verify)
+  (fork of spec-driven; slug-only change names, optional tracker, risk line,
+  verification written by custom-verify)
 artifacts:
   - id: proposal
     generates: proposal.md
@@ -25,6 +25,15 @@ artifacts:
         is done against a tracker task (see below). Its presence or absence is how
         later steps (analyst, critic, tracker status updates) know whether a
         tracker is involved; they must not re-guess that from the prose.
+      - Line 3: `**Риск**: высокий | обычный` - risk tier that decides the flow.
+        High risk adds the `analyst` review before apply and the `critic` review
+        after the code review; ordinary changes run without them. High risk when
+        the change touches any of: DB migrations/schema, security/access/
+        authentication, async/outbox/queues/locks/concurrency, a breaking public
+        contract change, data integrity/background cleanup, or a large
+        cross-layer change. In doubt - высокий. When the line is missing (older
+        changes), `custom-verify` determines the tier by these criteria and writes
+        the line into proposal.md.
       - Never ask "what is the ticket number?" and never block on its absence.
         Working without a tracker task is the normal state here, not an exception
         that needs justifying.
@@ -303,9 +312,10 @@ artifacts:
     description: Review, test and critic outcomes recorded after implementation
     template: verification.md
     instruction: |
-      Record HOW the change was verified: conventions review, test runs and the
-      independent critic rounds. This artifact is written AFTER implementation,
-      by the project's `custom-verify` skill - not during planning.
+      Record HOW the change was verified: test runs, the conventions review and -
+      for high-risk changes only - the independent critic rounds. This artifact
+      is written AFTER implementation, by the project's `custom-verify` skill -
+      not during planning.
 
       Do not create it while code for the change does not exist: the sections can
       only hold guesses. If you are asked to write it before implementation is
@@ -313,30 +323,25 @@ artifacts:
 
       Content rules (project conventions):
       - **Trace every acceptance criterion** - each `#### Scenario:` of the change's
-        delta specs, plus the criteria stated in the request text (and, when
+        delta specs, plus the criteria stated in `**Задача**` (and, when
         `**Трекер**` is set, in the work package) - to the code that implements it
         and the test that proves it. An AC with no test is an open finding, not a
         pass.
-      - **Runs are numbered and tied to a tree hash.** A run only proves the tree it
-        was made on: after any edit, run the checks again and record the new run
-        number and `git rev-parse HEAD`. Record the last valid run explicitly, and
-        make every verdict refer to it.
-      - **Record the `openspec-verify-change` report** as its three dimensions
-        (Completeness, Correctness, Coherence) with CRITICAL/WARNING/SUGGESTION
-        items. `Not verified (<reason>)` belongs in the report, not dropped: a
-        skipped check stated as skipped is honest, a silent gap is not.
-      - **Record each run as facts**: command, environment (host or
-        `docker compose ... exec php`), result. A test that could not run
-        (missing DB, Redis, RabbitMQ) is reported as "не запускалось" with the
-        reason - it never counts as passing.
+      - **Runs are facts tied to a tree hash.** A run only proves the tree it was
+        made on: record the commands, environment (host or `docker compose ... exec
+        php`), result and `git rev-parse HEAD`. After any edit, run the checks
+        again and update the last valid run - every verdict refers to it. A test
+        that could not run (missing DB, Redis, RabbitMQ) is reported as
+        "не запускалось" with the reason - it never counts as passing.
       - **Reviewer findings keep the cited rule** (`AGENTS.md` section or the
         `path:line` sample they follow) and their severity; `minor` items that
         were not fixed go to Outstanding, they are not dropped.
-      - **Critic rounds are recorded per round** with the verdict and what was
-        changed in response. A `PASS` without a green run on the current tree is
-        not a verdict - go back and run the checks. After two `NEEDS_WORK` rounds
-        the decision belongs to the user - record their decision instead of a
-        third round.
+      - **Critic only for high-risk changes** (`**Риск**: высокий`): record the
+        rounds with the verdict and what was changed in response. A `PASS` without
+        a green run on the current tree is not a verdict - go back and run the
+        checks. After two `NEEDS_WORK` rounds the decision belongs to the user -
+        record their decision instead of a third round. Ordinary-risk changes have
+        no critic section.
       - **Record how the roles were run** - `subagents` or `inline`. The role texts
         live in `.agents/roles/`, while rights and the launching mechanism live in
         the tool's adapters (`.opencode/agents/` for OpenCode). An inline critic

@@ -102,35 +102,36 @@ propose → apply → archive.
 
 ### Поток
 
-Полная **диаграмма**, легенда (человек / оркестратор / субагент / скилл) и
-нумерация — в [`openspec/README.md`](openspec/README.md) («Поток работы над
-change»). Скиллы шагов 2 и 5 — **`custom-analyse`**, **`custom-verify`**.
+Полная **диаграмма**, критерии риска, легенда (человек / оркестратор / субагент /
+скилл) и нумерация — в [`openspec/README.md`](openspec/README.md) («Поток работы
+над change»). Скиллы шагов — **`custom-analyse`** (только высокий риск) и
+**`custom-verify`**. Объём проверок задаёт строка `**Риск**: высокий | обычный` в
+`proposal.md`.
 
 Кратко:
 
-1. **propose** — человек: `@openspec-propose`; артефакты change в `openspec/changes/<slug>/`.
-2. **custom-analyse** — `@custom-analyse`: analyst → СТОП → `@openspec-update-change`.
+1. **propose** — человек: `@openspec-propose`; артефакты change в `openspec/changes/<slug>/`, в `proposal.md` строка `**Риск**`.
+2. **custom-analyse** — только при высоком риске: `@custom-analyse` → субагент analyst → СТОП → `@openspec-update-change` при правках. Обычный риск: план утверждает человек после propose.
 3. **ветка** `feat/<slug>` — оркестратор после согласия.
 4. **apply** — `@openspec-apply-change`, код в основной сессии.
-5. **custom-verify** — `@custom-verify`: 4.1 `test-runner` → 4.2 `openspec-verify-change` → 4.3 `reviewer` → 4.4 `critic` (≤ 2 раунда).
-6. **корректировки** — 6.1 код → снова 4.1; 6.2 план → снова шаг 2 (не больше 3 итераций).
-7. **финальное ревью** — человек (беглый осмотр).
-8. **archive** — `verification.md`, затем `@openspec-archive-change` по согласию.
+5. **custom-verify** — `@custom-verify`: проверки (`cs-check`, `phpstan`, `phpunit`, `ArchitectureTest`) → `reviewer` → при высоком риске `critic` (≤ 2 раунда) → `verification.md`.
+6. **корректировки** — правка кода → снова проверки; проблема в плане → правка артефактов и заново apply. После двух `NEEDS_WORK` подряд — решение человека.
+7. **финальное ревью** — человек (финальный осмотр).
+8. **archive** — после заполненного `verification.md` и согласия человека: `@openspec-archive-change`.
 
-Шаги идут по схеме вручную или через `@custom-analyse` / `@custom-verify`.
-Propose запускает человек; коммиты — тоже человек.
+`critic` и `analyst` запускаются только для change с `**Риск**: высокий`
+(миграции/схема, безопасность, async/outbox/локи, ломающий контракт, целостность
+данных, крупный кросс-слойный change). Коммиты делает **только человек**. Агент
+готовит их (staging, разбивку, тексты), но `git commit` не выполняет — ни в
+основной сессии, ни в субагентах. Текстом это зафиксировано в `AGENTS.md`
+(«Коммиты»), механически — в `opencode.jsonc` (`permissions: deny` на `git commit`,
+`git merge`, `git rebase`, `git cherry-pick`, `git revert`, `git am`).
 
-Коммиты делает **только человек**. Агент готовит их (staging, разбивку, тексты), но
-`git commit` не выполняет — ни в основной сессии, ни в субагентах. Текстом это
-зафиксировано в `AGENTS.md` («Коммиты»), механически — в `opencode.jsonc`
-(`permissions: deny` на `git commit`, `git merge`, `git rebase`, `git cherry-pick`,
-`git revert`, `git am`).
+Инвариант цикла: **любая правка кода после прогона → проверки заново**. Зелёным
+считается только прогон на текущем дереве; `verification.md` хранит хеш. Ошибка в
+плане возвращает к правке артефактов, а не к patch кода.
 
-Инвариант цикла: **любая правка кода после прогона → снова 4.1 test-runner**.
-Зелёным считается только прогон на текущем дереве; `verification.md` хранит номер
-прогона и хеш. Ошибка в плане (6.2) возвращает на **шаг 2**, не на patch кода.
-
-Явные ворота: СТОП на плане (шаг 2), финальное ревью (шаг 7), согласие на archive.
+Явные ворота: СТОП на плане, финальное ревью, согласие на archive.
 
 ### Установка и обновление OpenSpec
 
@@ -206,12 +207,12 @@ built-in-скиллов целиком, включая файлы, добавл�
 | `openspec-explore` | обдумать идею с чтением кода | генерируется |
 | `openspec-propose` | создать change (артефакты планирования) | генерируется |
 | `openspec-apply-change` | реализовать задачи из `tasks.md` | генерируется |
-| `openspec-verify-change` | сверить реализацию с артефактами change (Completeness / Correctness / Coherence) | генерируется |
+| `openspec-verify-change` | опционально вручную: сверить реализацию с артефактами change (Completeness / Correctness / Coherence) | генерируется |
 | `openspec-update-change` | скорректировать артефакты плана | генерируется |
 | `openspec-sync-specs` | влить дельты в main-спеки (без архива) | генерируется |
 | `openspec-archive-change` | завершить и заархивировать change | генерируется |
-| [`custom-analyse`](.agents/skills/custom-analyse/SKILL.md) | шаг 2: analyst, СТОП, update-change | проект |
-| [`custom-verify`](.agents/skills/custom-verify/SKILL.md) | шаги 5–8: прогоны, verify, reviewer, critic, verification, archive | проект |
+| [`custom-analyse`](.agents/skills/custom-analyse/SKILL.md) | шаг 2 при высоком риске: analyst, СТОП, update-change | проект |
+| [`custom-verify`](.agents/skills/custom-verify/SKILL.md) | шаг 5 и завершение: проверки, reviewer, critic (высокий риск), verification.md, archive | проект |
 
 Профиль воркфлоу — ядро + `verify` (`openspec config profile`, затем
 `openspec update`). Остальные опции (`new`, `continue`, `ff`, `bulk-archive`,
@@ -226,19 +227,19 @@ OpenCode к нему добавляется тонкий адаптер `.openco
 из основной сессии. Инструмент без субагентов читает тот же канон и выполняет его
 отдельным прохождением; режим фиксируется в `verification.md` (`субагенты` /
 `inline`), потому что inline-критик слабее изолированного и выдавать одно за
-другое нельзя. `verify` — не роль, а скилл: он дешёвый, детерминированный по форме
-отчёта и работает в основном контексте.
+другое нельзя.
 
-| Роль | Канон | Что проверяет | Вход |
-|------|-------|---------------|------|
-| `analyst` | `.agents/roles/analyst.md` | сверяет артефакты change с текстом запроса (и с work package, если на него указывают), main-спеками и `AGENTS.md`; ищет потерянные AC и расхождения | текст запроса, имя change |
-| `test-runner` | `.agents/roles/test-runner.md` | `cs-check`, `phpstan`, `phpunit`, `ArchitectureTest` — итоги, разбор падений, номер прогона и хеш дерева | затронутые области, `BASE` |
-| `reviewer` | `.agents/roles/reviewer.md` | конвенции проекта: слои, суффиксы ролей, границы зависимостей, DI-регистрация, формат ошибок, тесты | `BASE` (диф от него) |
-| `critic` | `.agents/roles/critic.md` | состязательная проверка: трассировка AC, edge cases, конкурентность, откат посередине, миграции, качество и свежесть тестов | задача + AC, имя change, `BASE` |
+| Роль | Канон | Что проверяет | Когда |
+|------|-------|---------------|-------|
+| `analyst` | `.agents/roles/analyst.md` | сверяет артефакты change с текстом запроса (и с work package, если на него указывают), main-спеками и `AGENTS.md`; ищет потерянные AC и расхождения | высокий риск, после propose |
+| `reviewer` | `.agents/roles/reviewer.md` | конвенции проекта: слои, суффиксы ролей, границы зависимостей, DI-регистрация, формат ошибок, тесты, дельты спек | все change, после проверок |
+| `critic` | `.agents/roles/critic.md` | состязательная проверка: трассировка AC, edge cases, конкурентность, откат посередине, миграции, качество и свежесть тестов | только высокий риск, после reviewer |
 
-Новый инструмент подключается добавлением своего адаптера (и ссылкой на
-`.agents/skills/custom-analyse` и `custom-verify`, если не читает общий корень) — тексты
-ролей при этом не дублируются.
+Проверки (`cs-check`, `phpstan`, `phpunit`, `ArchitectureTest`) оркестратор
+запускает сам в основной сессии; `openspec-verify-change` — необязательный ручной
+скилл. Новый инструмент подключается добавлением своего адаптера (и ссылкой на
+`.agents/skills/custom-analyse` и `custom-verify`, если не читает общий корень) —
+тексты ролей при этом не дублируются.
 
 ### Definition of Done
 
@@ -250,13 +251,9 @@ Change считается сделанным, когда:
 - [ ] добавлены/обновлены тесты и `php bin/phpunit` проходит;
 - [ ] дельты спек отражают итоговое поведение (и влиты в `specs/` при archive);
 - [ ] при изменении поведения обновлён `README.md` / `AGENTS.md`;
-- [ ] `openspec-verify-change` не даёт незакрытых `CRITICAL`;
-- [ ] `reviewer` и `test-runner` отработаны, `critic` дал `PASS` (или решение
-      после второго `NEEDS_WORK` принял пользователь);
-- [ ] зелёный прогон `test-runner` относится к текущему дереву (правки после
-      прогона — значит прогон был раньше, а не был);
-- [ ] заполнен `verification.md` — трассировка AC, замечания, фактические прогоны,
-      раунды критика, хвосты.
+- [ ] `reviewer` отработал без незакрытых `major`; для `**Риск**: высокий` — `critic` дал `PASS` (или решение после второго `NEEDS_WORK` принял пользователь);
+- [ ] зелёный прогон проверок относится к текущему дереву (правки после прогона — значит прогон был раньше, а не был);
+- [ ] заполнен `verification.md` — трассировка AC, замечания reviewer, фактические прогоны с хешем, critic при высоком риске, хвосты.
 
 Команды выполняются из `api/` (в Docker — через
 `docker compose -f ../docker/docker-compose.yml exec php ...`, см.

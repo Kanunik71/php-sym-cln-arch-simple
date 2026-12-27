@@ -1,22 +1,28 @@
 ---
 name: custom-analyse
 description: >-
-  Шаг 2 потока change: AI-анализ planning-артефактов и утверждение планa человеком.
-  Субагент analyst → СТОП → openspec-update-change. Также при возврате 6.2
-  (проблема в плане). Диаграмма — openspec/README.md. После шага — ветка и apply.
+  Шаг плана для change с высоким риском (`**Риск**: высокий`): субагент analyst
+  сверяет planning-артефакты с задачей, СТОП на утверждение плана человеком,
+  openspec-update-change по правкам. Обычный риск этот скилл не требует.
+  Диаграмма — openspec/README.md.
 ---
 
 # custom-analyse
 
-Шаг **2** в [`openspec/README.md`](../../openspec/README.md) («Поток работы над
-change»). Ты **оркестратор**: analyst и update-change не пишут прод-код.
+Шаг **2** потока для change с `**Риск**: высокий` в
+[`openspec/README.md`](../../openspec/README.md) («Поток работы над change»).
+Ты **оркестратор**: analyst и update-change не пишут прод-код.
 
 ## Перед стартом
 
 1. Убедись, что change существует (иначе человеку — шаг 1 `@openspec-propose`).
-2. `openspec status --change "<id>" --json` и `proposal.md` (`**Задача**`, `**Трекер**`).
-3. При возврате **6.2** передай analyst причину: findings verify/critic, решение
-   пользователя.
+2. `openspec status --change "<id>" --json` и `proposal.md` (`**Задача**`, `**Трекер**`, `**Риск**`).
+3. Если `**Риск**` не указан или равен `обычный` — analyst не нужен: покажи
+   пользователю план и остановись на утверждении (СТОП). Если по критериям из
+   `openspec/README.md` риск всё же высокий — впиши `**Риск**: высокий` в `proposal.md`
+   и продолжай.
+4. При возврате из verify (проблема в плане) передай analyst причину: findings
+   reviewer/critic, решение пользователя.
 
 ## Порядок
 

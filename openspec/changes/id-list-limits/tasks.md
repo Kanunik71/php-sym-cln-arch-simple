@@ -19,5 +19,5 @@
 
 ## Workflow follow-up
 
-- Прогнать `@custom-verify` (test-runner → verify → reviewer → critic) и заполнить `verification.md`.
+- Прогнать `@custom-verify` (проверки → reviewer; риск обычный, critic не нужен) и заполнить `verification.md`.
 - Архивировать change после согласия пользователя (`@openspec-archive-change`), чтобы дельты применились к `openspec/specs/`.
