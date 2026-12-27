@@ -59,7 +59,7 @@ class TaskEntity
     private string $name = '';
 
     #[ORM\ManyToOne(targetEntity: self::class, inversedBy: 'children')]
-    #[ORM\JoinColumn(name: self::COLUMN_PARENT_ID, referencedColumnName: self::COLUMN_ID, nullable: true, onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: self::COLUMN_PARENT_ID, referencedColumnName: self::COLUMN_ID, nullable: true)]
     private ?TaskEntity $parent = null;
 
     /** Read-only mirror of parent_id — hydrates without joining parent task. */
@@ -92,7 +92,7 @@ class TaskEntity
     private ?DateTimeImmutable $cancellationDate = null;
 
     /** @var Collection<int, TaskUserEntity> */
-    #[ORM\OneToMany(mappedBy: 'task', targetEntity: TaskUserEntity::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(mappedBy: 'task', targetEntity: TaskUserEntity::class, cascade: ['persist'])]
     private Collection $taskUsers;
 
     /** @var Collection<int, AssetEntity> */

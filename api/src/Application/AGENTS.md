@@ -168,9 +168,11 @@ $repo->save($model);
      мутации, порядок которых не важен (например, soft delete пользователя и
      удаление его refresh-токенов), выполняются без пессимистичной блокировки.
      Гонка, в которой права отозвали после проверки или ссылка исчезла, по
-     умолчанию допустима: проверки прав/существования делаются без локов в PREPARE,
-     а целостность ссылок обеспечивают FK (редкая ошибка транзакции при гонке
-     приемлема). Локи «на всякий случай» не ставим. Если лок нужен — все блокировки
+     умолчанию допустима: проверки прав/существования делаются без локов в PREPARE.
+     Внешних ключей в БД нет: целостность ссылок обеспечивают явные удаления в
+     lifecycle/use case и фоновая сверка сирот (`app:orphans:cleanup`); редкая
+     временная сирота при гонке допустима и чинится job'ом. Новых локов «ради
+     ссылок» не добавляем. Локи «на всякий случай» не ставим. Если лок нужен — все блокировки
      одним блоком в начале, через `*LockInterface`-порты (не через репозитории),
      в глобальном порядке
      `users → tasks → task_groups → assets → files` (внутри типа — по id,
@@ -450,20 +452,29 @@ $policy->assertEmailAvailable($email, $exists);
 
 Правила:
 
-- Межагрегатный `onDelete: CASCADE` и скрытый ORM cascade запрещены: Application
-  не должен «не знать» об удалении чужих данных.
+- Внешних ключей и каскадов БД (`ON DELETE CASCADE/SET NULL`) нет; ORM
+  `cascade remove` / `orphanRemoval` запрещены (допустим только `cascade persist`
+  для вставки owned-детей). Application удаляет/обнуляет ссылки и owned-строки
+  **явно** в той же транзакции, что и изменение агрегата; повторное удаление
+  идемпотентно по состоянию.
 - Связи, удаление которых меняет вычисляемое состояние другого агрегата
-  (статус группы, прогресс ассета), в БД не каскадят: Application отвязывает их
-  **явно, до `delete()`** — иначе связь пропадёт молча и пересчёт не случится.
-  Белый список каскадов — в [`Infrastructure/AGENTS.md`](../Infrastructure/AGENTS.md#каскадные-удаления).
-- `cascade remove` / `orphanRemoval` допустимы только внутри одного агрегата
-  (детали mapping — Infrastructure).
+  (статус группы, прогресс ассета), Application отвязывает **явно, до `delete()`**
+  и пишет пересчёт в outbox — иначе связь пропадёт молча.
+- Если ссылка создана в гонке с удалением родителя, допускается временная сирота
+  до ближайшего запуска `app:orphans:cleanup` (`UseCase/Integrity/Action/OrphanCleanupUseCase`):
+  job батчами удаляет link-строки, обнуляет nullable-ссылки, удаляет осиротевшие
+  owned-агрегаты доменными use case'ами и пишет те же outbox-эффекты. Новых локов
+  ради этого не добавляем.
+- Ссылки на файлы: удаление файла явно снимает `users.avatar_file_id`
+  (`UserAvatarLinkInterface`); очистка пользователя удаляет и upload-сессии
+  владельца (`FileUploadDeleteOwnedByUserUseCase`) до физического удаления строки
+  `users`.
 - Несколько записей в одном use case — в `TransactionManagerInterface::run`.
   Object storage и messenger — интенты outbox внутри той же транзакции; cache —
   после commit. Замыкание `run()` должно быть повторяемым: при retryable-ошибке
   БД весь юнит работы выполняется заново после отката.
-- FK `RESTRICT` / violation — сигнал, что use case неполный, а не повод включить
-  cascade.
+- Нарушение unique/not-null — сигнал, что use case неполный, а не повод включить
+  скрытый ORM-каскад.
 
 ```php
 // ✅ БД в транзакции, storage-интенты в outbox — доставка воркером
@@ -473,7 +484,7 @@ $this->transactionManager->run(
     },
 );
 
-// ❌ удаление ребёнка другого агрегата делегировано БД
+// ❌ удаление ребёнка другого агрегата делегировано БД/ORM
 #[ORM\ManyToOne(targetEntity: Bar::class, onDelete: 'CASCADE')]
 ```
 
@@ -582,7 +593,7 @@ $service->execute($request->getPayload());
 6. Закрытое множество — typed enum; VO — только под инвариант
 7. Port — контракт; наружу Model или скаляр, Entity не выходит
 8. Policy — предикат: не читает данные (Repository/Port/cache/filesystem/HTTP) и не бросает исключения; факты передаёт вызывающий, а отказ с ролью бросает use case (или Service); Policy не персистит
-9. Delete — явные дети и side effects; cascade только внутри агрегата
+9. Delete — явные дети, ссылки и side effects; FK/каскадов БД и ORM `cascade remove`/`orphanRemoval` нет, временные сироты чинит `app:orphans:cleanup`
 10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
 11. Async: событие пишется в outbox (`Port\Outbox\OutboxWriterInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`), обработчик эффекта — handler в `Infrastructure/Outbox`, обработчик очереди — Service или `*MessageHandler`
 12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего

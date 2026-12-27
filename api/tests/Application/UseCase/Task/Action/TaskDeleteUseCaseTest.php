@@ -9,12 +9,17 @@ use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEve
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\UseCase\Task\Action\TaskDeleteUseCase;
+use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
+use App\Tests\Support\Trait\Common\IntValueTrait;
+use Doctrine\ORM\EntityManagerInterface;
 
 final class TaskDeleteUseCaseTest extends DatabaseTestCase
 {
     use AssertMessengerTrait;
+    use IntValueTrait;
 
     public function testOwnerDeletesTaskWithoutBeingParticipant(): void
     {
@@ -128,5 +133,48 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
         $view = $this->bed->assetRepository()->findView($asset->id);
         $this->assertNotNull($view);
         $this->assertSame([], $view->taskIds);
+    }
+
+    public function testDeleteClearsChildrenParentAndRemovesTaskUsers(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $participant = $this->bed->createUser(email: 'participant-cleanup@example.com');
+        $task = $this->bed->createTask(
+            ownerId: $owner->getId(),
+            name: 'Parent task',
+            users: [TaskUserModel::create($participant->getId(), TaskUserStatusEnum::Active)],
+        );
+        $child = $this->bed->createTask(
+            ownerId: $owner->getId(),
+            name: 'Child task',
+            parentId: $task->getId(),
+        );
+        $taskId = $task->getId();
+
+        $this->bed->get(TaskDeleteUseCase::class)->execute(
+            taskId: $taskId,
+            userId: $owner->getId(),
+        );
+
+        $this->bed->clear();
+
+        $remainingChild = $this->bed->findTaskById($child->getId());
+        self::assertNotNull($remainingChild);
+        self::assertNull($remainingChild->parentId);
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $taskUsers = $connection->fetchOne(
+            strtr(
+                'SELECT COUNT(*) FROM {table} WHERE {task_id} = :taskId',
+                [
+                    '{table}' => TaskUserEntity::TABLE,
+                    '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+                ],
+            ),
+            ['taskId' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['taskId' => DoctrineUuidUtils::bindingType()],
+        );
+        self::assertSame(0, self::intValue($taskUsers));
     }
 }

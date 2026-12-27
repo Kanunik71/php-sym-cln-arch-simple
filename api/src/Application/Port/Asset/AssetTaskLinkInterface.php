@@ -21,4 +21,11 @@ interface AssetTaskLinkInterface
 
     /** Detaches every link of the task in one statement (task delete). */
     public function detachByTaskId(string $taskId): void;
+
+    /**
+     * Detaches every link of the assets in one statement (asset delete).
+     *
+     * @param list<string> $assetIds
+     */
+    public function detachByAssetIds(array $assetIds): void;
 }

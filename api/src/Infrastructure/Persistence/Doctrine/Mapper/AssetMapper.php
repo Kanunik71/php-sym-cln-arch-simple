@@ -11,6 +11,7 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
@@ -113,10 +114,6 @@ final readonly class AssetMapper
             $entity->getTasks(),
             AssetEntity::class.'::'.AssetEntity::FIELD_TASKS,
         );
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $entity->getAssetFiles(),
-            AssetEntity::class.'::'.AssetEntity::FIELD_ASSET_FILES,
-        );
 
         $tasks = [];
         $imageFileIds = [];
@@ -125,7 +122,7 @@ final readonly class AssetMapper
             $tasks[] = $this->taskMapper->toLightModel($task);
         }
 
-        foreach ($entity->getAssetFiles() as $assetFile) {
+        foreach ($this->sortedAssetFiles($entity) as $assetFile) {
             $imageFileIds[] = UidUtils::toString($assetFile->getFileId());
         }
 
@@ -181,17 +178,35 @@ final readonly class AssetMapper
      */
     private function extractImageFileIds(AssetEntity $entity): array
     {
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $entity->getAssetFiles(),
-            AssetEntity::class.'::'.AssetEntity::FIELD_ASSET_FILES,
-        );
-
         $imageFileIds = [];
-        foreach ($entity->getAssetFiles() as $assetFile) {
+
+        foreach ($this->sortedAssetFiles($entity) as $assetFile) {
             $imageFileIds[] = UidUtils::toString($assetFile->getFileId());
         }
 
         return $imageFileIds;
+    }
+
+    /**
+     * @return list<AssetFileEntity>
+     */
+    private function sortedAssetFiles(AssetEntity $entity): array
+    {
+        $collection = $entity->getAssetFiles();
+
+        DoctrineCollectionAssertUtils::assertInitialized(
+            $collection,
+            AssetEntity::class.'::'.AssetEntity::FIELD_ASSET_FILES,
+        );
+
+        $assetFiles = $collection->toArray();
+
+        usort(
+            $assetFiles,
+            static fn (AssetFileEntity $left, AssetFileEntity $right): int => $left->getPosition() <=> $right->getPosition(),
+        );
+
+        return $assetFiles;
     }
 
     /** @param iterable<TaskEntity> $tasks */

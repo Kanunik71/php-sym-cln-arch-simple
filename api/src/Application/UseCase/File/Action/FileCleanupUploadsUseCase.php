@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
-use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\File\StoragePurgeEvent;
-use App\Application\Model\File\FileModel;
 use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\File\Lifecycle\FileUploadPurgeKeyService;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
@@ -27,6 +26,7 @@ final readonly class FileCleanupUploadsUseCase
     public function __construct(
         private FileUploadRepositoryInterface $uploadRepository,
         private OutboxWriterInterface $outboxRepository,
+        private FileUploadPurgeKeyService $purgeKeyService,
         private TransactionManagerInterface $transactionManager,
         private int $completedRetentionHours = 24,
         private int $confirmingStaleSeconds = 300,
@@ -50,16 +50,7 @@ final readonly class FileCleanupUploadsUseCase
                         $completedBefore,
                         $this->batchSize,
                     );
-                    $storageKeys = [];
-
-                    foreach ($items as $item) {
-                        if ($item->status === FileUploadStatusEnum::Completed) {
-                            continue;
-                        }
-
-                        $storageKeys[] = $item->stagingKey;
-                        $storageKeys[] = FileModel::storageKey($item->id);
-                    }
+                    $storageKeys = $this->purgeKeyService->storageKeysFor($items);
 
                     if ($storageKeys !== []) {
                         $this->outboxRepository->addMessages(array_map(

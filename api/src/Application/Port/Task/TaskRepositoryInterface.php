@@ -69,4 +69,16 @@ interface TaskRepositoryInterface
     public function listStatusesByIds(array $ids): array;
 
     public function delete(TaskModel $task): void;
+
+    /**
+     * Deletes all task_users rows of the task in one statement.
+     * Explicit replacement for the removed ownership cascade.
+     */
+    public function deleteUsersByTaskId(string $taskId): void;
+
+    /**
+     * Clears parent_id of every direct child of the task in one statement.
+     * Explicit replacement for the removed ON DELETE SET NULL constraint.
+     */
+    public function clearChildrenParentId(string $taskId): void;
 }

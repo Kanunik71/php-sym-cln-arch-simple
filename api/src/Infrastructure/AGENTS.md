@@ -43,11 +43,12 @@ Infrastructure/
 Persistence/Doctrine/
 ├── DoctrineTransactionManager.php   # TransactionManagerInterface + ретрай юнита работы
 ├── ResettableEntityManager.php      # EntityManagerInterface: подмена закрытого EM после сбоя flush
-├── EntityReferenceAdapter.php       # getReference для FK без загрузки агрегата
+├── EntityReferenceAdapter.php       # getReference по id без загрузки агрегата
 ├── Entity/                          # модели таблиц
 ├── Mapper/                          # Application *Model ↔ Entity
 ├── Repository/                      # реализации Application *RepositoryInterface
-├── Link/                            # межагрегатные M2M-связи (upsert/delete)
+├── Link/                            # межагрегатные связи и ссылки (upsert/delete/clear)
+├── Schema/                          # NoForeignKeySchemaSubscriber (postGenerateSchema)
 ├── Utils/                           # статические хелперы под Doctrine
 └── Query/
     ├── Common/                      # DoctrineFilterApplier, DoctrinePaginationApplier
@@ -59,8 +60,9 @@ Persistence/Doctrine/
 | корень `Doctrine/` | транзакции, ретрай и ссылки на Entity | `DoctrineTransactionManager`, `ResettableEntityManager`, `EntityReferenceAdapter` |
 | `Entity/` | Doctrine-сущности таблиц | `TaskEntity`, `TaskUserEntity`, `UserEntity`, `AssetEntity`, `AssetFileEntity`, `FileEntity`, `TaskGroupEntity`, `UserNotificationPreferencesEntity` |
 | `Mapper/` | `*Model` ↔ Entity (`toModel` / `toEntity`, для read-связей — `toViewModel` / `toDetailModel`) | `TaskMapper`, `UserMapper`, `AssetMapper`, `FileMapper`, `TaskGroupMapper`, `NotificationPreferenceMapper` |
-| `Repository/` | Application Port (`*RepositoryInterface`, `*LockInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository` |
-| `Link/` | Application Port (`*TaskLinkInterface`): межагрегатные M2M-связи | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink` |
+| `Repository/` | Application Port (`*RepositoryInterface`, `*LockInterface`) | `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository`, `DoctrineOrphanCleanupRepository` |
+| `Link/` | Application Port (`*LinkInterface`): межагрегатные связи и ссылки на файлы | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink`, `DoctrineUserAvatarLink` |
+| `Schema/` | подписчики генерации схемы Doctrine | `NoForeignKeySchemaSubscriber` |
 | `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineLockUtils`, `DoctrineRetryUtils`, `DoctrineAssociationAssertUtils`, `DoctrineCollectionAssertUtils` |
 | `Query/Common/` | общий operator→DQL, pagination/sort | `DoctrineFilterApplier`, `DoctrinePaginationApplier` |
 | `Query/{Entity}/` | fetcher + field→DQL map + criteria applier | `UserEntityFetcher`, `UserListCriteriaApplier`, `UserFilterFieldDoctrineMap`, `AssetEntityFetcher`, `TaskEntityFetcher`, `FileEntityFetcher`, `TaskGroupEntityFetcher`, `NotificationPreferenceEntityFetcher` |
@@ -89,7 +91,7 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 Репозиторий снаружи отдаёт Application `*Model` / `*ViewModel` / скаляр, внутри работает с Entity. Mapper — единственное место, где Model встречается с Doctrine Entity. Связи на запись — через `EntityReferenceAdapter::getReference`, без lazy-load.
 
-**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Лок берётся только когда без него ломается бизнес-результат (конкурентная запись может нарушить инвариант, потерять данные, дать неверный ответ) или бизнес явно требует, чтобы гонка (в том числе отзыв прав) ни при каких условиях не пропустила операцию; по возможности локов избегаем — идемпотентные мутации, порядок которых не важен, выполняются без блокировки, а гонка на отзыве прав после проверки по умолчанию допустима (проверки — в PREPARE без локов, целостность ссылок обеспечивают FK). Порты строковых локов — отдельные `*LockInterface` на агрегат (`UserLockInterface`, `TaskLockInterface`, `TaskGroupLockInterface`, `AssetLockInterface`, `FileLockInterface`, `FileUploadLockInterface`); их реализует тот же Doctrine-репозиторий, а `*RepositoryInterface` методов локов не содержит. Зависеть от `*LockInterface` может только `UseCase` (`ArchitectureTest::testOnlyUseCasesDependOnRowLocks`), `Service` получает уже залоченные модели/факты. Режим лока виден в имени метода порта: `lockForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `lockForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции: `DoctrineLockUtils::assertTransactionActive()` бросает `LogicException` вне `run()`. Строки, которые use case проверяет и меняет в одной транзакции под локом, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Ссылки на чужие строки (FK) лочатся `FOR KEY SHARE` (`DoctrineLockUtils`): блокирует удаление и смену PK, но не обычные UPDATE. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusUseCase`, `TaskUnassignUserUseCase`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Привязка файлов к агрегату локи файлов не берёт: существование и владение проверяются до транзакции, а целостность ссылки обеспечивает FK. Единый порядок захвата локов, когда они берутся, — `users → tasks → task_groups → assets → files`, внутри типа — по `id`. Порядок снижает вероятность дедлоков, но не исключает их (неявные блокировки FK/уникальности, вставки, конфликты при `flush`); retryable-конфликты БД покрывает повтор транзакции (§ «Транзакция и flush»).
+**Локи и гонки.** Все блокировки строк — пессимистичные; оптимистичных (version-колонок) в модели нет. Лок берётся только когда без него ломается бизнес-результат (конкурентная запись может нарушить инвариант, потерять данные, дать неверный ответ) или бизнес явно требует, чтобы гонка (в том числе отзыв прав) ни при каких условиях не пропустила операцию; по возможности локов избегаем — идемпотентные мутации, порядок которых не важен, выполняются без блокировки, а гонка на отзыве прав после проверки по умолчанию допустима (проверки — в PREPARE без локов, целостность ссылок обеспечивают явные удаления в lifecycle/use case и фоновая сверка сирот; временная сирота при гонке допустима). Порты строковых локов — отдельные `*LockInterface` на агрегат (`UserLockInterface`, `TaskLockInterface`, `TaskGroupLockInterface`, `AssetLockInterface`, `FileLockInterface`, `FileUploadLockInterface`); их реализует тот же Doctrine-репозиторий, а `*RepositoryInterface` методов локов не содержит. Зависеть от `*LockInterface` может только `UseCase` (`ArchitectureTest::testOnlyUseCasesDependOnRowLocks`), `Service` получает уже залоченные модели/факты. Режим лока виден в имени метода порта: `lockForUpdateByIds()` — эксклюзивный `FOR UPDATE`, `lockForKeyShareByIds()` — слабый `FOR KEY SHARE`. Оба требуют активной транзакции: `DoctrineLockUtils::assertTransactionActive()` бросает `LogicException` вне `run()`. Строки, которые use case проверяет и меняет в одной транзакции под локом, читаются `SELECT … FOR UPDATE` в детерминированном порядке (по id — иначе deadlock). Конкурентное удаление обязано перепроверять предикат в той же инструкции (`DELETE … WHERE status = …`, `FOR UPDATE SKIP LOCKED`), иначе после ожидания лока оно удалит уже изменённую строку. Файл удаляется, только если на него не осталось ссылок (`asset_file`, `users.avatar_file_id`). Явный `FOR KEY SHARE` (`DoctrineLockUtils`) блокирует удаление и смену PK, но не обычные UPDATE; новых локов при создании ссылок не добавляем — гонка может дать временную сироту до `app:orphans:cleanup`. Состав `task_users` (участники задачи) защищён локом строки `tasks` `FOR UPDATE`: и проверка доступа, и изменение участников (`TaskChangeStatusUseCase`, `TaskUnassignUserUseCase`) держат лок корня задачи, иначе между проверкой и записью можно не увидеть удаление/добавление участника. Read-only ссылка на задачи (`lockForKeyShareByIds` + `lockUsersForKeyShareByTaskIds`) берёт `FOR KEY SHARE` на `tasks` и явно на строки `task_users`: блокирует удаление, конфликтует с `FOR UPDATE` писателей (они ждут commit), но не мешает обычным UPDATE не-ключевых полей. Привязка файлов к агрегату локи файлов не берёт: существование и владение проверяются до транзакции; при гонке с удалением файла временную сироту чинит фоновая сверка. Единый порядок захвата локов, когда они берутся, — `users → tasks → task_groups → assets → files`, внутри типа — по `id`. Порядок снижает вероятность дедлоков, но не исключает их (неявные блокировки уникальности, вставки, конфликты при `flush`); retryable-конфликты БД покрывает повтор транзакции (§ «Транзакция и flush»).
 
 **Транзакция и flush.** Репозиторий не владеет ни транзакцией, ни flush: `save`/`delete` только `persist`/`remove`. Единственный flush — в `TransactionManagerInterface::run` перед `commit`: один flush на юнит работы, даже если в нём несколько `save`. Вне `run` запись не сохраняется, поэтому любой write-путь (use case, job, тест) открывает транзакцию. `save` возвращает модель из уже загруженной/созданной сущности, без повторного `findById`.
 
@@ -118,54 +120,38 @@ Application `*FilterFieldEnum` — whitelist API filter-полей (value, type)
 
 Application Model (criteria, pagination) читается в Infrastructure только в search/query path (`*CriteriaApplier`, search repository).
 
-#### Каскадные удаления
+#### Целостность ссылок без FK
 
-Удаление видно в коде: БД не удаляет данные неявно, если из этого следует
-вычисляемое состояние другого агрегата.
+В схеме **нет внешних ключей и `ON DELETE CASCADE/SET NULL`**; в маппинге нет
+`onDelete`, `cascade remove`, `orphanRemoval` (допустим только `cascade persist`
+для вставки owned-детей). Doctrine-ассоциации и `EntityReferenceAdapter::getReference()`
+остаются для DQL-join'ов и гидратации; `NoForeignKeySchemaSubscriber`
+(`postGenerateSchema`) вырезает FK из схемы, которую генерируют `SchemaTool`,
+`migrations:diff` и `doctrine:schema:validate`. Миграция
+`Version20261226100000` снимает FK с существующей БД.
 
-Каскад в БД (`ON DELETE CASCADE` / `SET NULL`) допустим, если удаление связи
-**не меняет вычисляемое состояние** другого агрегата (статус, счётчик, прогресс,
-кеш) и Application **не обязан реагировать** на её удаление. Тогда связь —
-чистая link-строка или nullable-ссылка, и каскад остаётся в схеме.
+Целостность обеспечивает Application явными операциями в транзакции:
 
-| FK | Правило | Почему |
-|----|---------|--------|
-| `task_group_task.task_group_id` | `CASCADE` | удаляется сама группа, её статус никому не нужен; каскад покрывает bulk-удаление групп (DQL) в обход ORM |
-| `asset_task.asset_id` | `CASCADE` | удаляется сам ассет, его прогресс не важен |
-| `tasks.parent_id` | `SET NULL` | статус задачи из иерархии не вычисляется, кеша нет — подзадача остаётся корневой |
-| `users.avatar_file_id` | `SET NULL` | аватар — не вычисляемое поле; удаление файла не ломает удаление пользователя |
-| `task_group_task.task_id` | **NO ACTION** | удаление связи меняет статус группы → Application отвязывает явно и запрашивает пересчёт |
-| `asset_task.task_id` | **NO ACTION** | удаление связи меняет прогресс ассета → то же |
-| `*.owner_id` | **NO ACTION** | удаление агрегата — решение use case (`UserDeleteUseCase` и др.) |
+| Связь | Кто и как чистит |
+|-------|------------------|
+| `tasks.parent_id` | `TaskLifecycleService::delete()` → `TaskRepositoryInterface::clearChildrenParentId()` (обнуление) |
+| `task_users` | `TaskMapper::syncTaskUsers()` — снятые участники `EntityManager::remove()`; `TaskLifecycleService::delete()` → `TaskRepositoryInterface::deleteUsersByTaskId()` |
+| `task_group_task` | `TaskGroupLifecycleService::delete()` → `TaskGroupTaskLinkInterface::detachByGroupId()`; `TaskLifecycleService::delete()` — `detach` с пересчётом |
+| `asset_task` | `AssetLifecycleService::deleteBatch()` → `AssetTaskLinkInterface::detachByAssetIds()`; `TaskLifecycleService::delete()` → `detachByTaskId()` |
+| `asset_file` | `AssetLifecycleService::deleteBatch()` / `DoctrineAssetImageLink::replace()` — явные удаление/добавление строк |
+| `users.avatar_file_id` | `UserDeleteUseCase::execute()` (soft delete) → `UserAvatarLinkInterface::clearByFileIds()` |
+| `*.owner_id`, `user_id` | доменные `*DeleteOwnedByUserUseCase`; очистка пользователя удаляет и upload-сессии (`FileUploadDeleteOwnedByUserUseCase`) |
 
-Удаление и побочные эффекты **между агрегатами** — ответственность Application (`*UseCase` и `*Service`), не FK и не молчаливый ORM cascade. Infrastructure отражает уже принятое решение и чистит **внутренности** одного агрегата.
-
-| Механизм | Где | Когда допустим |
-|----------|-----|----------------|
-| `onDelete: 'CASCADE'` на `JoinColumn` | FK в БД | только по таблице выше: link-строка без своих атрибутов, удаление которой ничего не вычисляет |
-| `onDelete: 'SET NULL'` | опциональный FK | только для nullable-ссылок, чьё значение не вычисляется из других данных: `Task.parent`, `User.avatarFile` |
-| `cascade: ['remove']` / `orphanRemoval: true` | Doctrine ORM | **Только** коллекции того же aggregate root: `Task` → `TaskUser`, `Asset` → `AssetFile`. |
-
-```php
-// ❌ каскад по связи, удаление которой меняет вычисляемое состояние
-// Application не увидит, что связь исчезла, и не пересчитает статус группы
-#[ORM\InverseJoinColumn(name: self::JOIN_COLUMN_TASK_ID, referencedColumnName: TaskEntity::COLUMN_ID, onDelete: 'CASCADE')]
-
-// ✅ FK без cascade; TaskDeleteUseCase явно отвязывает задачу от групп и ассетов
-#[ORM\InverseJoinColumn(name: self::JOIN_COLUMN_TASK_ID, referencedColumnName: TaskEntity::COLUMN_ID)]
-```
-
-```php
-// ✅ внутри агрегата — owned-строки чистятся явно через link-порт и репозиторий
-// (asset_file удаляется до assets, asset_task — FK cascade)
-```
+Гонка создания ссылки с удалением родителя может оставить временную сироту —
+её до ближайшего запуска чинит `app:orphans:cleanup`
+(`Application/UseCase/Integrity/Action/OrphanCleanupUseCase` +
+`DoctrineOrphanCleanupRepository`): батчами удаляет link-строки и строки с
+отсутствующим владельцем, обнуляет `tasks.parent_id`/`users.avatar_file_id`,
+ставит в outbox `file.detached`, пересчёт групп и `storage.purge` (для
+незавершённых upload-сессий). Новые локи ради ссылок не добавляются.
 
 Side effects (object storage, cache, events) **никогда** не делегировать БД-cascade — только Application.
 Эталон: `AssetLifecycleService::deleteBatch` (БД + интент `storage.purge` в outbox), доставка storage — после commit через `OutboxRelayUseCase`.
-
-Межагрегатные связи Application отвязывает **явно, до `delete()`**: `TaskDeleteUseCase`
-снимает связь с группами и ассетами и удаляет задачу в одной транзакции — иначе
-FK violation вместо тихой потери связи.
 
 Оркестрация delete — `api/src/Application/AGENTS.md` → Delete orchestration.
 
@@ -219,7 +205,7 @@ Messaging/
 
 Периодические задачи через Symfony Scheduler. Расписание — `Infrastructure/Scheduler/AppScheduleProvider.php`; запуск — worker `messenger:consume async scheduler_default` (сервис `messenger-worker`, profile `workers`). Периодичность — parameter `app.scheduler.*` / env `SCHEDULER_*_CRON`; задачи вызывают console commands через `RunCommandMessage`.
 
-Сейчас задания: `app.scheduler.file_cleanup_cron` → `app:files:cleanup-tmp`, `app.scheduler.file_upload_cleanup_cron` → `app:files:cleanup-uploads`, `app.scheduler.refresh_token_cleanup_cron` → `app:auth:cleanup-refresh-tokens`, `app.scheduler.user_cleanup_cron` → `app:users:cleanup-deleted` и `app:outbox:relay` каждую секунду.
+Сейчас задания: `app.scheduler.file_cleanup_cron` → `app:files:cleanup-tmp`, `app.scheduler.file_upload_cleanup_cron` → `app:files:cleanup-uploads`, `app.scheduler.refresh_token_cleanup_cron` → `app:auth:cleanup-refresh-tokens`, `app.scheduler.user_cleanup_cron` → `app:users:cleanup-deleted`, `app.scheduler.orphan_cleanup_cron` → `app:orphans:cleanup` и `app:outbox:relay` каждую секунду.
 
 ### Security
 
@@ -278,5 +264,5 @@ Notification/
 7. Именование классов — `api/AGENTS.md`
 8. В DQL / QueryBuilder — `*Entity::FIELD_*`, не сырые имена свойств
 9. В SQL / DBAL — `*Entity::TABLE` / `COLUMN_*` / `JOIN_*`, не литералы имён таблиц и колонок
-10. Межагрегатный `onDelete: CASCADE` — нет (кроме M2M join-таблицы); ORM `cascade remove` / `orphanRemoval` — только внутри одного агрегата
+10. FK и каскадных удалений БД нет; ORM `cascade remove` / `orphanRemoval` запрещены — ссылки и owned-строки чистятся явно, временные сироты чинит `app:orphans:cleanup`
 11. Outbox: `OutboxTypeEnum` (`Application/Enum/Outbox`) + payload'ы-события с `fromArray`/`toArray`; проверка `type` ↔ класс payload'а и JSON — в `Outbox/OutboxPayloadMapper`; запись — `DoctrineOutboxRepository` (`OutboxWriterInterface`, payload кодируется `OutboxPayloadMapper` до raw-INSERT), доставка — через `OutboxDispatcher` и handlers с тегом `app.outbox.handler`; внешний эффект добавляется handler'ом и веткой mapper'а, ядро Application не трогается

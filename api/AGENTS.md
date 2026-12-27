@@ -214,7 +214,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр
 8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: побочные эффекты (события, удаление storage) пишутся продюсерами в outbox (`Port\Outbox\OutboxWriterInterface`: `OutboxTypeEnum` + объект payload) внутри транзакции; адаптер `DoctrineOutboxRepository` (`OutboxWriterInterface`) кодирует payload через `OutboxPayloadMapper` (весь батч до записи) и пишет raw-INSERT; доставляет только воркер `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`, claim по lease с токеном `claim_token`, backoff, терминальный `failed_at`); worker-порт `OutboxRelayRepositoryInterface` видит только relay; `MessageBusInterface::dispatch` вызывает только handler в `Infrastructure/Outbox` (id интента — idempotency key)
-9. Каскад в БД — только по белому списку `Infrastructure/AGENTS.md`; `cascade remove` — только внутри одного агрегата
+9. Внешних ключей и каскадных удалений в БД и ORM (`cascade remove`/`orphanRemoval`) нет: ссылки и owned-строки удаляются явно, временных сирот чинит `app:orphans:cleanup` (`Application/UseCase/Integrity`)
 10. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
 11. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)
 

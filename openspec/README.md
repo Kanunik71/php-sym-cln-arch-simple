@@ -33,18 +33,19 @@
 ## Схема данных (обзор)
 
 `users` ──< `assets` / `files` / `task_groups` / `user_notification_preferences` /
-`refresh_tokens` (явное удаление при удалении пользователя);
+`refresh_tokens` / `file_uploads` (явное удаление при удалении пользователя);
 `users` >──< `tasks` (`task_users`, unique `task_id`+`user_id`);
-`users` >── `files` (avatar, `ON DELETE SET NULL`);
-`tasks` ──< `tasks` (parent, `SET NULL`);
-`tasks` >──< `assets` (`asset_task`, CASCADE) и >──< `task_groups` (`task_group_task`, CASCADE);
+`users` >── `files` (avatar);
+`tasks` ──< `tasks` (parent);
+`tasks` >──< `assets` (`asset_task`) и >──< `task_groups` (`task_group_task`);
 `assets` >──< `files` (`asset_file`, position).
 
-Таблицы: `users`, `files`, `assets`, `asset_file`, `asset_task`, `tasks`,
-`task_users`, `task_groups`, `task_group_task`, `user_notification_preferences`,
-`refresh_tokens`. FK-политики: `asset_task`, `task_group_task` — CASCADE;
-`tasks.parent_id`, `users.avatar_file_id` — SET NULL; остальные — default/RESTRICT.
-Полные колонки — миграция `api/migrations/Version20260930100000.php`.
+Таблицы: `users`, `files`, `file_uploads`, `assets`, `asset_file`, `asset_task`,
+`tasks`, `task_users`, `task_groups`, `task_group_task`,
+`user_notification_preferences`, `refresh_tokens`. Внешних ключей и каскадов БД
+нет: все 17 ссылок поддерживаются Application явно (удаление/обнуление в
+lifecycle и use case'ах), а временных сирот при гонках чинит `app:orphans:cleanup`
+(контракт — `data-integrity`). Полные колонки — миграции `api/migrations/`.
 Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при старте; worker — `AUTO_MIGRATE=0`.
 
 ## Окружение

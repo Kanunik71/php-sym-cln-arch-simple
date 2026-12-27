@@ -47,8 +47,8 @@ interface UserRepositoryInterface
     ): UserPaginatedModel;
 
     /**
-     * Soft-deletes an active user row: the row stays for FK integrity until
-     * the background cleanup removes the user's aggregates.
+     * Soft-deletes an active user row: the row stays until the background
+     * cleanup removes the user's aggregates and then the row itself.
      */
     public function delete(UserModel $user): void;
 

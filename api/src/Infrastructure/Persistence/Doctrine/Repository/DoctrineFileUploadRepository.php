@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\File\FileUploadStatusEnum;
-use App\Application\Model\File\FileUploadCleanupItemModel;
 use App\Application\Model\File\FileUploadModel;
 use App\Application\Port\File\FileUploadLockInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileUploadEntity;
+use App\Infrastructure\Persistence\Doctrine\Mapper\FileUploadCleanupItemMapper;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileUploadMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileUploadEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
@@ -25,6 +25,7 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
         private EntityManagerInterface $entityManager,
         private FileUploadMapper $uploadMapper,
         private FileUploadEntityFetcher $uploadEntityFetcher,
+        private FileUploadCleanupItemMapper $cleanupItemMapper,
     ) {
     }
 
@@ -51,6 +52,55 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
         sort($ids, SORT_STRING);
 
         return $this->uploadMapper->toModelMap($this->uploadEntityFetcher->lockForUpdateByIds($ids));
+    }
+
+    public function deleteByOwnerIdBatch(string $ownerId, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new LogicException('Batch limit must be at least 1.');
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT {id}
+                    FROM {table}
+                    WHERE {owner_id} = :ownerId
+                    ORDER BY {expires_at}, {id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {table}
+                WHERE {id} IN (SELECT {id} FROM batch)
+                RETURNING {id}, {status}, {staging_key}
+                SQL,
+            [
+                '{id}' => FileUploadEntity::COLUMN_ID,
+                '{table}' => FileUploadEntity::TABLE,
+                '{owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
+                '{expires_at}' => FileUploadEntity::COLUMN_EXPIRES_AT,
+                '{status}' => FileUploadEntity::COLUMN_STATUS,
+                '{staging_key}' => FileUploadEntity::COLUMN_STAGING_KEY,
+            ],
+        );
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $connection->fetchAllAssociative(
+            $sql,
+            [
+                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                'limit' => $limit,
+            ],
+            [
+                'ownerId' => DoctrineUuidUtils::bindingType(),
+                'limit' => ParameterType::INTEGER,
+            ],
+        );
+
+        return $this->cleanupItemMapper->toModels($rows, $platform);
     }
 
     public function deleteExpiredBatch(
@@ -117,24 +167,6 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
             ],
         );
 
-        $items = [];
-
-        foreach ($rows as $row) {
-            $id = DoctrineUuidUtils::binaryToString($row[FileUploadEntity::COLUMN_ID] ?? null, $platform);
-            $statusValue = $row[FileUploadEntity::COLUMN_STATUS] ?? null;
-            $stagingKey = $row[FileUploadEntity::COLUMN_STAGING_KEY] ?? null;
-
-            if (!is_string($statusValue) || !is_string($stagingKey)) {
-                throw new LogicException('Expected status and staging key strings from file_uploads.');
-            }
-
-            $items[] = new FileUploadCleanupItemModel(
-                id: $id,
-                status: FileUploadStatusEnum::from($statusValue),
-                stagingKey: $stagingKey,
-            );
-        }
-
-        return $items;
+        return $this->cleanupItemMapper->toModels($rows, $platform);
     }
 }

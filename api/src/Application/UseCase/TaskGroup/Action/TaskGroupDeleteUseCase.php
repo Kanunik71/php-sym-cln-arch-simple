@@ -12,9 +12,9 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
-use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\TaskGroup\Lifecycle\TaskGroupLifecycleService;
 
 final readonly class TaskGroupDeleteUseCase
 {
@@ -22,7 +22,7 @@ final readonly class TaskGroupDeleteUseCase
         private TaskAccessPolicy $taskAccessPolicy,
         private TaskLockInterface $taskLock,
         private TaskGroupAccessPolicy $taskGroupAccessPolicy,
-        private TaskGroupRepositoryInterface $taskGroupRepository,
+        private TaskGroupLifecycleService $taskGroupLifecycleService,
         private TaskGroupLockInterface $taskGroupLock,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private TransactionManagerInterface $transactionManager,
@@ -54,7 +54,7 @@ final readonly class TaskGroupDeleteUseCase
                 }
 
                 // --- MUTATE ---
-                $this->taskGroupRepository->delete($taskGroup);
+                $this->taskGroupLifecycleService->delete($taskGroup);
             },
         );
     }

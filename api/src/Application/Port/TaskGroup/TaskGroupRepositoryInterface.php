@@ -57,8 +57,6 @@ interface TaskGroupRepositoryInterface
 
     public function delete(TaskGroupModel $taskGroup): void;
 
-    public function deleteByOwnerId(string $ownerId): void;
-
     /**
      * Keyset batch of task groups owned by the user, ordered by id ascending.
      *

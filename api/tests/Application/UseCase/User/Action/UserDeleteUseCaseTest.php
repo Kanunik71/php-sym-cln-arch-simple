@@ -12,6 +12,8 @@ use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\UseCase\User\Action\UserDeleteUseCase;
 use App\Application\Utils\Collection\BatchUtils;
+use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
@@ -94,6 +96,27 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
         );
     }
 
+    public function testClearsOwnAvatarOnSoftDeleteAndKeepsOtherUsersAvatar(): void
+    {
+        $user = $this->bed->createUser(email: 'john@example.com');
+        $other = $this->bed->createUser(email: 'other@example.com');
+        $ownAvatar = $this->bed->uploadTmpImage($user->getId());
+        $otherAvatar = $this->bed->uploadTmpImage($other->getId());
+        $this->setAvatarFileId($user->getId(), $ownAvatar->id);
+        $this->setAvatarFileId($other->getId(), $otherAvatar->id);
+        $this->bed->clear();
+        $deletedUserId = $user->getId();
+
+        $this->bed->get(UserDeleteUseCase::class)->execute(
+            userId: $deletedUserId,
+            currentUserId: $deletedUserId,
+        );
+
+        $this->bed->clear();
+        self::assertNull($this->avatarFileIdInDb($deletedUserId));
+        self::assertSame($otherAvatar->id, $this->avatarFileIdInDb($other->getId()));
+    }
+
     public function testRollsBackWhenDeleteFails(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
@@ -165,5 +188,51 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
             userId: UidUtils::nil(),
             currentUserId: UidUtils::generateString(),
         );
+    }
+
+    private function setAvatarFileId(string $userId, string $fileId): void
+    {
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $connection->executeStatement(
+            strtr(
+                'UPDATE {table} SET {avatar_file_id} = :fileId WHERE {id} = :userId',
+                [
+                    '{table}' => UserEntity::TABLE,
+                    '{avatar_file_id}' => UserEntity::COLUMN_AVATAR_FILE_ID,
+                    '{id}' => UserEntity::COLUMN_ID,
+                ],
+            ),
+            [
+                'fileId' => DoctrineUuidUtils::toDatabaseValue($fileId, $platform),
+                'userId' => DoctrineUuidUtils::toDatabaseValue($userId, $platform),
+            ],
+            [
+                'fileId' => DoctrineUuidUtils::bindingType(),
+                'userId' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
+    }
+
+    private function avatarFileIdInDb(string $userId): ?string
+    {
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $row = $connection->fetchAssociative(
+            strtr(
+                'SELECT {avatar_file_id} FROM {table} WHERE {id} = :userId',
+                [
+                    '{table}' => UserEntity::TABLE,
+                    '{avatar_file_id}' => UserEntity::COLUMN_AVATAR_FILE_ID,
+                    '{id}' => UserEntity::COLUMN_ID,
+                ],
+            ),
+            ['userId' => DoctrineUuidUtils::toDatabaseValue($userId, $platform)],
+            ['userId' => DoctrineUuidUtils::bindingType()],
+        );
+        self::assertIsArray($row);
+        $value = $row[UserEntity::COLUMN_AVATAR_FILE_ID] ?? null;
+
+        return $value !== null ? DoctrineUuidUtils::binaryToString($value, $platform) : null;
     }
 }

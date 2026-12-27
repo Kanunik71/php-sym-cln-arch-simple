@@ -142,3 +142,19 @@ The API SHALL логировать провал доставки каждого 
 - **GIVEN** payload интента не декодируется обработчиком своего типа
 - **WHEN** relay доставляет батч
 - **THEN** это обычный сбой доставки: запись `WARNING`/`ERROR` по номеру попытки с `intent_id`, `type`, `attempt`, `max_attempts`, `exception`; интент повторяется с задержкой и по исчерпании становится `failed_at`; остальные интенты батча обрабатываются
+
+### Requirement: Логирование очистки сирот
+
+The API SHALL логировать `app:orphans:cleanup` в канал `command`: при `repaired > 0` — `INFO` с полями `command` и `repaired`; при `repaired = 0` `INFO`-сводка SHALL NOT писаться.
+
+#### Scenario: Очистка сирот выполнила работу
+
+- **GIVEN** в БД есть сиротские ссылки или агрегаты
+- **WHEN** выполняется `app:orphans:cleanup`
+- **THEN** написана `INFO`-запись с `command = app:orphans:cleanup` и `repaired > 0`
+
+#### Scenario: Пустой прогон очистки сирот
+
+- **GIVEN** сирот нет
+- **WHEN** выполняется `app:orphans:cleanup`
+- **THEN** `INFO`-сводка не пишется; остаётся только `DEBUG`-событие завершения прогона

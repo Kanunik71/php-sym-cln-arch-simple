@@ -22,7 +22,7 @@ The API SHALL позволять владельцу `DELETE /api/tasks/{id}` с 
 
 ## Notes
 
-- Реализация: задача лочится `FOR UPDATE` внутри транзакции; связанные группы и ассеты собираются и отвязываются под тем же локом, пересчёт групп — событие в outbox.
+- Реализация: задача лочится `FOR UPDATE` внутри транзакции; связанные группы и ассеты собираются и отвязываются под тем же локом, пересчёт групп — событие в outbox; `TaskRepositoryInterface::clearChildrenParentId()` обнуляет `parent_id` детей, `TaskLifecycleService::delete()` явно удаляет `task_users` через `TaskRepositoryInterface::deleteUsersByTaskId()` (FK и ORM-каскадов нет).
 - Правила доступа и владения — в [access](../access/spec.md); удаление аккаунта — в [users/delete](../../users/delete/spec.md).
-- Связи с ассетами и группами снимает Application до удаления задачи — в БД таких каскадов нет; правило — в `api/src/Infrastructure/AGENTS.md` → «Каскадные удаления».
+- Явные удаления связей — в `api/src/Infrastructure/AGENTS.md` → «Целостность ссылок без FK»; временных сирот при гонках чинит `app:orphans:cleanup`.
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Action/TaskDeleteUseCase.php`, `api/src/Application/UseCase/User/Action/UserDeleteUseCase.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

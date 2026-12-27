@@ -1,0 +1,105 @@
+# Design
+
+## Context
+
+См. `proposal.md` → Why. Текущее состояние и ограничения, важные для подхода:
+
+- В схеме 17 FK: владельческие (8) — `assets.owner_id`, `files.owner_id`, `task_groups.owner_id`, `tasks.owner_id`, `refresh_tokens.user_id`, `task_users.user_id`, `user_notification_preferences.user_id`, `file_uploads.owner_id`; link-ссылки (7) — `asset_file.asset_id`, `asset_file.file_id`, `asset_task.asset_id`, `asset_task.task_id`, `task_group_task.task_group_id`, `task_group_task.task_id`, `task_users.task_id`; nullable-ссылки (2) — `tasks.parent_id`, `users.avatar_file_id`. `onDelete` используется в `asset_task.asset_id`, `task_group_task.task_group_id` (`CASCADE`), `tasks.parent_id`, `users.avatar_file_id` (`SET NULL`); ORM `cascade remove`/`orphanRemoval` — на `TaskEntity::$taskUsers` и `AssetEntity::$assetFiles`.
+- SQL-пути в обход ORM: `AssetLifecycleService::deleteBatch` → `AssetRepositoryInterface::deleteByIds` (связи `asset_task` удалялись FK), `TaskGroupDeleteUseCase` → `TaskGroupRepositoryInterface::delete` (join-строки удалялись FK/ORM), `TaskDeleteUseCase` → `TaskLifecycleService::delete` (дети обнулялись FK).
+- `TestBed::resetSchema()` строит схему через `SchemaTool::createSchema()` из метаданных Doctrine, а не из миграций; `migrate`/`migrations:diff` используют тот же генератор схемы. Поэтому снятия FK только миграцией недостаточно: тесты и diff вернут FK обратно.
+- Правила слоёв и ролей — `api/AGENTS.md`, `api/src/Application/AGENTS.md` (UseCase/Service, Port, Delete orchestration, Паттерн write-UseCase), `api/src/Infrastructure/AGENTS.md` (Persistence/Doctrine, локи и гонки, транзакции, Межагрегатные связи, Целостность ссылок без FK), `api/tests/AGENTS.md`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Убрать все FK и все каскадные удаления/обнуления БД и ORM (`onDelete`, `cascade remove`, `orphanRemoval`); каждое удаление и изменение ссылок — явная операция Application в транзакции сценария.
+- Сохранить наблюдаемые HTTP/CLI-контракты и коды ошибок существующих сценариев; осознанно допускать временную сироту при гонке создания ссылки с удалением родителя (её чинит reconcile-job).
+- Добавить периодическую сверку сирот как страховку и зафиксировать идемпотентность удаления/отвязки/outbox в спеках.
+
+**Non-Goals:**
+- Шардирование, межшардовые saga/tombstone-события и распределённые транзакции (шардирование — гипотеза).
+- Двухфазный rollout «код под FK → миграция»: проект локальный демо, деплоя нет.
+- Новые пессимистичные локи и post-lock проверки в write-путях: гонки закрываются reconcile-job'ом (решение пользователя); существующие локи не трогаем.
+- Dry-run, пороги аварийной остановки и метрики reconcile-job'а; отдельный стресс-набор тестов гонок.
+- Автоматический тест миграции `Version20261226100000`: миграции скоро сквошатся в одну (решение пользователя).
+- Перевод ассоциаций Doctrine на scalar UUID-колонки: ассоциации и `getReference()` остаются для DQL-join'ов и гидратации.
+
+## Decisions
+
+### 1. Схема и маппинг Doctrine: FK нет, ORM-удалений нет
+
+- Новая миграция `api/migrations/Version20261226100000.php`: `up()` снимает все 17 FK по именам (`FK_68FBF3D85DA1941`, `FK_68FBF3D893CB796C`, `FK_79D17D8E7E3C61F9`, `FK_B61A1EED5DA1941`, `FK_B61A1EED8DB60186`, `FK_63540597E3C61F9`, `FK_9BACE7E1A76ED395`, `FK_CBC4BDA37E3C61F9`, `FK_6737CBFABE94330B`, `FK_6737CBFA8DB60186`, `FK_D327BEC98DB60186`, `FK_D327BEC9A76ED395`, `FK_505865977E3C61F9`, `FK_50586597727ACA70`, `FK_USER_NOTIFICATION_PREFERENCES_USER_ID`, `FK_1483A5E945A576B2`, `FK_FILE_UPLOADS_OWNER`); `down()` возвращает ограничения с исходными правилами: `FK_B61A1EED5DA1941` и `FK_6737CBFABE94330B` — `ON DELETE CASCADE`; `FK_50586597727ACA70` и `FK_1483A5E945A576B2` — `ON DELETE SET NULL`; `FK_USER_NOTIFICATION_PREFERENCES_USER_ID` — `NOT DEFERRABLE INITIALLY IMMEDIATE`; остальные — `NOT DEFERRABLE`. Индексы и unique-ограничения не трогаются. Автотест миграции не пишется (решение пользователя): при сквоше миграций FKs не появятся благодаря подписчику из следующего пункта.
+- Из маппинга уходят `onDelete` (`AssetEntity`, `TaskGroupEntity`, `TaskEntity`, `UserEntity`), `cascade: ['remove']` и `orphanRemoval` (`TaskEntity::$taskUsers`, `AssetEntity::$assetFiles`). `cascade: ['persist']` остаётся: это вставка графа, не удаление; других ORM-каскадов удаления нет.
+- Новый Infrastructure-подписчик `Infrastructure/Persistence/Doctrine/Schema/NoForeignKeySchemaSubscriber` на событии Doctrine ORM `postGenerateSchema` удаляет все foreign keys из сгенерированного `Schema` (включая join-таблицы). Регистрация — тег `doctrine.event_listener` (`event: postGenerateSchema`) в `api/config/services.yaml`. Так `SchemaTool` в тестах, `migrations:diff` и `doctrine:schema:validate` видят схему без FK, ассоциации при этом продолжают работать как DQL-маппинг и `getReference()`.
+- Тест `tests/Infrastructure/Persistence/Doctrine/SchemaConstraintsTest` проверяет тестовую схему (`pg_constraint` без `contype = 'f'`) и метаданные (нет `onDelete`, `cascade remove`, `orphanRemoval`).
+
+### 2. Application: явные удаления и синхронизация owned-коллекций
+
+Роли — UseCase `Action`, Service `Lifecycle`, Repository/Link Port, Infrastructure Repository/Link/Mapper (`api/src/Application/AGENTS.md` → Delete orchestration, `api/src/Infrastructure/AGENTS.md` → Межагрегатные связи).
+
+- **Задача** (`TaskLifecycleService::delete`): до удаления задачи вызывает новые `TaskRepositoryInterface::clearChildrenParentId(string $taskId)` (raw `UPDATE tasks SET parent_id = NULL WHERE parent_id = :id`; `DoctrineTaskRepository`) и `deleteUsersByTaskId(string $taskId)` (raw `DELETE FROM task_users WHERE task_id = :id`), затем существующие `taskGroupTaskLink->detach` (с пересчётом групп) и `assetTaskLink->detachByTaskId`, затем `taskRepository->delete($task)`. `DoctrineTaskRepository::delete()` только снимает корневую `TaskEntity`.
+- **Синхронизация участников** (`TaskMapper::syncTaskUsers`): при удалении участника из списка сущность снимается с коллекции и явно `EntityManager::remove()`; `TaskMapper` получает `EntityManagerInterface`. `TaskEntity::$taskUsers` — только `cascade: ['persist']`.
+- **Группа** (`TaskGroupLifecycleService::delete`): вызывает новый `TaskGroupTaskLinkInterface::detachByGroupId(string $taskGroupId)` (raw `DELETE` в `DoctrineTaskGroupTaskLink`), затем `taskGroupRepository->delete`. `TaskGroupDeleteUseCase` делегирует в lifecycle-сервис вместо прямого `repository->delete`. Неиспользуемый `TaskGroupRepositoryInterface::deleteByOwnerId()` удаляется вместе с реализацией (он обходил снятие связей; очистка владельца уже идёт через `TaskGroupDeleteOwnedByUserUseCase`).
+- **Ассет** (`AssetLifecycleService::deleteBatch`): порядок — `assetImageLink->deleteByAssetIdsReturningFileIds`, новый `AssetTaskLinkInterface::detachByAssetIds(array $assetIds)` (raw `DELETE` в `DoctrineAssetTaskLink`), `assetRepository->deleteByIds`, `fileAssignmentService->detach($fileIds)`. `AssetEntity::$assetFiles` без `remove`/`orphanRemoval`; `DoctrineAssetImageLink::replace()` диффит существующие `AssetFileEntity` по `file_id`: снятые — `removeElement()` + `EntityManager::remove()`, оставшиеся — `setPosition()`, новые — создаёт и добавляет в коллекцию (persist-каскад).
+- **Файлы и аватары**: новый порт `Application/Port/User/UserAvatarLinkInterface::clearByFileIds(array $fileIds): void`, адаптер `Infrastructure/Persistence/Doctrine/Link/DoctrineUserAvatarLink` (raw `UPDATE users SET avatar_file_id = NULL WHERE avatar_file_id IN (...)`), алиас в `services.yaml`. `UserDeleteUseCase` (soft delete) вызывает его до `userRepository->delete($user)`, чтобы ссылка на аватар снималась в User-сценарии; `FileLifecycleService::deleteBatch()` аватары не трогает, `deleteUnreferenced()` по-прежнему сначала проверяет `isReferenced()`. `users.avatar_file_id` в маппинге без `onDelete`. Для `Temporary`-файлов действует инвариант «временный файл не бывает аватаром»: привязка переводит файл в `Permanent`, а `deleteExpiredTemporaryBatch` использует `FOR UPDATE SKIP LOCKED`; если инвариант нарушен грязными данными, после удаления файла ссылку снимет reconcile-job.
+- **Пользователь и upload-сессии**: новый `FileUploadRepositoryInterface::deleteByOwnerIdBatch(string $ownerId, int $limit): list<FileUploadCleanupItemModel>` (raw `DELETE … WHERE id IN (SELECT … WHERE owner_id = :ownerId ORDER BY expires_at, id LIMIT :limit FOR UPDATE SKIP LOCKED) RETURNING id, status, staging_key`; разбор строк — как в `deleteExpiredBatch`). Новый UseCase `Application/UseCase/File/Action/FileUploadDeleteOwnedByUserUseCase::execute(string $ownerId): void` в цикле по батчам в `TransactionManagerInterface::run()` удаляет сессии владельца и пишет `storage.purge` для не-`Completed` (`stagingKey` и `FileModel::storageKey(id)`), с `JitterUtils::pause()` между батчами. `UserDeletionCleanupUseCase` получает его в конструктор и вызывает до `purgeUserRow`; остальные owned-очистки (задачи, ассеты, файлы, группы, preferences, refresh-токены) уже идут доменными use case'ами. `FileUploadDeleteOwnedByUserUseCase` конфигурируется `app.user_deletion.batch_size` и `app.batch_jitter_ms`.
+
+### 3. Гонки и целостность без новых локов
+
+- Новые пессимистичные локи и post-lock проверки не добавляются (решение пользователя): существующие локи (`TaskCreate` parent, `TaskChangeStatus`, `TaskGroup*`, `FileDeleteUnreferenced`, `FileUploadConfirm`) остаются как есть. Проверки существования/прав в PREPARE не меняются.
+- Если ссылка создаётся в гонке с удалением родителя (например, `asset_file`/`asset_task` вставлены после удаления ассета или задача привязана к удалённой группе), операция может завершиться успехом, оставив временную сироту. Это осознанный компромисс (ожидается ≤0.01% случаев): `app:orphans:cleanup` удаляет/обнуляет такую ссылку и ставит в outbox побочные эффекты (`file.detached`, пересчёт, `storage.purge`) — см. требование «Допустимые временные сироты» в `specs/data-integrity/spec.md`. Чтения не должны падать на временной сироте (join/маппинг трактуют отсутствующую цель как отсутствие связи); при необходимости это проверяется тестами.
+- Владельческие ссылки (`owner_id`/`user_id` при регистрации, логине/refresh, создании загрузки, задач/ассетов/групп, defaults preferences) тоже без новых локов: пользователь проходит аутентификацию/soft-delete, а редкие остатки после физического удаления добирает reconcile-job.
+
+### 4. Application/Port/Infrastructure: сверка сирот
+
+- **UseCase** `Application/UseCase/Integrity/Action/OrphanCleanupUseCase::execute(): OrphanCleanupResultModel` — job-обёртка (как `UserDeletionCleanupUseCase`), открывает короткие транзакции через `TransactionManagerInterface` и делегирует доменные удаления use case'ам.
+- **Model** `Application/Model/Integrity/Read/OrphanCleanupResultModel { public int $repaired }` (Read, для консольной сводки).
+- **Port** `Application/Port/Integrity/OrphanCleanupRepositoryInterface` — батчевые операции со ссылками, нарушающими целостность (raw SQL только в Infrastructure):
+  - `listMissingOwnerIdsBatch(string $cursor, int $limit): list<string>` — keyset по UUID владельцев, отсутствующих в `users`, среди `tasks`, `assets`, `files`, `task_groups`;
+  - простые удаления/обнуления: `deleteOrphanedAssetTaskBatch(int $limit): int`, `deleteOrphanedTaskUsersBatch(int $limit): int`, `clearOrphanedTaskParentsBatch(int $limit): int`, `clearOrphanedUserAvatarsBatch(int $limit): int`, `deleteOrphanedRefreshTokensBatch(int $limit): int`, `deleteOrphanedNotificationPreferencesBatch(int $limit): int`;
+  - с побочными эффектами: `deleteOrphanedAssetFilesBatch(int $limit): list<string>` (по одной `file_id` на удалённую link-строку, дубликаты сохраняются), `deleteOrphanedTaskGroupTasksBatch(int $limit): list<string>` (по одной `task_group_id` на удалённую link-строку), `deleteOrphanedFileUploadsBatch(int $limit): list<FileUploadCleanupItemModel>`.
+  - Все батчи: `LIMIT :limit` и `FOR UPDATE SKIP LOCKED` в подзапросе/CTE по образцу `DoctrineFileRepository::deleteExpiredTemporaryBatch`, константы таблиц/колонок из Entity (`TABLE`, `COLUMN_*`, `JOIN_*`).
+- **Условия `NOT EXISTS` по всем 17 FK** (обе стороны link-таблиц проверяются в одном запросе):
+  - `asset_file`: нет `assets` для `asset_id` **или** нет `files` для `file_id`;
+  - `asset_task`: нет `assets` для `asset_id` **или** нет `tasks` для `task_id`;
+  - `task_group_task`: нет `task_groups` для `task_group_id` **или** нет `tasks` для `task_id`;
+  - `task_users`: нет `tasks` для `task_id` **или** нет `users` для `user_id`;
+  - `tasks.parent_id`: есть значение, но нет строки `tasks` с таким `id` (обнуление); `tasks.owner_id` — через `listMissingOwnerIdsBatch`;
+  - `users.avatar_file_id`: есть значение, но нет строки `files` (обнуление);
+  - `assets.owner_id`, `files.owner_id`, `task_groups.owner_id` — через `listMissingOwnerIdsBatch`;
+  - `refresh_tokens.user_id`, `user_notification_preferences.user_id` — нет `users`;
+  - `file_uploads.owner_id` — нет `users`.
+- **Infrastructure** `DoctrineOrphanCleanupRepository` реализует порт; условия `NOT EXISTS` идут по индексированным FK-колонкам, которые сохраняются в схеме.
+- **Оркестрация в UseCase**: сначала keyset-обход `listMissingOwnerIdsBatch`, для каждого отсутствующего владельца — `TaskDeleteOwnedByUserUseCase` → `AssetDeleteOwnedByUserUseCase` → `FileDeleteOwnedByUserUseCase` → `TaskGroupDeleteOwnedByUserUseCase` (уже дают outbox-пересчёт/отсоединение файлов/удаление storage); затем циклы-«осушатели» по батчам над остальными методами порта, каждый батч в своём `transactionManager->run()` с `JitterUtils::pause()` между батчами. В той же транзакции батча пишутся outbox-интенты:
+  - `file.detached` (`FileDetachedEvent`) для уникальных file id из `deleteOrphanedAssetFilesBatch`;
+  - `task_group.recalculation_by_group_ids_requested` (`TaskGroupRecalculationByGroupIdsRequestedEvent`) для уникальных group id из `deleteOrphanedTaskGroupTasksBatch`;
+  - `storage.purge` (`StoragePurgeEvent`) для `deleteOrphanedFileUploadsBatch` со статусом не `Completed` по тем же ключам, что `FileCleanupUploadsUseCase` (`stagingKey` и `FileModel::storageKey(id)`). Для `Completed` пишется только удаление строки.
+  - `repaired` — сумма числа изменённых строк link/ссылок + числа обработанных отсутствующих владельцев (одна единица на владельца); при отсутствии сирот `0`.
+- **Presentation** `Presentation/Console/Orphan/CleanupOrphansConsole` (`app:orphans:cleanup`): вызывает UseCase, `writeln('Repaired N orphan reference(s).')`, при `repaired > 0` — `INFO` в `app.logger.command` с `command` и `repaired` (по правилам `console-observability`; при 0 только общий `DEBUG` completion).
+- **Конфиг/планировщик**: в `api/config/services.yaml` параметры `app.orphans.cleanup_batch_size: 500`, `scheduler_orphan_cleanup_cron_default: '0 * * * *'`, `app.scheduler.orphan_cleanup_cron: '%env(default:scheduler_orphan_cleanup_cron_default:SCHEDULER_ORPHAN_CLEANUP_CRON)%'` (конвенция `app.scheduler.*` для cron), аргументы `OrphanCleanupUseCase` (`$batchSize`, `$batchJitterMs`); `FileUploadDeleteOwnedByUserUseCase` — `app.user_deletion.batch_size`/`app.batch_jitter_ms`. `AppScheduleProvider` добавляет `RecurringMessage::cron($this->orphanCleanupCron, new RunCommandMessage('app:orphans:cleanup'))`. Новых outbox-типов нет — используются существующие `OutboxTypeEnum`.
+
+### 5. Спеки, документация, тесты
+
+- Дельты: новая capability `data-integrity` (программное удаление ссылок, идемпотентность по состоянию, допустимые временные сироты, фоновая очистка сирот), `async` (планировщик), `console-observability` (логирование очистки сирот), `transactions` (пример constraint violation без FK).
+- Notes основных спек (точечные правки при apply): `assets/create`, `assets/binding`, `assets/images`, `assets/update`, `files`, `files/cleanup`, `users/delete`, `tasks/delete`, `task-groups/delete`, `async` (env `SCHEDULER_ORPHAN_CLEANUP_CRON`, ссылка на `data-integrity`, notes про reconcile) — убрать утверждения «целостность обеспечивает FK»/«каскадом БД», описать явные удаления, допустимую временную сироту и reconcile-job; `openspec/README.md` — обзор схемы данных без FK-политик и с новым доменом/командой.
+- AGENTS/докblock-и: `api/src/Application/AGENTS.md` (write-UseCase без новых FK-локов; delete orchestration; reconcile-job), `api/src/Infrastructure/AGENTS.md` (схема без FK, `postGenerateSchema`-подписчик, вместо «Каскадных удалений»/белого списка — явные удаления и reconcile; `DoctrineLockUtils` без FK-обоснования; ссылки на файл/очистку), `api/AGENTS.md` (чеклист: каскадов нет; обновить п.9), `api/tests/AGENTS.md` (новые тесты схемы/консоли), `Application/Port/User/UserRepositoryInterface.php` docblock («row stays for FK integrity» → до очистки пользователя), `DoctrineLockUtils.php` docblock (убрать «(FK)»), `.agents/roles/critic.md` (ссылка на белый список каскадов).
+- Тесты:
+  - `tests/Infrastructure/Persistence/Doctrine/SchemaConstraintsTest` (DatabaseTestCase): `pg_constraint` без `f`; метаданные без `onDelete`/`cascade remove`/`orphanRemoval`.
+  - `tests/Application/UseCase/Integrity/Action/OrphanCleanupUseCaseTest` (DatabaseTestCase): сырыми вставками/удалениями создать все виды сирот (обе стороны каждой link-таблицы, `parent_id`, `avatar_file_id`, отсутствующий владелец с задачами/ассетами/файлами/группами/preferences/токенами/upload-сессиями), прогнать use case, проверить удаление/обнуление, outbox-интенты (пересчёт, `file.detached`, `storage.purge`, `Completed` upload без purge), `repaired`, повторный запуск (`repaired = 0`, без изменений).
+  - `tests/Presentation/Console/Orphan/CleanupOrphansConsoleTest` (DatabaseTestCase + `CommandLogCaptureTrait`): `stdout`, `INFO`-сводка при работе и её отсутствие при 0.
+  - `tests/Application/UseCase/File/Action/FileUploadDeleteOwnedByUserUseCaseTest`: удаляет upload-сессии владельца батчами, не трогает чужие, для не-`Completed` пишет `storage.purge`, `Completed` — без purge.
+  - Правки существующих тестов: `TaskDeleteUseCaseTest` — явное удаление `task_users` и обнуление `parent_id` детей; `AssetLifecycleServiceTest`/`AssetDeleteUseCaseTest` — отсутствие `asset_task` после удаления ассета; `TaskGroupDeleteUseCaseTest` — отсутствие `task_group_task`; `DoctrineAssetImageLinkTest` — `replace()` удаляет снятые `asset_file`, обновляет позиции, повтор с тем же набором не меняет строки; `UserDeleteUseCaseTest` — снятие `avatar_file_id` при soft delete пользователя; `UserDeletionCleanupUseCaseTest` — upload-сессия удалённого пользователя + отсутствие сирот; `AssetCreateUseCaseTest`/`AssetUpdateUseCaseTest`/`TaskChangeStatusUseCaseTest`/`TaskUnassignUserUseCaseTest` — синхронизация наборов и отсутствие дублей/лишних событий при повторе. Тесты, опиравшиеся на FK/cascade, адаптируются по результатам прогона.
+
+## Risks / Trade-offs
+
+- [Пропущенный путь удаления создаёт сироту] → доменные lifecycle-сервисы + `assert`-тесты по каждому пути; `app:orphans:cleanup` как страховка; тест схемы/метаданных не даёт вернуть FK/каскады.
+- [Гонка «создание ссылки vs удаление родителя»] → осознанно допускается временная сирота до ближайшего запуска reconcile-job'а (по умолчанию раз в час); операция создания может вернуть успех, чтения трактуют отсутствующую цель как отсутствие связи. Без новых локов (решение пользователя).
+- [Raw SQL очистки и identity map] → reconcile-job работает в отдельных коротких транзакциях и не смешивается с загрузкой тех же сущностей в UoW; тесты вызывают `clear()`/новые запросы; явные удаления в lifecycle идут через ORM/`EntityManager::remove` либо raw до/после без переиспользования сущности.
+- [Стоимость фоновых anti-join запросов] → индексы на FK-колонках сохранены, `LIMIT`+`FOR UPDATE SKIP LOCKED`, короткие транзакции, jitter, cron раз в час; без grace-окна (у link-таблиц нет `created_at`, а закоммиченная ссылка без родителя не бывает легитимной).
+- [Повторная доставка outbox из reconcile] → at-least-once уже принят; `FileDeleteUnreferencedUseCase`/`LocalFileStorageAdapter::delete`/пересчёт групп идемпотентны; спека `data-integrity` фиксирует это.
+- [`postGenerateSchema` скрывает FK от diff/валидации] → тест `SchemaConstraintsTest` проверяет и реальную тестовую БД (`pg_constraint`), и метаданные; изменение маппинга без осознанного решения ломает тест. Миграция автотестом не покрыта — принято, миграции будут сквошиться.
+- [Грязные данные с `Temporary`-аватаром] → инвариант «`Temporary` не бывает аватаром» сохраняется привязкой через `promoteToPermanent`; если нарушен, ссылку снимет reconcile-job после удаления файла.
+
+## Migration Plan
+
+Один релиз для локального демо: миграция `Version20261226100000` снимает 17 FK; при последующем сквоше миграций новая единая миграция генерируется из метаданных и не содержит FK благодаря `NoForeignKeySchemaSubscriber`. Backfill не требуется. `down()` восстанавливает 17 FK с исходными `ON DELETE` и на чистых данных работает; на грязных данных с сиротами down упадёт — это ожидаемо и фиксируется в комментарии миграции. Прогон: `composer cs-check`, `composer phpstan`, `php bin/phpunit`, `openspec validate drop-foreign-keys --strict`.

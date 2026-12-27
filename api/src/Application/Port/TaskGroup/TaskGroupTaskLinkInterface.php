@@ -19,5 +19,8 @@ interface TaskGroupTaskLinkInterface
 
     public function detach(string $taskGroupId, string $taskId): void;
 
+    /** Detaches every link of the task group in one statement (group delete). */
+    public function detachByGroupId(string $taskGroupId): void;
+
     public function contains(string $taskGroupId, string $taskId): bool;
 }

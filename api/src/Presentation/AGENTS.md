@@ -85,7 +85,7 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 Логи команд идут в канал `command` (`LoggerInterface` через
 `#[Autowire(service: 'app.logger.command')]` — best-effort адаптер, сбой записи
 лога не меняет исход команды): команда пишет `INFO`-сводку
-только при выполненной работе (`purged`/`deleted`/`processed`, поле `command`),
+только при выполненной работе (`purged`/`deleted`/`processed`/`repaired`, поле `command`),
 пустой прогон оставляет только `DEBUG`-событие завершения от
 `ConsoleRunSubscriber`; ручной пересчёт пишет `INFO`/`WARNING` с
 `task_group_id`. `ConsoleRunSubscriber` пишет `DEBUG`-событие завершения каждой

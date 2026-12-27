@@ -28,6 +28,9 @@ parameters:
     app.batch_jitter_ms: 100
     app.outbox.cleanup_batch_size: 1000
     app.user_deletion.batch_size: 500
+    app.orphans.cleanup_batch_size: 500
+    scheduler_orphan_cleanup_cron_default: '0 * * * *'
+    app.scheduler.orphan_cleanup_cron: '%env(default:scheduler_orphan_cleanup_cron_default:SCHEDULER_ORPHAN_CLEANUP_CRON)%'
     scheduler_file_cleanup_cron_default: '*/10 * * * *'
     app.scheduler.file_cleanup_cron: '%env(default:scheduler_file_cleanup_cron_default:SCHEDULER_FILE_CLEANUP_CRON)%'
     scheduler_file_upload_cleanup_cron_default: '*/10 * * * *'
@@ -77,6 +80,16 @@ services:
 
     App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineTaskGroupTaskLink
+
+    App\Application\Port\User\UserAvatarLinkInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Link\DoctrineUserAvatarLink
+
+    App\Application\Port\Integrity\OrphanCleanupRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineOrphanCleanupRepository
+
+    App\Infrastructure\Persistence\Doctrine\Schema\NoForeignKeySchemaSubscriber:
+        tags:
+            - { name: doctrine.event_listener, event: postGenerateSchema }
 
     App\Application\Port\TaskGroup\TaskGroupRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineTaskGroupRepository
@@ -231,6 +244,16 @@ services:
     App\Application\UseCase\User\Action\UserDeletionCleanupUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\UseCase\File\Action\FileUploadDeleteOwnedByUserUseCase:
+        arguments:
+            $batchSize: '%app.user_deletion.batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\UseCase\Integrity\Action\OrphanCleanupUseCase:
+        arguments:
+            $batchSize: '%app.orphans.cleanup_batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Application\UseCase\Task\Action\TaskDeleteOwnedByUserUseCase:

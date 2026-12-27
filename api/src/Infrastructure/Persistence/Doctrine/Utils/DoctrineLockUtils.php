@@ -12,7 +12,7 @@ use LogicException;
  * Row-level locks for PostgreSQL taken inside the current transaction.
  *
  * FOR UPDATE — the row is going to be modified/deleted (DELETE conflicts too).
- * FOR KEY SHARE — the row is only referenced (FK): blocks DELETE and PK updates
+ * FOR KEY SHARE — the row is only referenced: blocks DELETE and PK updates
  * without blocking ordinary non-key updates.
  *
  * Rows are always locked in ascending id order to keep lock acquisition

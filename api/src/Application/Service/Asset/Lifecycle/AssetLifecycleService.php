@@ -6,6 +6,7 @@ namespace App\Application\Service\Asset\Lifecycle;
 
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
+use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 
 final readonly class AssetLifecycleService
@@ -13,12 +14,13 @@ final readonly class AssetLifecycleService
     public function __construct(
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
+        private AssetTaskLinkInterface $assetTaskLink,
         private FileAssignmentService $fileAssignmentService,
     ) {
     }
 
     /**
-     * Deletes a batch of assets together with their image links and queues
+     * Deletes a batch of assets together with their image/task links and queues
      * detached image files for orphan cleanup in the outbox.
      *
      * @param list<string> $assetIds
@@ -26,6 +28,7 @@ final readonly class AssetLifecycleService
     public function deleteBatch(array $assetIds): void
     {
         $fileIds = $this->assetImageLink->deleteByAssetIdsReturningFileIds($assetIds);
+        $this->assetTaskLink->detachByAssetIds($assetIds);
         $this->assetRepository->deleteByIds($assetIds);
         $this->fileAssignmentService->detach($fileIds);
     }

@@ -41,6 +41,6 @@ The API SHALL поддерживать `POST /api/tasks/{taskId}/assets/{id}/att
 
 ## Notes
 
-- Реализация: attach — доступ к задаче и проверка ассета без локов до транзакции, в транзакции только вставка связи (при параллельном удалении ассета связь не создаётся из-за FK); detach — владение ассетом проверяется без локов до транзакции, задача не читается; в транзакции только идемпотентное удаление связи, без локов и без удаления ассета.
+- Реализация: attach — доступ к задаче и проверка ассета без локов до транзакции, в транзакции только вставка связи (при гонке с параллельным удалением ассета возможна временная сирота, её удаляет `app:orphans:cleanup`); detach — владение ассетом проверяется без локов до транзакции, задача не читается; в транзакции только идемпотентное удаление связи, без локов и без удаления ассета.
 - Состав ассета — в [assets](../spec.md); флаг активности — в [progress](../progress/spec.md); доступ к задаче — в [tasks/access](../../tasks/access/spec.md).
 - Источники: `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetAttachToTaskUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetDetachFromTaskUseCase.php`, `api/tests/Integration/Task/TaskAssetControllerTest.php`.

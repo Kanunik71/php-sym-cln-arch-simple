@@ -23,6 +23,6 @@ The API SHALL удалять группу через `DELETE /api/tasks/{taskId}
 
 ## Notes
 
-- Реализация: задача лочится `FOR KEY SHARE`, группа — `FOR UPDATE` внутри транзакции перед удалением.
+- Реализация: задача лочится `FOR KEY SHARE`, группа — `FOR UPDATE` внутри транзакции перед удалением; `TaskGroupLifecycleService::delete()` явно удаляет `task_group_task` через `TaskGroupTaskLinkInterface::detachByGroupId()` (FK-каскада нет); `TaskGroupDeleteUseCase` делегирует удаление в lifecycle-сервис.
 - Права на изменение группы — в [access](../access/spec.md); состав группы — в [task-groups](../spec.md).
 - Источники: `api/src/Presentation/Controller/Task/TaskTaskGroupController.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupDeleteUseCase.php`, `api/tests/Integration/Task/TaskTaskGroupControllerTest.php`.

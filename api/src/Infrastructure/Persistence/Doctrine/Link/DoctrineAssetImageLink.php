@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -37,7 +38,6 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
             ],
         );
 
-        /** @var list<mixed> $binaryFileIds */
         $binaryFileIds = $connection->fetchFirstColumn(
             $sql,
             ['assetId' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
@@ -82,16 +82,38 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
             throw new LogicException(sprintf('Asset "%s" not found for image link replacement.', $assetId));
         }
 
-        $asset->getAssetFiles()->clear();
+        /** @var array<string, int> $desiredPositions */
+        $desiredPositions = [];
 
         foreach ($imageFileIds as $position => $fileId) {
-            $assetFile = new AssetFileEntity();
-            $assetFile
-                ->setAsset($asset)
-                ->setFile($this->entityReference->getReference(FileEntity::class, Uuid::fromString($fileId)))
-                ->setPosition($position);
+            $desiredPositions[$fileId] = $position;
+        }
 
-            $asset->getAssetFiles()->add($assetFile);
+        /** @var array<string, AssetFileEntity> $existingByFileId */
+        $existingByFileId = [];
+
+        foreach ($asset->getAssetFiles() as $assetFile) {
+            $existingByFileId[UidUtils::toString($assetFile->getFileId())] = $assetFile;
+        }
+
+        foreach ($existingByFileId as $fileId => $assetFile) {
+            if (!isset($desiredPositions[$fileId])) {
+                $asset->getAssetFiles()->removeElement($assetFile);
+                $this->entityManager->remove($assetFile);
+            }
+        }
+
+        foreach ($desiredPositions as $fileId => $position) {
+            $assetFile = $existingByFileId[$fileId] ?? null;
+
+            if ($assetFile === null) {
+                $assetFile = (new AssetFileEntity())
+                    ->setAsset($asset)
+                    ->setFile($this->entityReference->getReference(FileEntity::class, Uuid::fromString($fileId)));
+                $asset->getAssetFiles()->add($assetFile);
+            }
+
+            $assetFile->setPosition($position);
         }
     }
 }

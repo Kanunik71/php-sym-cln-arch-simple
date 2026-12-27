@@ -6,11 +6,17 @@ namespace App\Tests\Application\Service\Asset\Lifecycle;
 
 use App\Application\Port\Asset\AssetLockInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Common\IntValueTrait;
+use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 
 final class AssetLifecycleServiceTest extends DatabaseTestCase
 {
+    use IntValueTrait;
+
     public function testDeletesLockedAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -38,5 +44,20 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
         $this->bed->clear();
         $this->assertNull($this->bed->findAssetById($assetId));
         $this->assertSame([], $this->bed->assetImageLink()->listImageFileIds($assetId));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $taskLinks = $connection->fetchOne(
+            strtr(
+                'SELECT COUNT(*) FROM {table} WHERE {asset_id} = :assetId',
+                [
+                    '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                    '{asset_id}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                ],
+            ),
+            ['assetId' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
+            ['assetId' => DoctrineUuidUtils::bindingType()],
+        );
+        $this->assertSame(0, self::intValue($taskLinks));
     }
 }

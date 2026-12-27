@@ -151,6 +151,54 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertFalse($storage->exists($storageKey));
     }
 
+    public function testReturnsNewMainImageAndKeepsRequestedImageOrder(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $first = $this->bed->uploadTmpImage($user->getId());
+        $second = $this->bed->uploadTmpImage($user->getId());
+        $third = $this->bed->uploadTmpImage($user->getId());
+        $asset = $this->bed->createAsset(
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            imageFileIds: [$first->id, $second->id],
+        );
+        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
+
+        $swapped = $updateAsset->execute(
+            new AssetUpdateModel(
+                name: $asset->name,
+                price: $asset->price,
+                imageFileIds: [$second->id, $first->id],
+            ),
+            userId: $user->getId(),
+            assetId: $asset->id,
+        );
+
+        self::assertNotNull($swapped->mainImage);
+        self::assertSame($second->id, $swapped->mainImage->id);
+        self::assertSame([$second->id, $first->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+
+        $withNewMain = $updateAsset->execute(
+            new AssetUpdateModel(
+                name: $asset->name,
+                price: $asset->price,
+                imageFileIds: [$third->id, $second->id],
+            ),
+            userId: $user->getId(),
+            assetId: $asset->id,
+        );
+
+        self::assertNotNull($withNewMain->mainImage);
+        self::assertSame($third->id, $withNewMain->mainImage->id);
+
+        $this->bed->clear();
+        self::assertSame([$third->id, $second->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+        $detail = $this->bed->assetRepository()->findDetail($asset->id);
+        self::assertNotNull($detail);
+        self::assertSame($third->id, $detail->images[0]->id);
+        self::assertSame($second->id, $detail->images[1]->id);
+    }
+
     private function createAssetWithImage(
         AssetCreateUseCase $createAsset,
         string $userId,

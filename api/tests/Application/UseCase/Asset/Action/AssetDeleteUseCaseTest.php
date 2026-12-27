@@ -12,10 +12,16 @@ use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\ValueObject\Common\MoneyVo;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Common\IntValueTrait;
+use Doctrine\ORM\EntityManagerInterface;
 
 final class AssetDeleteUseCaseTest extends DatabaseTestCase
 {
+    use IntValueTrait;
+
     public function testDeletesAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -32,6 +38,21 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         $this->assertNull($this->bed->findAssetById($assetId));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $taskLinks = $connection->fetchOne(
+            strtr(
+                'SELECT COUNT(*) FROM {table} WHERE {asset_id} = :assetId',
+                [
+                    '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                    '{asset_id}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                ],
+            ),
+            ['assetId' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
+            ['assetId' => DoctrineUuidUtils::bindingType()],
+        );
+        $this->assertSame(0, self::intValue($taskLinks));
     }
 
     public function testPurgesImageStorageAfterTheDatabaseCommit(): void

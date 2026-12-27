@@ -26,4 +26,11 @@ interface FileUploadRepositoryInterface
         DateTimeImmutable $completedBefore,
         int $limit,
     ): array;
+
+    /**
+     * Deletes one batch of upload sessions owned by the user.
+     *
+     * @return list<FileUploadCleanupItemModel>
+     */
+    public function deleteByOwnerIdBatch(string $ownerId, int $limit): array;
 }

@@ -113,4 +113,24 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
 
         return $exists !== false && $exists !== null;
     }
+
+    public function detachByGroupId(string $taskGroupId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {group} = :group',
+            [
+                '{table}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                '{group}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            ['group' => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform)],
+            ['group' => DoctrineUuidUtils::bindingType()],
+        );
+    }
 }

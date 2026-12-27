@@ -71,6 +71,9 @@ final readonly class TaskLifecycleService
             $this->taskGroupRepository->listByTaskId($task->id),
         );
 
+        $this->taskRepository->clearChildrenParentId($task->id);
+        $this->taskRepository->deleteUsersByTaskId($task->id);
+
         foreach ($affectedGroupIds as $taskGroupId) {
             $this->taskGroupTaskLink->detach($taskGroupId, $task->id);
         }

@@ -7,10 +7,9 @@ namespace App\Application\Port\Asset;
 /**
  * Association between the Asset aggregate and its image Files (asset_file).
  *
- * Not part of AssetModel: replace() sets the full ordered set of images,
- * keeping link rows (and their position) out of the aggregate persistence.
- * The stored set is read through this port as well: listImageFileIds() for
- * one asset.
+ * Not part of AssetModel: replace() sets the full ordered set of image links
+ * (the array index is the position). The stored set is read through this port
+ * as well: listImageFileIds() for one asset.
  */
 interface AssetImageLinkInterface
 {

@@ -9,6 +9,7 @@ use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\User\UserAvatarLinkInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 
 final readonly class UserDeleteUseCase
@@ -17,6 +18,7 @@ final readonly class UserDeleteUseCase
         private UserAccessPolicy $userAccessPolicy,
         private UserRepositoryInterface $userRepository,
         private RefreshTokenRepositoryInterface $refreshTokenRepository,
+        private UserAvatarLinkInterface $userAvatarLink,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -31,6 +33,7 @@ final readonly class UserDeleteUseCase
 
         $this->transactionManager->run(
             function () use ($user): void {
+                $this->userAvatarLink->clearByFileIds($user->getFileIds());
                 $this->refreshTokenRepository->deleteAllForUser($user->id);
                 $this->userRepository->delete($user);
             },

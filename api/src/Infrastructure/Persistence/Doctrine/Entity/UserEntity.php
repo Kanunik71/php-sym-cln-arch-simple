@@ -71,7 +71,7 @@ class UserEntity implements SoftDeletableInterface
     private DateTimeImmutable $updatedAt;
 
     #[ORM\ManyToOne(targetEntity: FileEntity::class)]
-    #[ORM\JoinColumn(name: self::COLUMN_AVATAR_FILE_ID, referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: self::COLUMN_AVATAR_FILE_ID, referencedColumnName: 'id', nullable: true)]
     private ?FileEntity $avatarFile = null;
 
     /** Read-only mirror of avatar_file_id — hydrates without joining files. */

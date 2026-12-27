@@ -201,12 +201,52 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function delete(TaskModel $task): void
     {
-        $entity = $this->taskEntityFetcher->findViewById($task->id);
+        $entity = $this->taskEntityFetcher->findById($task->id);
 
         if ($entity === null) {
             return;
         }
 
         $this->entityManager->remove($entity);
+    }
+
+    public function deleteUsersByTaskId(string $taskId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {task_id} = :taskId',
+            [
+                '{table}' => TaskUserEntity::TABLE,
+                '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            ['taskId' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['taskId' => DoctrineUuidUtils::bindingType()],
+        );
+    }
+
+    public function clearChildrenParentId(string $taskId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'UPDATE {table} SET {parent_id} = NULL WHERE {parent_id} = :id',
+            [
+                '{table}' => TaskEntity::TABLE,
+                '{parent_id}' => TaskEntity::COLUMN_PARENT_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            ['id' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
     }
 }

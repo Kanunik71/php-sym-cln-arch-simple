@@ -7,10 +7,16 @@ namespace App\Tests\Application\UseCase\TaskGroup\Action;
 use App\Application\Exception\TaskGroup\TaskGroupNotFoundException;
 use App\Application\Exception\TaskGroup\UnauthorizedTaskGroupAccessException;
 use App\Application\UseCase\TaskGroup\Action\TaskGroupDeleteUseCase;
+use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Common\IntValueTrait;
+use Doctrine\ORM\EntityManagerInterface;
 
 final class TaskGroupDeleteUseCaseTest extends DatabaseTestCase
 {
+    use IntValueTrait;
+
     public function testDeletesTaskGroup(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -28,6 +34,21 @@ final class TaskGroupDeleteUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         $this->assertNull($this->bed->findTaskGroupById($groupId));
+
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $links = $connection->fetchOne(
+            strtr(
+                'SELECT COUNT(*) FROM {table} WHERE {task_group_id} = :groupId',
+                [
+                    '{table}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                    '{task_group_id}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+                ],
+            ),
+            ['groupId' => DoctrineUuidUtils::toDatabaseValue($groupId, $platform)],
+            ['groupId' => DoctrineUuidUtils::bindingType()],
+        );
+        $this->assertSame(0, self::intValue($links));
     }
 
     public function testRejectsNonOwner(): void

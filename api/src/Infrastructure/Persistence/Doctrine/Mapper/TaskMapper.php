@@ -16,12 +16,14 @@ use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineCollectionAssertUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\UidUtils;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class TaskMapper
 {
     public function __construct(
         private EntityReferenceAdapter $entityReference,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -209,6 +211,7 @@ final readonly class TaskMapper
         foreach ($existingByUserId as $userId => $taskUserEntity) {
             if (!isset($desiredUserIds[$userId])) {
                 $entity->getTaskUsers()->removeElement($taskUserEntity);
+                $this->entityManager->remove($taskUserEntity);
             }
         }
     }

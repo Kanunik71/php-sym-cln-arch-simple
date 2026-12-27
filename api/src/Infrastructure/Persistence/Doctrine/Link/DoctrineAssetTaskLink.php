@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -96,5 +97,29 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
             $sql,
             ['task' => $taskId],
         );
+    }
+
+    public function detachByAssetIds(array $assetIds): void
+    {
+        $assetIds = array_values(array_unique($assetIds));
+
+        if ($assetIds === []) {
+            return;
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($assetIds, $platform, 'detachAssetId');
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {asset} IN ({placeholders})',
+            [
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{placeholders}' => implode(', ', $placeholders),
+            ],
+        );
+
+        $connection->executeStatement($sql, $params, $types);
     }
 }

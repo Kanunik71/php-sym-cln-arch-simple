@@ -10,6 +10,7 @@ use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\UseCase\Asset\Action\AssetDeleteOwnedByUserUseCase;
 use App\Application\UseCase\File\Action\FileDeleteOwnedByUserUseCase;
+use App\Application\UseCase\File\Action\FileUploadDeleteOwnedByUserUseCase;
 use App\Application\UseCase\Notification\Action\NotificationPreferenceDeleteOwnedByUserUseCase;
 use App\Application\UseCase\Task\Action\TaskDeleteOwnedByUserUseCase;
 use App\Application\UseCase\Task\Action\TaskUnassignUserUseCase;
@@ -30,6 +31,7 @@ final readonly class UserDeletionCleanupUseCase
         private TaskUnassignUserUseCase $taskUnassignUserUseCase,
         private AssetDeleteOwnedByUserUseCase $assetDeleteOwnedByUserUseCase,
         private FileDeleteOwnedByUserUseCase $fileDeleteOwnedByUserUseCase,
+        private FileUploadDeleteOwnedByUserUseCase $fileUploadDeleteOwnedByUserUseCase,
         private TaskGroupDeleteOwnedByUserUseCase $taskGroupDeleteOwnedByUserUseCase,
         private NotificationPreferenceDeleteOwnedByUserUseCase $preferenceDeleteOwnedByUserUseCase,
         private TransactionManagerInterface $transactionManager,
@@ -50,9 +52,10 @@ final readonly class UserDeletionCleanupUseCase
                     $this->taskDeleteOwnedByUserUseCase->execute($userId);
                     $this->taskUnassignUserUseCase->execute($userId);
                     $this->assetDeleteOwnedByUserUseCase->execute($userId);
-                    $this->preferenceDeleteOwnedByUserUseCase->execute($userId);
                     $this->fileDeleteOwnedByUserUseCase->execute($userId);
+                    $this->fileUploadDeleteOwnedByUserUseCase->execute($userId);
                     $this->taskGroupDeleteOwnedByUserUseCase->execute($userId);
+                    $this->preferenceDeleteOwnedByUserUseCase->execute($userId);
                     $this->purgeUserRow($userId);
                     ++$purged;
                 }
