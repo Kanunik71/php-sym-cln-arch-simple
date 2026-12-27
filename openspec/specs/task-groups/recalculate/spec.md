@@ -17,5 +17,5 @@ The API SHALL предоставлять `app:task-groups:recalculate <id>` дл
 
 ## Notes
 
-- Правила вычисления статуса и lock пересчёта — в [status](../status/spec.md); планировщик — в [async](../../async/spec.md).
+- Правила вычисления статуса и мьютекс пересчёта — в [status](../status/spec.md); планировщик — в [async](../../async/spec.md).
 - Источники: `api/src/Presentation/Console/TaskGroup/RecalculateTaskGroupsConsole.php`, `api/src/Application/UseCase/TaskGroup/Action/TaskGroupRecalculateUseCase.php`.

@@ -21,6 +21,6 @@ The API SHALL при смене статуса задачи публиковат
 
 ## Notes
 
-- Правила вычисления статуса группы и lock пересчёта — в [task-groups](../../task-groups/spec.md).
+- Правила вычисления статуса группы и мьютекс пересчёта — в [task-groups](../../task-groups/spec.md).
 - Реализация: список задач не кэшируется.
 - Источники: `api/src/Application/UseCase/Task/Action/TaskChangeStatusUseCase.php`, `api/src/Application/UseCase/Task/Action/TaskDeleteUseCase.php`, `api/src/Infrastructure/Messaging/TaskGroup/Handler/**`.

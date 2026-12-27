@@ -4,7 +4,7 @@
 tests/
 ├── Application/    # UseCase / Service / Model / ValueObject / Utils — зеркало src/Application/
 ├── Presentation/   # зеркало src/Presentation/: Http (subscriber, ошибки) и Console (ConsoleRunSubscriber, команды)
-├── Infrastructure/ # зеркало src/Infrastructure/ (lock, messaging, security, routing)
+├── Infrastructure/ # зеркало src/Infrastructure/ (mutex, messaging, security, routing)
 ├── Utils/          # зеркало src/Shared/Utils/
 ├── Integration/    # HTTP-контроллеры (Presentation; KernelBrowser + БД)
 ├── Support/        # TestBed, traits

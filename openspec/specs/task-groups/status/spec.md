@@ -40,6 +40,6 @@ The API SHALL вычислять статус группы: 0 задач → `In
 
 ## Notes
 
-- Состав группы — в [task-groups](../spec.md); ключи lock пересчёта — в [task-groups](../spec.md) → Notes.
+- Состав группы — в [task-groups](../spec.md); ключи мьютекса пересчёта — в [task-groups](../spec.md) → Notes.
 - Пересчёт состава сбрасывает кеш сводки групп (см. [summary](../summary/spec.md)): счётчики статусов в сводке выведены из задач, поэтому после пересчёта сводка считается заново.
 - Источники: `api/src/Application/UseCase/TaskGroup/Action/TaskGroupRecalculationUseCase.php`, `api/src/Application/Cache/TaskGroup/TaskGroupSummaryCache.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByTaskRequestedEvent.php`, `api/src/Application/Event/TaskGroup/TaskGroupRecalculationByGroupIdsRequestedEvent.php`, `api/src/Application/Port/Messaging/MessageBusInterface.php`, `api/src/Application/Port/TaskGroup/TaskGroupMutexInterface.php`, `api/src/Infrastructure/Mutex/TaskGroupMutex.php`, `api/src/Infrastructure/Messaging/MessengerMessageBus.php`, `api/src/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Application/UseCase/TaskGroup/Action/TaskGroupRecalculationUseCaseTest.php`, `api/tests/Infrastructure/Messaging/TaskGroup/Handler/**`, `api/tests/Infrastructure/Mutex/TaskGroupMutexTest.php`.

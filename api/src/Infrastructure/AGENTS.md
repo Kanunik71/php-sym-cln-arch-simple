@@ -169,7 +169,7 @@ Side effects (object storage, cache, events) **никогда** не делег�
 
 ### Mutex
 
-Адаптеры Application-портов мьютексов на `symfony/lock`. Один named resource `task_group_recalc`: Redis в dev/prod, `in-memory` в тестах (`config/packages/lock.yaml`).
+Адаптеры Application-портов мьютексов на `symfony/lock`. Мьютекс — программная межпроцессная блокировка (`acquire(blocking: false)`, TTL, `refresh()`, `release()`), не строковый лок БД `*LockInterface`: транзакцию не открывает и инварианты БД не защищает. Один named resource `task_group_recalc`: Redis в dev/prod, `in-memory` в тестах (`config/packages/lock.yaml`).
 
 Ресурс и TTL — деталь реализации: Application знает только «канал пересчёта» (задача или набор групп), но не формат ключа.
 

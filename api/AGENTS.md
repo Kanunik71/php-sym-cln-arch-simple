@@ -79,7 +79,8 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Entity** | Модель таблицы БД (Doctrine) | `UserEntity` |
 | **Mapper** | `*Model` ↔ Entity | `UserMapper` |
 | **Repository** | Реализация `*RepositoryInterface` | `DoctrineUserRepository` |
-| **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter`, `TaskGroupMutex` |
+| **Adapter** | Обёртка над библиотекой | `LocalFileStorageAdapter`, `SymfonyMailerAdapter` |
+| **Mutex** | Межпроцессный мьютекс на `symfony/lock` (Application-порт `*MutexInterface`) | `TaskGroupMutex` |
 | **Provider** | Внешний ресурс | `LexikTokenProvider`, `LocalFileDownloadUrlProvider` |
 | **MessageHandler** | Асинхронный обработчик Event | `UserUpdatedMessageHandler` |
 | **Subscriber** | Слушатель событий библиотеки/фреймворка | `JwtAuthenticationFailureSubscriber` |
@@ -98,7 +99,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 
 | Слой | Что | Пример |
 |------|-----|--------|
-| Infrastructure | Framework-coupled имена | `SymfonyPasswordHasher`, `TwigEnvironmentFactory`, `SecurityUser` |
+| Infrastructure | Framework-coupled имена | `SymfonyPasswordHasher`, `SymfonyMutexHandle`, `TwigEnvironmentFactory`, `SecurityUser` |
 | Infrastructure | Вспомогательные семейства Doctrine | `*EntityFetcher`, `*Applier`, `*DoctrineMap`, `Doctrine*Utils` |
 
 **Отклонения от правила в текущем коде** (не чинить здесь — фиксируются как
