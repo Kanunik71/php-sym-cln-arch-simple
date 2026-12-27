@@ -81,4 +81,14 @@ interface TaskRepositoryInterface
      * Explicit replacement for the removed ON DELETE SET NULL constraint.
      */
     public function clearChildrenParentId(string $taskId): void;
+
+    /**
+     * Deletes one batch of task_users rows whose task row is missing.
+     */
+    public function deleteOrphanedTaskUsersBatch(int $limit): int;
+
+    /**
+     * Clears parent_id of one batch of tasks whose parent task row is missing.
+     */
+    public function clearOrphanedTaskParentsBatch(int $limit): int;
 }

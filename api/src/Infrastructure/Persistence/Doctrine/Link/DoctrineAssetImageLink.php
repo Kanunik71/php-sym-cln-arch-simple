@@ -11,6 +11,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -72,6 +73,44 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
         $fileIds = $connection->fetchFirstColumn($sql, $params, $types);
 
         return array_values(array_unique(DoctrineUuidUtils::binaryToStringArray($fileIds, $platform)));
+    }
+
+    public function deleteOrphanedBatch(int $limit): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT af.{asset_id}, af.{file_id}
+                    FROM {asset_file} af
+                    WHERE NOT EXISTS (SELECT 1 FROM {assets} a WHERE a.{asset_pk} = af.{asset_id})
+                       OR NOT EXISTS (SELECT 1 FROM {files} f WHERE f.{file_pk} = af.{file_id})
+                    ORDER BY af.{asset_id}, af.{file_id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {asset_file} af
+                USING batch b
+                WHERE af.{asset_id} = b.{asset_id}
+                  AND af.{file_id} = b.{file_id}
+                RETURNING af.{file_id}
+                SQL,
+            [
+                '{asset_file}' => AssetFileEntity::TABLE,
+                '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                '{assets}' => AssetEntity::TABLE,
+                '{asset_pk}' => AssetEntity::COLUMN_ID,
+                '{files}' => FileEntity::TABLE,
+                '{file_pk}' => FileEntity::COLUMN_ID,
+            ],
+        );
+
+        $binaryIds = $connection->fetchFirstColumn($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
+
+        return DoctrineUuidUtils::binaryToStringArray($binaryIds, $platform);
     }
 
     public function replace(string $assetId, array $imageFileIds): void

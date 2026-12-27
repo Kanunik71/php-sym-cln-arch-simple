@@ -12,7 +12,6 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
-use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -200,8 +199,6 @@ final readonly class TaskEntityFetcher
      */
     public function listOwnedBatch(string $ownerId, string $cursor, int $limit): array
     {
-        $this->assertLimit($limit);
-
         /** @var list<TaskEntity> $entities */
         $entities = $this->baseQuery()
             ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_OWNER_ID.' = :ownerId')
@@ -223,8 +220,6 @@ final readonly class TaskEntityFetcher
      */
     public function listParticipantBatch(string $userId, string $cursor, int $limit): array
     {
-        $this->assertLimit($limit);
-
         /** @var list<TaskEntity> $entities */
         $entities = $this->baseQuery()
             ->innerJoin(self::ALIAS.'.'.TaskEntity::FIELD_TASK_USERS, self::ALIAS_TASK_USER)
@@ -238,13 +233,6 @@ final readonly class TaskEntityFetcher
             ->getResult();
 
         return $this->uniqueById($entities);
-    }
-
-    private function assertLimit(int $limit): void
-    {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Limit must be at least 1.');
-        }
     }
 
     /**

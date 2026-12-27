@@ -29,4 +29,11 @@ interface RefreshTokenRepositoryInterface
      * @return int number of deleted rows
      */
     public function deleteExpiredBatchBefore(DateTimeImmutable $threshold, int $limit): int;
+
+    /**
+     * Deletes one batch of refresh tokens whose user row is missing.
+     *
+     * @return int number of deleted rows
+     */
+    public function deleteOrphanedBatch(int $limit): int;
 }

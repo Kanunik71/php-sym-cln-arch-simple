@@ -19,7 +19,6 @@ use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
-use InvalidArgumentException;
 
 final readonly class DoctrineAssetRepository implements AssetRepositoryInterface, AssetLockInterface
 {
@@ -116,10 +115,6 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array
     {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 

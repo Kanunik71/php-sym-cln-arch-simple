@@ -12,7 +12,6 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
-use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -155,10 +154,6 @@ final readonly class AssetEntityFetcher
      */
     public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
     {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Limit must be at least 1.');
-        }
-
         /** @var list<AssetEntity> $entities */
         $entities = $this->baseQuery()
             ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')

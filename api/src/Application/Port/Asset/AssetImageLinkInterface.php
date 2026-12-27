@@ -30,6 +30,14 @@ interface AssetImageLinkInterface
      */
     public function deleteByAssetIdsReturningFileIds(array $assetIds): array;
 
+    /**
+     * Deletes one batch of image links whose asset or file row is missing.
+     * Returns file_id per deleted link row with duplicates preserved.
+     *
+     * @return list<string>
+     */
+    public function deleteOrphanedBatch(int $limit): array;
+
     /** @param list<string> $imageFileIds ordered image file ids */
     public function replace(string $assetId, array $imageFileIds): void;
 }

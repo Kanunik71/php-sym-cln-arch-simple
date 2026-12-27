@@ -28,4 +28,9 @@ interface AssetTaskLinkInterface
      * @param list<string> $assetIds
      */
     public function detachByAssetIds(array $assetIds): void;
+
+    /**
+     * Deletes one batch of links whose asset or task row is missing.
+     */
+    public function deleteOrphanedBatch(int $limit): int;
 }

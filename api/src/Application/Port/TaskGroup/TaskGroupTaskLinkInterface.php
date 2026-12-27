@@ -22,5 +22,13 @@ interface TaskGroupTaskLinkInterface
     /** Detaches every link of the task group in one statement (group delete). */
     public function detachByGroupId(string $taskGroupId): void;
 
+    /**
+     * Deletes one batch of links whose group or task row is missing.
+     * Returns task_group_id per deleted link row with duplicates preserved.
+     *
+     * @return list<string>
+     */
+    public function deleteOrphanedBatch(int $limit): array;
+
     public function contains(string $taskGroupId, string $taskId): bool;
 }

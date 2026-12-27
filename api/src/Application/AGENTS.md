@@ -462,9 +462,11 @@ $policy->assertEmailAvailable($email, $exists);
   и пишет пересчёт в outbox — иначе связь пропадёт молча.
 - Если ссылка создана в гонке с удалением родителя, допускается временная сирота
   до ближайшего запуска `app:orphans:cleanup` (`UseCase/Integrity/Action/OrphanCleanupUseCase`):
-  job батчами удаляет link-строки, обнуляет nullable-ссылки, удаляет осиротевшие
-  owned-агрегаты доменными use case'ами и пишет те же outbox-эффекты. Новых локов
-  ради этого не добавляем.
+  job только находит отсутствующих владельцев (`OrphanCleanupRepositoryInterface`)
+  и вызывает доменные use case'ы; очистка link-строк, nullable-ссылок и
+  outbox-эффекты принадлежат use case'ам сущностей (`AssetCleanupOrphansUseCase`,
+  `TaskCleanupOrphansUseCase`, `TaskGroupCleanupOrphansUseCase`,
+  `UserCleanupOrphansUseCase`). Новых локов ради этого не добавляем.
 - Ссылки на файлы: удаление файла явно снимает `users.avatar_file_id`
   (`UserAvatarLinkInterface`); очистка пользователя удаляет и upload-сессии
   владельца (`FileUploadDeleteOwnedByUserUseCase`) до физического удаления строки

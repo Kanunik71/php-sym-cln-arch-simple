@@ -14,4 +14,9 @@ interface UserAvatarLinkInterface
      * @param list<string> $fileIds
      */
     public function clearByFileIds(array $fileIds): void;
+
+    /**
+     * Clears one batch of avatar links whose file row is missing.
+     */
+    public function clearOrphanedBatch(int $limit): int;
 }

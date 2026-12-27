@@ -144,11 +144,15 @@ Application Model (criteria, pagination) читается в Infrastructure то
 
 Гонка создания ссылки с удалением родителя может оставить временную сироту —
 её до ближайшего запуска чинит `app:orphans:cleanup`
-(`Application/UseCase/Integrity/Action/OrphanCleanupUseCase` +
-`DoctrineOrphanCleanupRepository`): батчами удаляет link-строки и строки с
-отсутствующим владельцем, обнуляет `tasks.parent_id`/`users.avatar_file_id`,
-ставит в outbox `file.detached`, пересчёт групп и `storage.purge` (для
-незавершённых upload-сессий). Новые локи ради ссылок не добавляются.
+(`Application/UseCase/Integrity/Action/OrphanCleanupUseCase`): job только находит
+отсутствующих владельцев через read-only `DoctrineOrphanCleanupRepository`
+и вызывает доменные use case'ы. Очистка link-строк, обнуление
+`tasks.parent_id`/`users.avatar_file_id` и outbox-эффекты (`file.detached`,
+пересчёт групп, `storage.purge`) живут в портах и cleanup-use case'ах самих
+сущностей (`AssetCleanupOrphansUseCase`, `TaskCleanupOrphansUseCase`,
+`TaskGroupCleanupOrphansUseCase`, `UserCleanupOrphansUseCase`); отсутствующие
+владельцы чистятся `*DeleteOwnedByUserUseCase`. Новые локи ради ссылок не
+добавляются.
 
 Side effects (object storage, cache, events) **никогда** не делегировать БД-cascade — только Application.
 Эталон: `AssetLifecycleService::deleteBatch` (БД + интент `storage.purge` в outbox), доставка storage — после commit через `OutboxRelayUseCase`.

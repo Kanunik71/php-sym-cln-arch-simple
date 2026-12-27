@@ -256,6 +256,26 @@ services:
             $batchSize: '%app.orphans.cleanup_batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
+    App\Application\UseCase\Asset\Action\AssetCleanupOrphansUseCase:
+        arguments:
+            $batchSize: '%app.orphans.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\UseCase\Task\Action\TaskCleanupOrphansUseCase:
+        arguments:
+            $batchSize: '%app.orphans.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\UseCase\TaskGroup\Action\TaskGroupCleanupOrphansUseCase:
+        arguments:
+            $batchSize: '%app.orphans.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
+    App\Application\UseCase\User\Action\UserCleanupOrphansUseCase:
+        arguments:
+            $batchSize: '%app.orphans.cleanup_batch_size%'
+            $batchJitterMs: '%app.batch_jitter_ms%'
+
     App\Application\UseCase\Task\Action\TaskDeleteOwnedByUserUseCase:
         arguments:
             $batchSize: '%app.user_deletion.batch_size%'

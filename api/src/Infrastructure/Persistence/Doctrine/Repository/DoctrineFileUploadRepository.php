@@ -17,7 +17,6 @@ use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 
 final readonly class DoctrineFileUploadRepository implements FileUploadRepositoryInterface, FileUploadLockInterface
 {
@@ -56,10 +55,6 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
 
     public function deleteByOwnerIdBatch(string $ownerId, int $limit): array
     {
-        if ($limit < 1) {
-            throw new LogicException('Batch limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
@@ -109,10 +104,6 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
         DateTimeImmutable $completedBefore,
         int $limit,
     ): array {
-        if ($limit < 1) {
-            throw new LogicException('Batch limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 

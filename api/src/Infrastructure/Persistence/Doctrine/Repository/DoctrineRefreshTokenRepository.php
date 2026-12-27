@@ -7,12 +7,12 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 use App\Application\Model\Auth\RefreshTokenModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\RefreshTokenEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\RefreshTokenMapper;
 use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepositoryInterface
@@ -99,10 +99,6 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
 
     public function deleteExpiredBatchBefore(DateTimeImmutable $threshold, int $limit): int
     {
-        if ($limit < 1) {
-            throw new LogicException('Batch limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
 
         $sql = strtr(
@@ -138,6 +134,38 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
                 'limit' => ParameterType::INTEGER,
             ],
         );
+
+        return is_int($deleted) ? $deleted : 0;
+    }
+
+    public function deleteOrphanedBatch(int $limit): int
+    {
+        $connection = $this->entityManager->getConnection();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT rt.{refresh_token_id}
+                    FROM {refresh_tokens} rt
+                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = rt.{refresh_token_user_id})
+                    ORDER BY rt.{refresh_token_id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {refresh_tokens} rt
+                USING batch b
+                WHERE rt.{refresh_token_id} = b.{refresh_token_id}
+                SQL,
+            [
+                '{refresh_tokens}' => RefreshTokenEntity::TABLE,
+                '{refresh_token_id}' => RefreshTokenEntity::COLUMN_ID,
+                '{refresh_token_user_id}' => RefreshTokenEntity::COLUMN_USER_ID,
+                '{users}' => UserEntity::TABLE,
+                '{user_id}' => UserEntity::COLUMN_ID,
+            ],
+        );
+
+        $deleted = $connection->executeStatement($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
 
         return is_int($deleted) ? $deleted : 0;
     }

@@ -18,7 +18,6 @@ use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
-use InvalidArgumentException;
 use LogicException;
 
 final readonly class DoctrineFileRepository implements FileRepositoryInterface, FileLockInterface
@@ -108,10 +107,6 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
     public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): array
     {
-        if ($limit < 1) {
-            throw new LogicException('Batch limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
 
         $sql = strtr(
@@ -220,10 +215,6 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
     public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array
     {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Limit must be at least 1.');
-        }
-
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 

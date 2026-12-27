@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -132,5 +133,43 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
             ['group' => DoctrineUuidUtils::toDatabaseValue($taskGroupId, $platform)],
             ['group' => DoctrineUuidUtils::bindingType()],
         );
+    }
+
+    public function deleteOrphanedBatch(int $limit): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT tgt.{group_id}, tgt.{task_id}
+                    FROM {task_group_task} tgt
+                    WHERE NOT EXISTS (SELECT 1 FROM {task_groups} g WHERE g.{group_pk} = tgt.{group_id})
+                       OR NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = tgt.{task_id})
+                    ORDER BY tgt.{group_id}, tgt.{task_id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {task_group_task} tgt
+                USING batch b
+                WHERE tgt.{group_id} = b.{group_id}
+                  AND tgt.{task_id} = b.{task_id}
+                RETURNING tgt.{group_id}
+                SQL,
+            [
+                '{task_group_task}' => TaskGroupEntity::JOIN_TABLE_TASK,
+                '{group_id}' => TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID,
+                '{task_id}' => TaskGroupEntity::JOIN_COLUMN_TASK_ID,
+                '{task_groups}' => TaskGroupEntity::TABLE,
+                '{group_pk}' => TaskGroupEntity::COLUMN_ID,
+                '{tasks}' => TaskEntity::TABLE,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+            ],
+        );
+
+        $binaryIds = $connection->fetchFirstColumn($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
+
+        return DoctrineUuidUtils::binaryToStringArray($binaryIds, $platform);
     }
 }

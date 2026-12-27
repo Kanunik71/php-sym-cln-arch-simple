@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
@@ -121,5 +122,39 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
         );
 
         $connection->executeStatement($sql, $params, $types);
+    }
+
+    public function deleteOrphanedBatch(int $limit): int
+    {
+        $connection = $this->entityManager->getConnection();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT at.{asset_id}, at.{task_id}
+                    FROM {asset_task} at
+                    WHERE NOT EXISTS (SELECT 1 FROM {assets} a WHERE a.{asset_pk} = at.{asset_id})
+                       OR NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = at.{task_id})
+                    ORDER BY at.{asset_id}, at.{task_id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {asset_task} at
+                USING batch b
+                WHERE at.{asset_id} = b.{asset_id}
+                  AND at.{task_id} = b.{task_id}
+                SQL,
+            [
+                '{asset_task}' => AssetEntity::JOIN_TABLE_TASK,
+                '{asset_id}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{task_id}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+                '{assets}' => AssetEntity::TABLE,
+                '{asset_pk}' => AssetEntity::COLUMN_ID,
+                '{tasks}' => TaskEntity::TABLE,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+            ],
+        );
+
+        return (int) $connection->executeStatement($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
     }
 }

@@ -9,7 +9,6 @@ use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
-use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -93,10 +92,6 @@ final readonly class UserEntityFetcher
      */
     public function listDeletedBatch(string $cursor, int $limit): array
     {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Limit must be at least 1.');
-        }
-
         /** @var list<UserEntity> $entities */
         $entities = $this->unfilteredBaseQuery()
             ->where(self::ALIAS.'.'.UserEntity::FIELD_DELETED_AT.' IS NOT NULL')

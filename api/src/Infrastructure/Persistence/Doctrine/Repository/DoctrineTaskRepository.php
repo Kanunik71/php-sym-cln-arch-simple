@@ -19,6 +19,7 @@ use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, TaskLockInterface
@@ -248,5 +249,66 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
             ['id' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
             ['id' => DoctrineUuidUtils::bindingType()],
         );
+    }
+
+    public function deleteOrphanedTaskUsersBatch(int $limit): int
+    {
+        $connection = $this->entityManager->getConnection();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT tu.{id}
+                    FROM {task_users} tu
+                    WHERE NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = tu.{task_id})
+                    ORDER BY tu.{id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM {task_users} tu
+                USING batch b
+                WHERE tu.{id} = b.{id}
+                SQL,
+            [
+                '{task_users}' => TaskUserEntity::TABLE,
+                '{id}' => TaskUserEntity::COLUMN_ID,
+                '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{tasks}' => TaskEntity::TABLE,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+            ],
+        );
+
+        return (int) $connection->executeStatement($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
+    }
+
+    public function clearOrphanedTaskParentsBatch(int $limit): int
+    {
+        $connection = $this->entityManager->getConnection();
+
+        $sql = strtr(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT t.{task_id}
+                    FROM {tasks} t
+                    WHERE t.{parent_id} IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM {tasks} p WHERE p.{parent_pk} = t.{parent_id})
+                    ORDER BY t.{task_id}
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                UPDATE {tasks} t
+                SET {parent_id} = NULL
+                FROM batch b
+                WHERE t.{task_id} = b.{task_id}
+                SQL,
+            [
+                '{tasks}' => TaskEntity::TABLE,
+                '{task_id}' => TaskEntity::COLUMN_ID,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+                '{parent_id}' => TaskEntity::COLUMN_PARENT_ID,
+            ],
+        );
+
+        return (int) $connection->executeStatement($sql, ['limit' => $limit], ['limit' => ParameterType::INTEGER]);
     }
 }

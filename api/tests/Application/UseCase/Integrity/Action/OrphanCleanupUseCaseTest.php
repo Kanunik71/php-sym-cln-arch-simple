@@ -14,14 +14,12 @@ use App\Application\UseCase\Integrity\Action\OrphanCleanupUseCase;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
-use App\Tests\Support\Trait\Common\IntValueTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Support\Trait\Common\DatabaseRawSqlTrait;
 
 final class OrphanCleanupUseCaseTest extends DatabaseTestCase
 {
     use AssertMessengerTrait;
-    use IntValueTrait;
+    use DatabaseRawSqlTrait;
 
     public function testRepairsOrphanLinksAndReferencesWithSideEffects(): void
     {
@@ -203,27 +201,6 @@ final class OrphanCleanupUseCaseTest extends DatabaseTestCase
         self::assertFalse($storage->exists('staging/'.$uploadId));
 
         self::assertSame(0, $useCase->execute()->repaired);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->bed->get(EntityManagerInterface::class)->getConnection();
-    }
-
-    /**
-     * @param array<string, string> $params
-     */
-    private function rawExec(string $sql, array $params = []): void
-    {
-        $this->connection()->executeStatement($sql, $params);
-    }
-
-    /**
-     * @param array<string, string> $params
-     */
-    private function rawCount(string $sql, array $params = []): int
-    {
-        return self::intValue($this->connection()->fetchOne($sql, $params));
     }
 
     private function insertRawAssetTask(string $assetId, string $taskId): void
