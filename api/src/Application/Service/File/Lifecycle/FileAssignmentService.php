@@ -13,7 +13,8 @@ use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Policy\File\AttachFilePolicy;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
-use App\Application\Utils\Collection\ArrayUtils;
+use App\Application\Utils\Collection\CollectionUtils;
+use App\Shared\Utils\ArrayUtils;
 
 /**
  * Single entry point for file assignments of any aggregate:
@@ -42,8 +43,8 @@ final readonly class FileAssignmentService
      */
     public function diff(array $oldFileIds, array $newFileIds): FileChangesModel
     {
-        $oldFileIds = array_values(array_unique($oldFileIds));
-        $newFileIds = array_values(array_unique($newFileIds));
+        $oldFileIds = ArrayUtils::uniquePreservingOrder($oldFileIds);
+        $newFileIds = ArrayUtils::uniquePreservingOrder($newFileIds);
 
         return new FileChangesModel(
             newFileIds: $newFileIds,
@@ -73,7 +74,7 @@ final readonly class FileAssignmentService
             return;
         }
 
-        $filesById = ArrayUtils::keyById($this->fileRepository->listByIds($fileIds));
+        $filesById = CollectionUtils::keyById($this->fileRepository->listByIds($fileIds));
 
         foreach ($fileIds as $fileId) {
             $file = $filesById[$fileId] ?? throw FileNotFoundException::forPayload($fileId);
@@ -94,14 +95,16 @@ final readonly class FileAssignmentService
     }
 
     /**
-     * Queues FileDetachedEvent for every file id; called inside the transaction
+     * Queues one FileDetachedEvent per unique file id; called inside the transaction
      * when the files are no longer assigned to the aggregate (removed from the
-     * set or the aggregate is deleted).
+     * set or the aggregate is deleted). Duplicate ids are dropped.
      *
-     * @param list<string> $fileIds unique file ids
+     * @param list<string> $fileIds
      */
     public function detach(array $fileIds): void
     {
+        $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
+
         if ($fileIds === []) {
             return;
         }

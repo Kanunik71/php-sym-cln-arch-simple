@@ -17,6 +17,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -146,7 +147,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function deleteByIds(array $assetIds): void
     {
-        $assetIds = array_values(array_unique($assetIds));
+        $assetIds = ArrayUtils::uniquePreservingOrder($assetIds);
 
         if ($assetIds === []) {
             return;

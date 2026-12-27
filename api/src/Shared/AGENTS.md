@@ -22,3 +22,6 @@ PSR-контракты, приходящие аргументом; допуст�
 1. Класс в `Shared/Utils/` — `final`, `public static`, без состояния, суффикс `Utils`.
 2. Нет импортов `App\Application` и `App\Infrastructure`; только vendor-типы-значения и PSR-контракты аргументом.
 3. Не называет домен и wire-форматы — иначе переезд в `Application/Utils` или `Infrastructure`.
+4. Повторяемый в нескольких слоях чистый идиом (например, операции над массивами —
+   `ArrayUtils::valuesMap`, `keyBy`, `uniquePreservingOrder`, `uniqueSorted`)
+   оформляется именованным хелпером здесь, а не копируется в Application и Infrastructure.

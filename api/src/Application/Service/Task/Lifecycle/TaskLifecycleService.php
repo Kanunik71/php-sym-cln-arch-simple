@@ -14,7 +14,7 @@ use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
-use App\Application\Utils\Collection\ArrayUtils;
+use App\Application\Utils\Collection\CollectionUtils;
 
 final readonly class TaskLifecycleService
 {
@@ -67,7 +67,7 @@ final readonly class TaskLifecycleService
      */
     public function delete(TaskModel $task): void
     {
-        $affectedGroupIds = ArrayUtils::ids(
+        $affectedGroupIds = CollectionUtils::ids(
             $this->taskGroupRepository->listByTaskId($task->id),
         );
 

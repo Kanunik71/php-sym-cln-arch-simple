@@ -9,8 +9,8 @@ use App\Application\Mapper\TaskGroup\TaskGroupSummaryModelMapper;
 use App\Application\Model\TaskGroup\Read\TaskGroupSummaryModel;
 use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
-use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Collection\BatchUtils;
+use App\Application\Utils\Collection\CollectionUtils;
 
 final readonly class TaskGroupSummarizeQueryUseCase
 {
@@ -50,7 +50,7 @@ final readonly class TaskGroupSummarizeQueryUseCase
             ),
             cursorOf: static fn (array $batch): string => $batch[count($batch) - 1]->getId(),
             handle: function (array $batch) use (&$summaries): void {
-                $countsByGroupId = $this->taskGroupRepository->listTaskStatusCountsByIds(ArrayUtils::ids($batch));
+                $countsByGroupId = $this->taskGroupRepository->listTaskStatusCountsByIds(CollectionUtils::ids($batch));
 
                 foreach ($batch as $taskGroup) {
                     $counts = $countsByGroupId[$taskGroup->id] ?? TaskStatusCountsModel::empty();

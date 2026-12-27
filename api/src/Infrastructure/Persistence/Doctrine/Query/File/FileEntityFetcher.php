@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\File;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -45,7 +46,7 @@ final readonly class FileEntityFetcher
             return [];
         }
 
-        $ids = array_values(array_unique($ids));
+        $ids = ArrayUtils::uniquePreservingOrder($ids);
         $qb = $this->baseQuery();
         $orX = $qb->expr()->orX();
 

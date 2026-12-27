@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Utils;
 
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -52,8 +53,7 @@ final class DoctrineLockUtils
             return;
         }
 
-        $ids = array_values(array_unique($ids));
-        sort($ids, SORT_STRING);
+        $ids = ArrayUtils::uniqueSorted($ids);
 
         $connection = $entityManager->getConnection();
         self::assertTransactionActive($connection);

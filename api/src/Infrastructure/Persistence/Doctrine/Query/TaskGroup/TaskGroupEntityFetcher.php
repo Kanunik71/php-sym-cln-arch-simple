@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Query\TaskGroup;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Uuid;
@@ -45,7 +46,7 @@ final readonly class TaskGroupEntityFetcher
             return [];
         }
 
-        $ids = array_values(array_unique($ids));
+        $ids = ArrayUtils::uniquePreservingOrder($ids);
         $qb = $this->baseQuery();
         $orX = $qb->expr()->orX();
 

@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -102,7 +103,7 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
 
     public function detachByAssetIds(array $assetIds): void
     {
-        $assetIds = array_values(array_unique($assetIds));
+        $assetIds = ArrayUtils::uniquePreservingOrder($assetIds);
 
         if ($assetIds === []) {
             return;

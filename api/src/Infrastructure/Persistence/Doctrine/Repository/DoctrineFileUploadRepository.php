@@ -13,6 +13,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\FileUploadCleanupItemMapper;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileUploadMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileUploadEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
@@ -47,8 +48,7 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
 
     public function lockForUpdateByIds(array $ids): array
     {
-        $ids = array_values(array_unique($ids));
-        sort($ids, SORT_STRING);
+        $ids = ArrayUtils::uniqueSorted($ids);
 
         return $this->uploadMapper->toModelMap($this->uploadEntityFetcher->lockForUpdateByIds($ids));
     }

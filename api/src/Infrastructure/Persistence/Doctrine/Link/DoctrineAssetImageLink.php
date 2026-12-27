@@ -10,6 +10,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,7 +51,7 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
 
     public function deleteByAssetIdsReturningFileIds(array $assetIds): array
     {
-        $assetIds = array_values(array_unique($assetIds));
+        $assetIds = ArrayUtils::uniquePreservingOrder($assetIds);
 
         if ($assetIds === []) {
             return [];
@@ -72,7 +73,7 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
 
         $fileIds = $connection->fetchFirstColumn($sql, $params, $types);
 
-        return array_values(array_unique(DoctrineUuidUtils::binaryToStringArray($fileIds, $platform)));
+        return ArrayUtils::uniquePreservingOrder(DoctrineUuidUtils::binaryToStringArray($fileIds, $platform));
     }
 
     public function deleteOrphanedBatch(int $limit): array

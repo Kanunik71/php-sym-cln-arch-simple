@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
+use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -94,7 +95,7 @@ final readonly class AssetEntityFetcher
             return [];
         }
 
-        $ids = array_values(array_unique($ids));
+        $ids = ArrayUtils::uniquePreservingOrder($ids);
         $qb = $this->baseQuery();
         $orX = $qb->expr()->orX();
 

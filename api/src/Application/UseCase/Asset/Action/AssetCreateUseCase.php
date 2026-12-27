@@ -17,7 +17,7 @@ use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
-use App\Application\Utils\Collection\ArrayUtils;
+use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
@@ -39,7 +39,7 @@ final readonly class AssetCreateUseCase
         $taskIds = $taskId === null ? $model->taskIds : [$taskId];
 
         // PREPARE: no locks, checks on immutable facts.
-        $tasksById = ArrayUtils::keyById($this->taskRepository->listByIds($taskIds));
+        $tasksById = CollectionUtils::keyById($this->taskRepository->listByIds($taskIds));
 
         foreach ($taskIds as $id) {
             if (!isset($tasksById[$id])) {

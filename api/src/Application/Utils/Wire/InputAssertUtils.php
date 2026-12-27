@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Utils\Wire;
 
-use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Collection\EnumUtils;
+use App\Shared\Utils\ArrayUtils;
 use BackedEnum;
 use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;

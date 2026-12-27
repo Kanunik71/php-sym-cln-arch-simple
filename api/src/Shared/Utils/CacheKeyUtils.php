@@ -13,8 +13,7 @@ final class CacheKeyUtils
      */
     public static function fingerprintIds(array $ids): string
     {
-        $uniqueIds = array_values(array_unique($ids));
-        sort($uniqueIds);
+        $uniqueIds = ArrayUtils::uniqueSorted($ids);
 
         return hash('sha256', implode(',', $uniqueIds));
     }

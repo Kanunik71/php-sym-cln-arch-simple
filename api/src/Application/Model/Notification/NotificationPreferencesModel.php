@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Model\Notification;
 
 use App\Application\Enum\Notification\NotificationTypeEnum;
-use App\Application\Utils\Collection\ArrayUtils;
+use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 

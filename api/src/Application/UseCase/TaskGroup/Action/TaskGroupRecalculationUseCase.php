@@ -10,8 +10,8 @@ use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Collection\BatchUtils;
+use App\Application\Utils\Collection\CollectionUtils;
 
 final readonly class TaskGroupRecalculationUseCase
 {
@@ -72,7 +72,7 @@ final readonly class TaskGroupRecalculationUseCase
         }
 
         $factsByGroupId = $this->taskGroupRepository->listMembershipFactsByIds(
-            ArrayUtils::ids($taskGroups),
+            CollectionUtils::ids($taskGroups),
         );
 
         $this->transactionManager->run(

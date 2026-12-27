@@ -32,7 +32,7 @@ final readonly class AssetCleanupOrphansUseCase
     {
         $repaired = $this->drain(function (): int {
             $fileIds = $this->assetImageLink->deleteOrphanedBatch($this->batchSize);
-            $this->fileAssignmentService->detach(array_values(array_unique($fileIds)));
+            $this->fileAssignmentService->detach($fileIds);
 
             return count($fileIds);
         });

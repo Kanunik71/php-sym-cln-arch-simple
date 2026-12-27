@@ -33,12 +33,11 @@ final readonly class TaskGroupCleanupOrphansUseCase
         return BatchUtils::drain(function (): int {
             $count = $this->transactionManager->run(function (): int {
                 $groupIds = $this->taskGroupTaskLink->deleteOrphanedBatch($this->batchSize);
-                $uniqueIds = array_values(array_unique($groupIds));
 
-                if ($uniqueIds !== []) {
+                if ($groupIds !== []) {
                     $this->outbox->addMessage(
                         OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-                        new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: $uniqueIds),
+                        new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: $groupIds),
                     );
                 }
 

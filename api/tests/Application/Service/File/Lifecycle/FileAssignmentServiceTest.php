@@ -13,6 +13,28 @@ use App\Tests\DatabaseTestCase;
 
 final class FileAssignmentServiceTest extends DatabaseTestCase
 {
+    public function testDiffDropsDuplicateFileIdsKeepingOrder(): void
+    {
+        $assignment = $this->bed->get(FileAssignmentService::class);
+
+        $changes = $assignment->diff(['b', 'a', 'b'], ['c', 'b', 'c']);
+
+        self::assertSame(['c', 'b'], $changes->newFileIds);
+        self::assertSame(['c'], $changes->addedFileIds);
+        self::assertSame(['a'], $changes->removedFileIds);
+    }
+
+    public function testDetachQueuesSingleEventPerUniqueFileId(): void
+    {
+        $assignment = $this->bed->get(FileAssignmentService::class);
+
+        $this->bed->run(function () use ($assignment): void {
+            $assignment->detach(['file-1', 'file-1', 'file-2']);
+        });
+
+        self::assertSame(2, $this->bed->outboxRowsCount());
+    }
+
     public function testDiffAndAssertRejectsMissingFile(): void
     {
         $user = $this->bed->seedDefaultUser();

@@ -20,7 +20,7 @@ api/src/
 ├── Application/     # use case'ы: UseCase, Service, Model, Policy, Port, Mapper, Cache, Event, Exception, Enum, ValueObject, Utils
 ├── Infrastructure/  # Doctrine, Redis, RabbitMQ, JWT, storage, адаптеры
 ├── Presentation/    # HTTP-контроллеры, консольные команды, HTTP-край (Http/)
-└── Shared/Utils/    # кросс-слойная техника: UidUtils, DateUtils, CacheKeyUtils, ContainerUtils
+└── Shared/Utils/    # кросс-слойная техника: UidUtils, DateUtils, ArrayUtils, CacheKeyUtils, ContainerUtils
 ```
 
 Внутри `Application/` персистентная модель, Value Object, enum, события и
@@ -40,7 +40,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
   `MessageHandler` входят в use case (`UseCase/{Entity}/Action|Query`) или
   технический `Application/Service`.
 - `Shared/Utils` — техника без привязки к слою (`UidUtils`, `DateUtils`,
-  `CacheKeyUtils`, `ContainerUtils`); про домен и про wire-форматы не знает,
+  `ArrayUtils`, `CacheKeyUtils`, `ContainerUtils`); про домен и про wire-форматы не знает,
   `Application` не импортирует. Разбор wire-значений живёт в
   `Application/Utils/Wire`.
 
@@ -70,7 +70,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 | **Policy** | Предикаты предусловий (auth, uniqueness, exists) без I/O и без исключений — факты передаёт вызывающий | `TaskAccessPolicy`, `PasswordPolicy` |
 | **Cache** | Политика ключей и TTL | `TaskGroupSummaryCache` |
 | **Mapper** | Application `*Model` → response `*Model` | `UserViewModelMapper`, `FileItemModelMapper` |
-| **Utils** | Чистые функции: `Utils/Wire` — разбор wire-значений и whitelist, `Utils/Collection` — массивы, батчи, enum | `InputAssertUtils`, `ArrayUtils` |
+| **Utils** | Чистые функции: `Utils/Wire` — разбор wire-значений и whitelist, `Utils/Collection` — массивы, батчи, enum | `InputAssertUtils`, `CollectionUtils` |
 
 ### Infrastructure
 

@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -22,7 +23,7 @@ final readonly class DoctrineUserAvatarLink implements UserAvatarLinkInterface
 
     public function clearByFileIds(array $fileIds): void
     {
-        $fileIds = array_values(array_unique($fileIds));
+        $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
 
         if ($fileIds === []) {
             return;

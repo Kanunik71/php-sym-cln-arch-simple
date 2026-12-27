@@ -6,8 +6,8 @@ namespace App\Application\Model\TaskGroup\Action;
 
 use App\Application\Exception\ValidationException;
 use App\Application\Model\Common\ArrayableModelInterface;
-use App\Application\Utils\Collection\ArrayUtils;
 use App\Application\Utils\Wire\InputAssertUtils;
+use App\Shared\Utils\ArrayUtils;
 
 final readonly class TaskGroupCreateModel implements ArrayableModelInterface
 {

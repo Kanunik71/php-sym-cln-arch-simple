@@ -47,7 +47,7 @@ Application/
 ├── Model/{Asset,File,Task,TaskGroup,User}/   # + SortModelTest в корне Model/
 └── ValueObject/Common/                       # EmailVo, PhoneVo, MoneyVo
 
-Utils/                # CacheKeyUtils, DateUtils
+Utils/                # ArrayUtils, CacheKeyUtils, DateUtils
 ├── Asserts/
 └── Http/
 

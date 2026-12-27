@@ -540,10 +540,19 @@ BatchUtils::each($ids, fn (array $chunk) => $service->recalculate($repo->listByI
 | Папка | Что | Примеры |
 |-------|-----|---------|
 | `Wire/` | разбор и whitelist wire-значений (`array` → скаляр/enum), форма `filter` / `sort` | `InputAssertUtils`, `StringAssertUtils`, `FilterFieldUtils` |
-| `Collection/` | структуры данных: маппинг списков, батчи и keyset, значения enum | `ArrayUtils`, `BatchUtils`, `EnumUtils` |
+| `Collection/` | структуры данных: доменные срезы коллекций, батчи и keyset, значения enum | `CollectionUtils`, `BatchUtils`, `EnumUtils` |
 
 `Utils` — не пятая роль входа и не место для логики:
 
+- Чистые операции над массивами (`valuesMap`, `keyBy`, `uniquePreservingOrder`,
+  `uniqueSorted`) живут в `Shared/Utils/ArrayUtils`; слойный
+  `Application\Utils\Collection\CollectionUtils` — только доменные срезы (`ids`,
+  `keyById`).
+- Дедупликация списков id — именованный хелпер `ArrayUtils::uniquePreservingOrder`
+  / `uniqueSorted` (`Shared/Utils`), не сырой `array_values(array_unique(...))`.
+  Место дедупа — там, где список получает смысл множества: wire `uuid[]` —
+  конструктор request Model; операция/событие — Service/UseCase/конструктор Event;
+  параметры SQL и локи — Infrastructure; fingerprint — `CacheKeyUtils`.
 - Инвариант **поля** — VO, а не функция проверки: ✅ `new EmailVo($raw)`,
   ❌ `EmailAssertUtils::assertValid($raw)`.
 - Предусловие над фактами — `Policy` (предикат без исключений, данные приносит вызывающий); шаг с

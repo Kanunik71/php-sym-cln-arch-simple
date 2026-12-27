@@ -14,6 +14,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\FileMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Reference\FileReferenceProviderInterface;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
@@ -53,15 +54,14 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
     public function listByIds(array $ids): array
     {
-        $ids = array_values(array_unique($ids));
+        $ids = ArrayUtils::uniquePreservingOrder($ids);
 
         return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByIds($ids));
     }
 
     public function lockForUpdateByIds(array $ids): array
     {
-        $ids = array_values(array_unique($ids));
-        sort($ids, SORT_STRING);
+        $ids = ArrayUtils::uniqueSorted($ids);
 
         return $this->fileMapper->toModelMap($this->fileEntityFetcher->lockForUpdateByIds($ids));
     }
@@ -72,7 +72,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
             return;
         }
 
-        $fileIds = array_values(array_unique($fileIds));
+        $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
         [$placeholders, $idParams, $idTypes] = DoctrineUuidUtils::expandInList($fileIds, $platform, 'fileId');
@@ -161,7 +161,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
 
     public function deleteByIdsReturningStorageKeys(array $fileIds): array
     {
-        $fileIds = array_values(array_unique($fileIds));
+        $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
 
         if ($fileIds === []) {
             return [];

@@ -18,6 +18,7 @@ use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -144,7 +145,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
             return [];
         }
 
-        $taskIds = array_values(array_unique($taskIds));
+        $taskIds = ArrayUtils::uniquePreservingOrder($taskIds);
         $connection = $this->entityManager->getConnection();
         DoctrineLockUtils::assertTransactionActive($connection);
         $platform = $connection->getDatabasePlatform();
@@ -291,7 +292,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
                     SELECT t.{task_id}
                     FROM {tasks} t
                     WHERE t.{parent_id} IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM {tasks} p WHERE p.{parent_pk} = t.{parent_id})
+                      AND NOT EXISTS (SELECT 1 FROM {tasks} p WHERE p.{task_pk} = t.{parent_id})
                     ORDER BY t.{task_id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
