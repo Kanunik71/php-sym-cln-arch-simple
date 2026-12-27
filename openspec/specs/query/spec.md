@@ -18,7 +18,7 @@ The API SHALL отдавать ответы листинга и поиска е�
 
 ### Requirement: Параметры выборки
 
-The API SHALL поддерживать на листинговых эндпоинтах query-параметры `page` (≥ 1, по умолчанию 1), `perPage` (1..100, по умолчанию 20) и `sort` в форме `field` (по возрастанию) или `-field` (по убыванию); дефолтное поле и направление сортировки задаются use-case'ом, неизвестное поле сортировки SHALL давать `400` с `codeId = VALIDATION_ERROR`.
+The API SHALL поддерживать на листинговых эндпоинтах query-параметры `page` (≥ 1, по умолчанию 1), `perPage` (1..100, по умолчанию 20) и `sort` в форме `field` (по возрастанию) или `-field` (по убыванию); сортируемые поля — только собственные поля ресурса (колонки корневой таблицы агрегата), дефолтное поле и направление сортировки задаются use-case'ом, неизвестное поле сортировки SHALL давать `400` с `codeId = VALIDATION_ERROR`.
 
 #### Scenario: Пагинация и сортировка
 
@@ -28,14 +28,14 @@ The API SHALL поддерживать на листинговых эндпои�
 
 #### Scenario: Неизвестное поле сортировки
 
-- **GIVEN** в `sort` передано поле вне списка use-case'а
+- **GIVEN** в `sort` передано поле вне списка use-case'а (например, поле связи)
 - **WHEN** листинговый запрос
 - **THEN** `400` с `codeId = VALIDATION_ERROR`
-- **Covers:** `tests/Application/UseCase/User/Query/UserSearchQueryUseCaseTest::testRejectsInvalidSortField`
+- **Covers:** `tests/Application/Model/User/UserSearchModelTest::testFromArrayRejectsUnknownSortField`, `tests/Application/UseCase/User/Query/UserSearchQueryUseCaseTest::testRejectsInvalidSortField`, `tests/Integration/User/UserControllerTest::testQueryRejectsUnknownSortFieldReturnsBadRequest`
 
 ### Requirement: Фильтры
 
-The API SHALL принимать фильтры в форме `filter[field][op]=value` (ровно один оператор на поле), `like` SHALL оборачиваться в `%value%`, `in` SHALL требовать непустого списка; пустой `in`, неизвестное поле фильтра и недопустимый оператор SHALL давать `400` с `codeId = VALIDATION_ERROR`.
+The API SHALL принимать фильтры в форме `filter[field][op]=value` (ровно один оператор на поле) только по собственным полям ресурса — колонкам корневой таблицы его агрегата; поля связей в фильтр не входят. `like` SHALL оборачиваться в `%value%`, `in` SHALL требовать непустого списка; пустой `in`, неизвестное поле фильтра, поле связи и недопустимый оператор SHALL давать `400` с `codeId = VALIDATION_ERROR`.
 
 #### Scenario: Фильтр применён
 
@@ -49,6 +49,13 @@ The API SHALL принимать фильтры в форме `filter[field][op]
 - **WHEN** поисковый запрос
 - **THEN** `400` с `codeId = VALIDATION_ERROR`
 - **Covers:** `tests/Integration/User/UserControllerTest::testQueryInvalidFilterReturnsBadRequest`
+
+#### Scenario: Поле связи не фильтруется
+
+- **GIVEN** в `filter` передано поле связи (например, `taskId` в поиске пользователей)
+- **WHEN** поисковый запрос
+- **THEN** `400` с `codeId = VALIDATION_ERROR`
+- **Covers:** `tests/Application/Model/User/UserSearchModelTest::testFromArrayRejectsTaskIdFilter`, `tests/Integration/User/UserControllerTest::testQueryRejectsTaskIdFilterReturnsBadRequest`
 
 ### Requirement: Полный перебор в HTTP-эндпоинте запрещён
 The API SHALL NOT обходить коллекцию целиком в HTTP-эндпоинте: ответ строится либо постранично, либо по известным идентификаторам. Полный перебор допустим только в фоновых задачах и SHALL выполняться keyset-обходом с постраничной обработкой.
@@ -68,5 +75,6 @@ The API SHALL NOT обходить коллекцию целиком в HTTP-э�
 - Пример: `GET /api/users/query?page=2&perPage=50&sort=-createdAt&filter[email][eq]=a@b.c&filter[city][in][]=Moscow`.
 - Операторы: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `in`, `isNull`, `isNotNull`. Строковые поля — `eq`/`ne`/`like`/`in`/`isNull`/`isNotNull`; int и даты — сравнения + `in` (int)/`isNull`/`isNotNull`.
 - Наборы фильтруемых и сортируемых полей по доменам: [users/query](../users/query/spec.md), [tasks/list](../tasks/list/spec.md), [assets/view](../assets/view/spec.md), [task-groups/summary](../task-groups/summary/spec.md). Мета-описание поддерживаемых полей — [users/query-meta](../users/query-meta/spec.md).
+- Поля фильтров и сортировки — только собственные поля ресурса (колонки корневой таблицы агрегата); поля связей не фильтруются и не сортируются, связь задаётся отдельной формой запроса.
 - Идентификаторы — UUID v7 и растут со временем, поэтому порядок по идентификатору совпадает с порядком по времени создания: keyset-курсор по `id` даёт корректный обход без `OFFSET`-пагинации.
 - Источники: `api/src/Application/Model/Common/SortModel.php`, `api/src/Application/Enum/Common/FilterOperatorEnum.php`, `api/src/Application/Utils/Wire/**`, `api/src/Application/Utils/Collection/BatchUtils.php`, `api/src/Infrastructure/Persistence/Doctrine/Query/**`.
