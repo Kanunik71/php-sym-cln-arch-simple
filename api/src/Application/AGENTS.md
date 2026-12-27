@@ -252,6 +252,9 @@ $repo->save($model);
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —
   в Policy (факты передаёт use case), инварианты поля — в VO/persistence Model, а
   не в `fromArray`.
+- Criteria-модели поиска (`*FilterCriterionModel`) описывают только собственные
+  поля агрегата; поля связей в них не заводятся — связь задаёт отдельный query
+  shape (см. «Port»).
 
 ```php
 // ✅ разные роли — разные классы
@@ -317,6 +320,12 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 
 - Search с criteria / pagination / sort принимает Application Model в
   сигнатуре. Сборка критериев из `array` — забота Infrastructure, не Service.
+- **Поиск: критерии — только root-поля.** `*FilterFieldEnum` / `*SortFieldEnum`
+  перечисляют только собственные поля агрегата (поле = колонка корневой таблицы);
+  связь не является полем фильтра. Выборка по связи — отдельный Query use case +
+  метод `*RepositoryInterface` (scope в сигнатуре, внутри явный `EXISTS`
+  semi-join), не расширение generic criteria. Комбинированный поиск по связи и
+  root-полям — отдельная read-модель (проекция/ES), не join в criteria applier.
 - Не заводить новый тип «под одну колонку», если хватает скаляра или уже
   существующей Model.
 - `Port/Outbox/OutboxWriterInterface` — запись интентов продюсерами

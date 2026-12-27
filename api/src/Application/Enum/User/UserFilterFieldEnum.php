@@ -15,7 +15,6 @@ enum UserFilterFieldEnum: string implements FilterFieldMetaInterface
     case Lname = 'lname';
     case City = 'city';
     case CreatedAt = 'createdAt';
-    case TaskId = 'taskId';
 
     public function type(): FilterFieldTypeEnum
     {
@@ -28,9 +27,6 @@ enum UserFilterFieldEnum: string implements FilterFieldMetaInterface
     /** @return list<FilterOperatorEnum> */
     public function operators(): array
     {
-        return match ($this) {
-            self::TaskId => [FilterOperatorEnum::Eq, FilterOperatorEnum::In],
-            default => $this->type()->operators(),
-        };
+        return $this->type()->operators();
     }
 }

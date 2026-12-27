@@ -173,26 +173,6 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
         $this->assertSame('dated@example.com', $page->items[0]->email);
     }
 
-    public function testFilterByTaskId(): void
-    {
-        $assignedUser = $this->bed->createUser(email: 'assigned@example.com');
-        $this->bed->createUser(email: 'other@example.com');
-
-        $task = $this->bed->createActiveTask($assignedUser->getId(), name: 'Assigned task');
-
-        $page = $this->searchUsers(
-            criteria: [
-                new UserFilterCriterionModel(
-                    UserFilterFieldEnum::TaskId,
-                    new StringFilterModel(FilterOperatorEnum::Eq, value: $task->getId()),
-                ),
-            ],
-        );
-
-        $this->assertSame(1, $page->total);
-        $this->assertSame($assignedUser->getId(), $page->items[0]->id);
-    }
-
     public function testSortByEmail(): void
     {
         $this->bed->createUser(email: 'aaa-sort@example.com');

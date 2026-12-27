@@ -6,7 +6,6 @@ namespace App\Infrastructure\Persistence\Doctrine\Query\User;
 
 use App\Application\Enum\User\UserFilterFieldEnum;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
-use LogicException;
 
 /**
  * Maps Application filter field whitelist to Doctrine entity paths.
@@ -22,7 +21,6 @@ final class UserFilterFieldDoctrineMap
             UserFilterFieldEnum::Lname => UserEntity::FIELD_LNAME,
             UserFilterFieldEnum::City => UserEntity::FIELD_CITY,
             UserFilterFieldEnum::CreatedAt => UserEntity::FIELD_CREATED_AT,
-            UserFilterFieldEnum::TaskId => throw new LogicException('Filter field "taskId" has no direct Doctrine path; use UserTaskIdFilterApplier.'),
         };
     }
 }

@@ -69,6 +69,11 @@ Persistence/Doctrine/
 
 Application `*FilterFieldEnum` — whitelist API filter-полей (value, type). `*SortFieldEnum` — whitelist sort-полей.
 **DQL path** — только в Infrastructure `*FilterFieldDoctrineMap` / `*SortFieldDoctrineMap`.
+Поле фильтра и сортировки — только колонка **корневой** таблицы агрегата: `*DoctrineMap`
+тотален (каждый case enum имеет путь), `*CriteriaApplier` не делает `JOIN`/`DISTINCT`
+и не добавляет подзапросы за связями; count — по корню с тем же WHERE. Связь — это
+scope явного запроса/метода порта (`EXISTS` semi-join внутри отдельного Query),
+а не поле generic-фильтра.
 
 **DQL / QueryBuilder:** имена свойств Entity не хардкодить строками — брать из `*Entity::FIELD_*`
 (Doctrine property name, не SQL column). Пример: `UserEntity::FIELD_EMAIL`, `AssetEntity::FIELD_OWNER`.

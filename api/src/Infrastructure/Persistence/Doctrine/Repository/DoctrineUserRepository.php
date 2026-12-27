@@ -104,7 +104,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface, 
         $this->userListCriteriaApplier->apply($qb, $criteria, $alias);
 
         $countQb = $this->userEntityFetcher->createListQueryBuilder()
-            ->select('COUNT(DISTINCT '.$alias.'.'.UserEntity::FIELD_ID.')');
+            ->select('COUNT('.$alias.'.'.UserEntity::FIELD_ID.')');
         $this->userListCriteriaApplier->apply($countQb, $criteria, $alias);
         $total = (int) $countQb->getQuery()->getSingleScalarResult();
 

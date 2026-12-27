@@ -31,11 +31,7 @@ final readonly class UserFilterCriterionModel implements ArrayableModelListInter
             $data,
             static function (string $fieldName, array $operatorMap): self {
                 $field = FilterFieldUtils::isAllowed($fieldName, UserFilterFieldEnum::class);
-
-                // Entity-specific filters: match ($field) { ... default => common type }.
-                $filter = match ($field) {
-                    default => $field->type()->fromOperatorMap($operatorMap, $fieldName),
-                };
+                $filter = $field->type()->fromOperatorMap($operatorMap, $fieldName);
 
                 return new self(
                     field: $field,

@@ -44,21 +44,16 @@ final class UserSearchModelTest extends TestCase
         self::assertSame('@example.com', $model->criteria[1]->filter->value);
     }
 
-    public function testFromArrayParsesTaskIdFilter(): void
+    public function testFromArrayRejectsTaskIdFilter(): void
     {
-        $taskId = UidUtils::generateString();
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown filter field "taskId"');
 
-        $model = UserSearchModel::fromArray([
+        UserSearchModel::fromArray([
             'filter' => [
-                'taskId' => ['eq' => $taskId],
+                'taskId' => ['eq' => UidUtils::generateString()],
             ],
         ]);
-
-        self::assertCount(1, $model->criteria);
-        self::assertSame(UserFilterFieldEnum::TaskId, $model->criteria[0]->field);
-        self::assertInstanceOf(StringFilterModel::class, $model->criteria[0]->filter);
-        self::assertSame(FilterOperatorEnum::Eq, $model->criteria[0]->filter->operator);
-        self::assertSame($taskId, $model->criteria[0]->filter->value);
     }
 
     public function testFromArrayRejectsUnknownFilterField(): void
@@ -70,6 +65,28 @@ final class UserSearchModelTest extends TestCase
             'filter' => [
                 'password' => ['eq' => 'secret'],
             ],
+        ]);
+    }
+
+    public function testFromArrayRejectsMultipleOperatorsForOneField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Filter "email" must contain exactly one operator.');
+
+        UserSearchModel::fromArray([
+            'filter' => [
+                'email' => ['eq' => 'a@b.c', 'ne' => 'c@d.e'],
+            ],
+        ]);
+    }
+
+    public function testFromArrayRejectsUnknownSortField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Field "sort" must be one of:');
+
+        UserSearchModel::fromArray([
+            'sort' => 'taskId',
         ]);
     }
 

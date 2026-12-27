@@ -367,6 +367,38 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testQueryRejectsTaskIdFilterReturnsBadRequest(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->client->request(
+            'GET',
+            '/api/users/query?'.http_build_query([
+                'filter' => ['taskId' => ['eq' => UidUtils::generateString()]],
+            ]),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testQueryRejectsUnknownSortFieldReturnsBadRequest(): void
+    {
+        $this->createAuthenticatedClient();
+
+        $this->client->request(
+            'GET',
+            '/api/users/query?'.http_build_query([
+                'sort' => 'taskId',
+            ]),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::ValidationError, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testQueryMetaReturnsOk(): void
     {
         $this->createAuthenticatedClient();
@@ -385,5 +417,12 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         self::assertArrayHasKey('sortFields', $payload);
         self::assertArrayHasKey('defaultSort', $payload);
         self::assertArrayHasKey('pagination', $payload);
+
+        /** @var list<array{field: string}> $filters */
+        $filters = $payload['filters'];
+        self::assertSame(
+            ['email', 'fname', 'lname', 'city', 'createdAt'],
+            array_map(static fn (array $filter): string => $filter['field'], $filters),
+        );
     }
 }

@@ -26,7 +26,7 @@ The API SHALL отдавать мета-описание поиска как JSO
 
 ## Notes
 
-- Фильтруемые поля: `email`, `fname`, `lname`, `city`, `createdAt`, `taskId`; сортируемые — `email`, `fname`, `lname`, `city`, `createdAt`.
-- Типы полей: `string` (кроме `createdAt` — `dateTime`); операторы `taskId` — только `eq` и `in`.
+- Фильтруемые поля: `email`, `fname`, `lname`, `city`, `createdAt`; сортируемые — `email`, `fname`, `lname`, `city`, `createdAt`.
+- Типы полей: `string` (кроме `createdAt` — `dateTime`); поля связей в `filters` отсутствуют.
 - Мета-дефолты: `defaultPage` 1, `defaultPerPage` 20, `maxPerPage` 100; `sortDirections` — `asc`, `desc`; `defaultSort` — `createdAt desc`.
 - Поиск и применение фильтров — в разделе [query](../query/spec.md).
