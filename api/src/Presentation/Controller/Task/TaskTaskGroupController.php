@@ -20,6 +20,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/tasks/{taskId}/task-groups', name: 'task_task_groups_', requirements: ['taskId' => '[0-9a-fA-F-]{36}'])]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class TaskTaskGroupController extends BaseController
 {
     public function __construct(
@@ -38,6 +39,7 @@ final class TaskTaskGroupController extends BaseController
         $taskGroups = $this->listTaskGroups->execute(
             userId: $this->getCurrentUserId(),
             taskId: $taskId,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($taskGroups);
@@ -51,6 +53,7 @@ final class TaskTaskGroupController extends BaseController
         $taskGroup = $this->createTaskGroup->execute(
             $payload,
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             taskId: $taskId,
         );
 
@@ -64,6 +67,7 @@ final class TaskTaskGroupController extends BaseController
             userId: $this->getCurrentUserId(),
             taskId: $taskId,
             taskGroupId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($taskGroup);
@@ -76,6 +80,7 @@ final class TaskTaskGroupController extends BaseController
             userId: $this->getCurrentUserId(),
             taskId: $taskId,
             taskGroupId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($taskGroup);
@@ -88,6 +93,7 @@ final class TaskTaskGroupController extends BaseController
             userId: $this->getCurrentUserId(),
             taskId: $taskId,
             taskGroupId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
@@ -101,6 +107,7 @@ final class TaskTaskGroupController extends BaseController
             taskId: $taskId,
             taskGroupId: $id,
             removeTaskId: $removeTaskId,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($taskGroup);

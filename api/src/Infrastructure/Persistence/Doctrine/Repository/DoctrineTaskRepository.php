@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\Task\TaskStatusEnum;
-use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Task\Read\TaskPageModel;
 use App\Application\Model\Task\Read\TaskViewModel;
@@ -14,12 +13,14 @@ use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
+use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -34,7 +35,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function save(TaskModel $task, ?array $users = null): TaskModel
     {
-        $entity = $this->taskEntityFetcher->findViewById($task->id);
+        $entity = $this->taskEntityFetcher->findViewById($task->id, $task->accountId);
 
         $entity = $this->taskMapper->toEntity($task, $entity, $users);
         $this->entityManager->persist($entity);
@@ -42,16 +43,16 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         return $this->taskMapper->toModel($entity);
     }
 
-    public function findById(string $id): ?TaskModel
+    public function findById(string $id, string $accountId): ?TaskModel
     {
-        $entity = $this->taskEntityFetcher->findById($id);
+        $entity = $this->taskEntityFetcher->findById($id, $accountId);
 
         return $entity !== null ? $this->taskMapper->toModel($entity) : null;
     }
 
-    public function findView(string $id): ?TaskViewModel
+    public function findView(string $id, string $accountId): ?TaskViewModel
     {
-        $entity = $this->taskEntityFetcher->findViewById($id);
+        $entity = $this->taskEntityFetcher->findViewById($id, $accountId);
 
         if ($entity === null) {
             return null;
@@ -60,56 +61,30 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         return $this->taskMapper->toViewModel($entity);
     }
 
-    public function listByIds(array $ids): array
+    public function listByIds(array $ids, string $accountId): array
     {
-        return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByIds($ids));
+        return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByIds($ids, $accountId));
     }
 
-    public function lockForUpdateByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids, string $accountId): array
     {
-        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForUpdateByIds($ids));
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForUpdateByIds($ids, $accountId));
     }
 
-    public function lockForKeyShareByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids, string $accountId): array
     {
-        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForKeyShareByIds($ids));
+        return $this->taskMapper->toModelMap($this->taskEntityFetcher->lockForKeyShareByIds($ids, $accountId));
     }
 
-    public function listViewPageByUserId(string $userId, PaginationModel $pagination): TaskPageModel
+    public function listViewPageByUserId(string $accountId, string $userId, PaginationModel $pagination): TaskPageModel
     {
         return new TaskPageModel(
             items: $this->taskMapper->toViewModelArray(
-                $this->taskEntityFetcher->listViewPageByUserId($userId, $pagination),
+                $this->taskEntityFetcher->listViewPageByUserId($accountId, $userId, $pagination),
             ),
-            total: $this->taskEntityFetcher->countVisibleToUser($userId),
+            total: $this->taskEntityFetcher->countVisibleToUser($accountId, $userId),
             page: $pagination->page,
             perPage: $pagination->perPage,
-        );
-    }
-
-    public function listByUserId(string $userId): array
-    {
-        return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByUserId($userId));
-    }
-
-    public function listByOwnerId(string $ownerId): array
-    {
-        return $this->taskMapper->toModelArray($this->taskEntityFetcher->listByOwnerId($ownerId));
-    }
-
-    public function listOwnedTaskIdsBatch(string $ownerId, string $cursor, int $limit): array
-    {
-        return array_map(
-            static fn (TaskEntity $entity): string => UidUtils::toString($entity->getId()),
-            $this->taskEntityFetcher->listOwnedBatch($ownerId, $cursor, $limit),
-        );
-    }
-
-    public function listParticipantTaskIdsBatch(string $userId, string $cursor, int $limit): array
-    {
-        return array_map(
-            static fn (TaskEntity $entity): string => UidUtils::toString($entity->getId()),
-            $this->taskEntityFetcher->listParticipantBatch($userId, $cursor, $limit),
         );
     }
 
@@ -118,7 +93,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         $entity = $this->taskEntityFetcher->findViewById($taskId);
 
         if ($entity === null) {
-            throw TaskNotFoundException::forResource($taskId);
+            return [];
         }
 
         return $this->taskMapper->extractUsers($entity);
@@ -139,7 +114,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         return $usersByTaskId;
     }
 
-    public function lockUsersForKeyShareByTaskIds(array $taskIds): array
+    public function lockUsersForKeyShareByTaskIds(array $taskIds, string $accountId): array
     {
         if ($taskIds === []) {
             return [];
@@ -150,20 +125,33 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         DoctrineLockUtils::assertTransactionActive($connection);
         $platform = $connection->getDatabasePlatform();
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskIds, $platform, 'taskId');
+        $params['lockAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['lockAccountId'] = DoctrineUuidUtils::bindingType();
 
         $sql = strtr(
-            'SELECT {id} FROM {table} WHERE {task} IN ({placeholders}) ORDER BY {id} FOR KEY SHARE',
+            'SELECT tu.{user_id} FROM {task_users} tu INNER JOIN {tasks} t ON t.{task_pk} = tu.{task_id} WHERE tu.{task_id} IN ({placeholders}) AND t.{account_id} = :lockAccountId AND t.{deleted_at} IS NULL ORDER BY tu.{id} FOR KEY SHARE OF tu',
             [
+                '{task_users}' => TaskUserEntity::TABLE,
+                '{tasks}' => TaskEntity::TABLE,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+                '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{user_id}' => TaskUserEntity::COLUMN_USER_ID,
                 '{id}' => TaskUserEntity::COLUMN_ID,
-                '{table}' => TaskUserEntity::TABLE,
-                '{task}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{account_id}' => TaskEntity::COLUMN_ACCOUNT_ID,
+                '{deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
                 '{placeholders}' => implode(', ', $placeholders),
             ],
         );
 
         $connection->fetchFirstColumn($sql, $params, $types);
 
-        return $this->listUsersByTaskIds($taskIds);
+        $usersByTaskId = [];
+
+        foreach ($this->taskEntityFetcher->listViewByIds($taskIds, $accountId) as $entity) {
+            $usersByTaskId[UidUtils::toString($entity->getId())] = $this->taskMapper->extractUsers($entity);
+        }
+
+        return $usersByTaskId;
     }
 
     public function listStatusesByIds(array $ids): array
@@ -179,9 +167,10 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         $table = TaskEntity::TABLE;
         $statusCol = TaskEntity::COLUMN_STATUS;
         $idCol = TaskEntity::COLUMN_ID;
+        $deletedCol = TaskEntity::COLUMN_DELETED_AT;
 
         $sql = <<<SQL
-            SELECT {$statusCol} FROM {$table} WHERE {$idCol} = :{$idCol}
+            SELECT {$statusCol} FROM {$table} WHERE {$idCol} = :{$idCol} AND {$deletedCol} IS NULL
             SQL;
 
         foreach ($ids as $id) {
@@ -203,13 +192,14 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function delete(TaskModel $task): void
     {
-        $entity = $this->taskEntityFetcher->findById($task->id);
+        $entity = $this->taskEntityFetcher->findById($task->id, $task->accountId);
 
         if ($entity === null) {
             return;
         }
 
-        $this->entityManager->remove($entity);
+        $entity->markDeleted(new DateTimeImmutable());
+        $this->entityManager->persist($entity);
     }
 
     public function deleteUsersByTaskId(string $taskId): void
@@ -252,6 +242,56 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         );
     }
 
+    public function deleteUsersByUserId(string $userId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {user_id} = :userId',
+            [
+                '{table}' => TaskUserEntity::TABLE,
+                '{user_id}' => TaskUserEntity::COLUMN_USER_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            ['userId' => DoctrineUuidUtils::toDatabaseValue($userId, $platform)],
+            ['userId' => DoctrineUuidUtils::bindingType()],
+        );
+    }
+
+    public function deleteUsersByUserIdAndAccountId(string $userId, string $accountId): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            'DELETE FROM {task_users} tu USING {tasks} t WHERE tu.{user_id} = :userId AND tu.{task_id} = t.{task_pk} AND t.{account_id} = :accountId',
+            [
+                '{task_users}' => TaskUserEntity::TABLE,
+                '{tasks}' => TaskEntity::TABLE,
+                '{user_id}' => TaskUserEntity::COLUMN_USER_ID,
+                '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{task_pk}' => TaskEntity::COLUMN_ID,
+                '{account_id}' => TaskEntity::COLUMN_ACCOUNT_ID,
+            ],
+        );
+
+        $connection->executeStatement(
+            $sql,
+            [
+                'userId' => DoctrineUuidUtils::toDatabaseValue($userId, $platform),
+                'accountId' => DoctrineUuidUtils::toDatabaseValue($accountId, $platform),
+            ],
+            [
+                'userId' => DoctrineUuidUtils::bindingType(),
+                'accountId' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
+    }
+
     public function deleteOrphanedTaskUsersBatch(int $limit): int
     {
         $connection = $this->entityManager->getConnection();
@@ -261,7 +301,16 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
                 WITH batch AS (
                     SELECT tu.{id}
                     FROM {task_users} tu
-                    WHERE NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = tu.{task_id})
+                    WHERE NOT EXISTS (
+                              SELECT 1 FROM {tasks} t
+                              WHERE t.{task_pk} = tu.{task_id}
+                                AND t.{task_deleted_at} IS NULL
+                          )
+                       OR NOT EXISTS (
+                              SELECT 1 FROM {users} u
+                              WHERE u.{user_pk} = tu.{user_id}
+                                AND u.{user_deleted_at} IS NULL
+                          )
                     ORDER BY tu.{id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -274,8 +323,13 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
                 '{task_users}' => TaskUserEntity::TABLE,
                 '{id}' => TaskUserEntity::COLUMN_ID,
                 '{task_id}' => TaskUserEntity::COLUMN_TASK_ID,
+                '{user_id}' => TaskUserEntity::COLUMN_USER_ID,
                 '{tasks}' => TaskEntity::TABLE,
                 '{task_pk}' => TaskEntity::COLUMN_ID,
+                '{task_deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
+                '{users}' => UserEntity::TABLE,
+                '{user_pk}' => UserEntity::COLUMN_ID,
+                '{user_deleted_at}' => UserEntity::COLUMN_DELETED_AT,
             ],
         );
 
@@ -292,7 +346,11 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
                     SELECT t.{task_id}
                     FROM {tasks} t
                     WHERE t.{parent_id} IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM {tasks} p WHERE p.{task_pk} = t.{parent_id})
+                      AND NOT EXISTS (
+                              SELECT 1 FROM {tasks} p
+                              WHERE p.{task_pk} = t.{parent_id}
+                                AND p.{deleted_at} IS NULL
+                          )
                     ORDER BY t.{task_id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -307,6 +365,7 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
                 '{task_id}' => TaskEntity::COLUMN_ID,
                 '{task_pk}' => TaskEntity::COLUMN_ID,
                 '{parent_id}' => TaskEntity::COLUMN_PARENT_ID,
+                '{deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
             ],
         );
 

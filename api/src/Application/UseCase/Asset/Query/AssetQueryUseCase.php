@@ -18,9 +18,10 @@ final readonly class AssetQueryUseCase
     ) {
     }
 
-    public function execute(string $userId, string $assetId): AssetDetailModel
+    public function execute(string $userId, string $assetId, string $accountId): AssetDetailModel
     {
-        $detail = $this->assetRepository->findDetail($assetId) ?? throw AssetNotFoundException::forResource($assetId);
+        $detail = $this->assetRepository->findDetail($assetId, $accountId)
+            ?? throw AssetNotFoundException::forResource($assetId);
 
         if (!$this->assetAccessPolicy->canAccess($detail->ownerId, $userId)) {
             throw UnauthorizedAssetAccessException::create();

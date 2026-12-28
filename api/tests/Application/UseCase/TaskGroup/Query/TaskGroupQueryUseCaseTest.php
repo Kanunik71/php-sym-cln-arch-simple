@@ -16,8 +16,9 @@ final class TaskGroupQueryUseCaseTest extends DatabaseTestCase
     public function testReturnsMappedTaskGroup(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createFinishedTask($user->getId(), 'Build feature', 60);
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $user->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createFinishedTask($accountId, $user->getId(), 'Build feature', 60);
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $user->getId(), 'Release 1.0');
 
         $getTaskGroup = $this->bed->get(TaskGroupQueryUseCase::class);
 
@@ -25,6 +26,7 @@ final class TaskGroupQueryUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             taskId: $task->getId(),
             taskGroupId: $group->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($group->getId(), $result->id);

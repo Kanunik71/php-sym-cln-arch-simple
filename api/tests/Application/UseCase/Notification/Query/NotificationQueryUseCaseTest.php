@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\Notification\Query;
 
+use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
+use App\Application\Model\Account\AccountMemberModel;
+use App\Application\Model\Account\AccountModel;
 use App\Application\Model\Notification\NotificationPreferenceModel;
 use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\UseCase\Notification\Query\NotificationQueryUseCase;
@@ -23,18 +26,22 @@ final class NotificationQueryUseCaseTest extends DatabaseTestCase
     public function testReturnsPreferences(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
-        $stored = $this->bed->findNotificationPreferences($user->getId());
-        $this->assertNotNull($stored);
-        $this->bed->run(fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save(
-            $stored->withPreference(new NotificationPreferenceModel(
-                type: NotificationTypeEnum::UserUpdated,
-                enabled: false,
-                channels: [NotificationChannelEnum::Email],
-            )),
-        ));
+        $accountId = $this->createAccountFor($user->getId());
+        $this->savePreferences(
+            NotificationPreferencesModel::default($user->getId(), $accountId)->withPreference(
+                new NotificationPreferenceModel(
+                    type: NotificationTypeEnum::UserUpdated,
+                    enabled: false,
+                    channels: [NotificationChannelEnum::Email],
+                ),
+            ),
+        );
         $this->bed->clear();
 
-        $result = $this->bed->get(NotificationQueryUseCase::class)->execute(currentUserId: $user->getId());
+        $result = $this->bed->get(NotificationQueryUseCase::class)->execute(
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
 
         $this->assertCount(1, $result);
         $this->assertSame(NotificationTypeEnum::UserUpdated, $result[0]->type);
@@ -45,21 +52,23 @@ final class NotificationQueryUseCaseTest extends DatabaseTestCase
     public function testReturnsCatalogDefaultWhenTypeMissingFromSnapshot(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->createAccountFor($user->getId());
         $getNotificationPreferences = $this->bed->get(NotificationQueryUseCase::class);
 
-        $stored = $this->bed->findNotificationPreferences($user->getId());
-        $this->assertNotNull($stored);
-        $this->bed->run(fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save(
-            new NotificationPreferencesModel(
-                id: $stored->id,
-                ownerId: $stored->ownerId,
-                preferences: [],
-                createdAt: $stored->createdAt,
-                updatedAt: $stored->updatedAt,
-            ),
+        $defaults = NotificationPreferencesModel::default($user->getId(), $accountId);
+        $this->savePreferences(new NotificationPreferencesModel(
+            id: $defaults->id,
+            ownerId: $defaults->ownerId,
+            accountId: $defaults->accountId,
+            preferences: [],
+            createdAt: $defaults->createdAt,
+            updatedAt: $defaults->updatedAt,
         ));
 
-        $result = $getNotificationPreferences->execute(currentUserId: $user->getId());
+        $result = $getNotificationPreferences->execute(
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
 
         $this->assertCount(1, $result);
         $this->assertSame(NotificationTypeEnum::UserUpdated, $result[0]->type);
@@ -70,13 +79,19 @@ final class NotificationQueryUseCaseTest extends DatabaseTestCase
     public function testIgnoresUnknownStoredTypes(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->createAccountFor($user->getId());
+        $this->savePreferences(NotificationPreferencesModel::default($user->getId(), $accountId));
         $this->setPreferencesRaw(
             $user->getId(),
+            $accountId,
             '{"legacy_type": {"enabled": true, "channels": ["email"]}}',
             merge: true,
         );
 
-        $result = $this->bed->get(NotificationQueryUseCase::class)->execute(currentUserId: $user->getId());
+        $result = $this->bed->get(NotificationQueryUseCase::class)->execute(
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
 
         $this->assertCount(1, $result);
         $this->assertSame(NotificationTypeEnum::UserUpdated, $result[0]->type);
@@ -85,22 +100,30 @@ final class NotificationQueryUseCaseTest extends DatabaseTestCase
     public function testThrowsWhenSnapshotMissing(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
-        $this->bed->run(fn () => $this->bed->notificationPreferenceRepository()->deleteByOwnerId($user->getId()));
+        $accountId = $this->createAccountFor($user->getId());
 
         $this->expectException(NotificationPreferencesNotFoundException::class);
 
-        $this->bed->get(NotificationQueryUseCase::class)->execute(currentUserId: $user->getId());
+        $this->bed->get(NotificationQueryUseCase::class)->execute(
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
     }
 
     #[DataProvider('malformedSnapshots')]
     public function testThrowsOnMalformedSnapshot(string $rawJson): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
-        $this->setPreferencesRaw($user->getId(), $rawJson, merge: false);
+        $accountId = $this->createAccountFor($user->getId());
+        $this->savePreferences(NotificationPreferencesModel::default($user->getId(), $accountId));
+        $this->setPreferencesRaw($user->getId(), $accountId, $rawJson, merge: false);
 
         $this->expectException(LogicException::class);
 
-        $this->bed->get(NotificationQueryUseCase::class)->execute(currentUserId: $user->getId());
+        $this->bed->get(NotificationQueryUseCase::class)->execute(
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
     }
 
     /** @return iterable<string, array{string}> */
@@ -113,30 +136,55 @@ final class NotificationQueryUseCaseTest extends DatabaseTestCase
         yield 'non-empty list root' => ['[{"enabled": true, "channels": []}]'];
     }
 
-    private function setPreferencesRaw(string $ownerId, string $json, bool $merge): void
+    private function createAccountFor(string $userId): string
     {
-        $this->bed->run(function () use ($ownerId, $json, $merge): void {
+        $accounts = $this->bed->accountRepository();
+        $account = $this->bed->run(
+            fn (): AccountModel => $accounts->save(AccountModel::create('Account', $userId)),
+        );
+        $this->bed->run(
+            fn (): AccountMemberModel => $accounts->addMember(
+                AccountMemberModel::create($account->id, $userId, AccountRoleEnum::Owner),
+            ),
+        );
+
+        return $account->id;
+    }
+
+    private function savePreferences(NotificationPreferencesModel $preferences): void
+    {
+        $this->bed->run(
+            fn (): NotificationPreferencesModel => $this->bed->notificationPreferenceRepository()->save($preferences),
+        );
+    }
+
+    private function setPreferencesRaw(string $ownerId, string $accountId, string $json, bool $merge): void
+    {
+        $this->bed->run(function () use ($ownerId, $accountId, $json, $merge): void {
             $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
             $platform = $connection->getDatabasePlatform();
             $value = $merge
                 ? UserNotificationPreferencesEntity::COLUMN_PREFERENCES.' || CAST(:preferencesJson AS jsonb)'
                 : 'CAST(:preferencesJson AS jsonb)';
             $sql = strtr(
-                'UPDATE {table} SET {preferences} = '.$value.' WHERE {user_id} = :ownerId',
+                'UPDATE {table} SET {preferences} = '.$value.' WHERE {user_id} = :ownerId AND {account_id} = :accountId',
                 [
                     '{table}' => UserNotificationPreferencesEntity::TABLE,
                     '{preferences}' => UserNotificationPreferencesEntity::COLUMN_PREFERENCES,
                     '{user_id}' => UserNotificationPreferencesEntity::COLUMN_USER_ID,
+                    '{account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
                 ],
             );
             $connection->executeStatement(
                 $sql,
                 [
                     'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                    'accountId' => DoctrineUuidUtils::toDatabaseValue($accountId, $platform),
                     'preferencesJson' => $json,
                 ],
                 [
                     'ownerId' => DoctrineUuidUtils::bindingType(),
+                    'accountId' => DoctrineUuidUtils::bindingType(),
                     'preferencesJson' => ParameterType::STRING,
                 ],
             );

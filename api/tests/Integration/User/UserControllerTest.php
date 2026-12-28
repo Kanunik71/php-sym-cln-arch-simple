@@ -272,7 +272,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
     {
         $this->createAuthenticatedClient();
         $otherUser = $this->createUser(email: 'other@example.com');
-        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($this->demoAccountId(), $otherUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -424,5 +424,153 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             ['email', 'fname', 'lname', 'city', 'createdAt'],
             array_map(static fn (array $filter): string => $filter['field'], $filters),
         );
+    }
+
+    public function testListOnlyCurrentAccountMembers(): void
+    {
+        $this->createAuthenticatedClient();
+        $member = $this->createUser(email: 'member@example.com');
+        $this->bed->addAccountMember($this->accountId, $member->getId());
+        $this->createUser(email: 'outsider@example.com');
+
+        $this->client->request('GET', '/api/users', server: $this->demoAuthorizedServer());
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $page = $this->decodeModel($this->client, UserPageModel::class);
+        self::assertSame(2, $page->total);
+        $emails = array_map(static fn (UserViewModel $user): string => $user->email, $page->items);
+        self::assertContains($this->demoUser->getEmail()->toString(), $emails);
+        self::assertContains('member@example.com', $emails);
+        self::assertNotContains('outsider@example.com', $emails);
+    }
+
+    public function testUpdateWithAvatarFromAnotherAccountReturnsUnprocessableEntity(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other');
+        $file = $this->bed->uploadTmpImage($otherAccountId, $this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(
+                fname: $this->demoUser->getFname(),
+                lname: $this->demoUser->getLname(),
+                avatarFileId: $file->id,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+        $this->bed->clear();
+        self::assertNull($this->bed->findUserById($this->demoUser->getId())?->avatarFileId);
+    }
+
+    public function testAvatarVisibleAcrossAccounts(): void
+    {
+        $this->createAuthenticatedClient();
+        $accountA = $this->demoAccountId();
+        $accountB = $this->bed->createAccountFor($this->demoUser->getId(), 'B');
+        $file = $this->bed->uploadTmpImage($accountA, $this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(
+                fname: $this->demoUser->getFname(),
+                lname: $this->demoUser->getLname(),
+                avatarFileId: $file->id,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/auth/login',
+            (new UserLoginModel(
+                email: $this->demoUser->getEmail(),
+                password: 'secret123',
+                accountId: $accountB,
+            ))->toArray(),
+        );
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $tokenB = $this->decodeModel($this->client, UserLoginSuccessModel::class)->token;
+
+        $this->client->request(
+            'GET',
+            '/api/users/'.$this->demoUser->getId(),
+            server: $this->authorizedServer($tokenB),
+        );
+        self::assertTrue($this->client->getResponse()->isSuccessful());
+        $profileB = $this->decodeModel($this->client, UserViewModel::class);
+        $avatarB = $profileB->avatar;
+        self::assertNotNull($avatarB);
+        self::assertSame($file->id, $avatarB->id);
+        self::assertNotSame('', $avatarB->url);
+
+        $this->client->request(
+            'DELETE',
+            '/api/accounts/'.$accountA,
+            server: $this->authorizedServer($tokenB),
+        );
+        self::assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+
+        $this->bed->clear();
+        $storedFile = $this->bed->findFileById($file->id);
+        self::assertNotNull($storedFile);
+        self::assertNull($storedFile->accountId);
+
+        $this->client->request(
+            'GET',
+            '/api/users/'.$this->demoUser->getId(),
+            server: $this->authorizedServer($tokenB),
+        );
+        self::assertTrue($this->client->getResponse()->isSuccessful());
+        $profileAfterDelete = $this->decodeModel($this->client, UserViewModel::class);
+        self::assertSame($file->id, $profileAfterDelete->avatar?->id);
+    }
+
+    public function testAccountlessTokenGetsAccountRequiredOnUsersRoutes(): void
+    {
+        $this->createAccountlessAuthenticatedClient();
+
+        $this->client->request('GET', '/api/users', server: $this->demoAuthorizedServer());
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::AccountRequired, $this->decodeErrorModel($this->client)->codeId);
+
+        $this->client->request(
+            'GET',
+            '/api/users/'.$this->demoUser->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::AccountRequired, $this->decodeErrorModel($this->client)->codeId);
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(
+                fname: 'Hacked',
+                lname: null,
+                avatarFileId: null,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::AccountRequired, $this->decodeErrorModel($this->client)->codeId);
+
+        $this->client->request(
+            'DELETE',
+            '/api/users/'.$this->demoUser->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::AccountRequired, $this->decodeErrorModel($this->client)->codeId);
     }
 }

@@ -11,7 +11,8 @@
 
 | Домен | Что внутри | Подразделы (use-case'ы) |
 |--------|------------|--------------------------|
-| [auth](specs/auth/spec.md) | регистрация, логин, refresh, logout | [register](specs/auth/register/spec.md), [login](specs/auth/login/spec.md), [refresh](specs/auth/refresh/spec.md), [logout](specs/auth/logout/spec.md), [cleanup](specs/auth/cleanup/spec.md) |
+| [auth](specs/auth/spec.md) | регистрация, логин, refresh, logout, смена аккаунта | [register](specs/auth/register/spec.md), [login](specs/auth/login/spec.md), [refresh](specs/auth/refresh/spec.md), [logout](specs/auth/logout/spec.md), [switch-account](specs/auth/switch-account/spec.md), [cleanup](specs/auth/cleanup/spec.md) |
+| [accounts](specs/accounts/spec.md) | аккаунты, участники и роли | [list](specs/accounts/list/spec.md), [create](specs/accounts/create/spec.md), [update](specs/accounts/update/spec.md), [delete](specs/accounts/delete/spec.md), [members](specs/accounts/members/spec.md) |
 | [users](specs/users/spec.md) | профиль, поиск, аватар | [list](specs/users/list/spec.md), [get](specs/users/get/spec.md), [query](specs/users/query/spec.md), [query-meta](specs/users/query-meta/spec.md), [update](specs/users/update/spec.md), [delete](specs/users/delete/spec.md) |
 | [tasks](specs/tasks/spec.md) | задачи, подзадачи, статусы, участники | [create](specs/tasks/create/spec.md), [status](specs/tasks/status/spec.md), [access](specs/tasks/access/spec.md), [list](specs/tasks/list/spec.md), [delete](specs/tasks/delete/spec.md), [recalculation](specs/tasks/recalculation/spec.md) |
 | [task-groups](specs/task-groups/spec.md) | группы задач, пересчёт статусов | [create](specs/task-groups/create/spec.md), [status](specs/task-groups/status/spec.md), [bind](specs/task-groups/bind/spec.md), [access](specs/task-groups/access/spec.md), [summary](specs/task-groups/summary/spec.md), [delete](specs/task-groups/delete/spec.md), [recalculate](specs/task-groups/recalculate/spec.md) |
@@ -32,21 +33,57 @@
 
 ## Схема данных (обзор)
 
-`users` ──< `assets` / `files` / `task_groups` / `user_notification_preferences` /
-`refresh_tokens` / `file_uploads` (явное удаление при удалении пользователя);
+`accounts` ──< `account_users` >── `users` (роли `owner|admin|member`, unique
+`account_id`+`user_id`); `users.last_account_id` — выбранный аккаунт (nullable,
+без FK); `accounts.owner_id` — владелец.
+Account-scoped сущности (`tasks`, `task_groups`, `assets`, `files` с
+`account_id NOT NULL`, `file_uploads`, `refresh_tokens` с nullable `account_id`,
+`user_notification_preferences` unique `(user_id, account_id)`) принадлежат
+аккаунту; глобальные файлы пользователя (аватары) имеют `files.account_id = NULL`.
+
 `users` >──< `tasks` (`task_users`, unique `task_id`+`user_id`);
-`users` >── `files` (avatar);
+`users` >── `files` (avatar, глобальный файл);
 `tasks` ──< `tasks` (parent);
 `tasks` >──< `assets` (`asset_task`) и >──< `task_groups` (`task_group_task`);
 `assets` >──< `files` (`asset_file`, position).
 
-Таблицы: `users`, `files`, `file_uploads`, `assets`, `asset_file`, `asset_task`,
-`tasks`, `task_users`, `task_groups`, `task_group_task`,
-`user_notification_preferences`, `refresh_tokens`. Внешних ключей и каскадов БД
-нет: все 17 ссылок поддерживаются Application явно (удаление/обнуление в
-lifecycle и use case'ах), а временных сирот при гонках чинит `app:orphans:cleanup`
-(контракт — `data-integrity`). Полные колонки — миграции `api/migrations/`.
+Таблицы: `accounts`, `account_users`, `users`, `files`, `file_uploads`, `assets`,
+`asset_file`, `asset_task`, `tasks`, `task_users`, `task_groups`,
+`task_group_task`, `user_notification_preferences`, `refresh_tokens`,
+`outbox_messages`. Внешних ключей и каскадов БД нет: ссылки поддерживаются
+Application явно (удаление/обнуление в lifecycle и use case'ах, soft delete),
+временных сирот при гонках чинит `app:orphans:cleanup` (контракт —
+`data-integrity`), а физическую чистку soft-deleted по retention выполняет
+`app:data:cleanup-deleted` (`DELETED_RETENTION_DAYS`, по умолчанию 30 дней).
+Полные колонки — единая миграция `api/migrations/Version20261227090000.php`.
 Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при старте; worker — `AUTO_MIGRATE=0`.
+
+## Аккаунты, доступ и файлы
+
+- **Account context**: JWT содержит nullable `accountId` и роли `["ROLE_USER"]`
+  (accountless) или `["ROLE_USER","ROLE_ACCOUNT"]` (выбранный аккаунт).
+  Account-scoped маршруты требуют `ROLE_ACCOUNT`; без аккаунта — `403 ACCOUNT_REQUIRED`.
+  Без выбранного аккаунта доступны публичный auth (`register`/`login`/`refresh`/`logout`),
+  подписанные download/PUT upload, `GET/POST /api/accounts` и
+  `POST /api/auth/switch-account`.
+- **Проверка на каждом запросе**: непустой `accountId` JWT должен быть активным
+  аккаунтом, где пользователь — участник, и совпадать с `lastAccountId`; иначе
+  `401 INVALID_CREDENTIALS`. Accountless-токен не проверяет `lastAccountId`.
+- **Account-scope данных**: UseCase/порты account-scoped домена получают
+  `$accountId`; lookup/мутации/локи — по `(id, accountId)` (чужой/удалённый
+  ресурс — `404`), ссылки из тела на ресурс другого аккаунта — `422`.
+  Пользовательские list/search/get возвращают только участников текущего аккаунта.
+- **Файлы**: account-scoped файлы видны только в своём аккаунте; глобальные файлы
+  пользователя (`account_id = NULL`) доступны из любого аккаунта по подписанному
+  URL, но не прикрепляются к ассетам. Установка аватара делает файл глобальным
+  `Permanent`; файл, привязанный к `asset_file`, аватаром назначить нельзя
+  (`422 FILE_ALREADY_ATTACHED`).
+- **Удаление и retention**: `accounts`, `users`, `tasks`, `task_groups`, `assets`,
+  `files` — soft delete (`deleted_at`); технические строки (участия, prefs,
+  refresh-токены, `task_users`, join-таблицы, upload-сессии с `storage.purge`)
+  чистятся сразу. Физическая чистка и `storage.purge` — командой
+  `app:data:cleanup-deleted` по retention; удаление аккаунта не трогает
+  глобальные аватары.
 
 ## Окружение
 
@@ -54,29 +91,40 @@ Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при 
   rabbitmq :5673/:15673; `messenger-worker` — профиль `workers`.
 - Env: `APP_SECRET`, `JWT_SECRET`, `DATABASE_URL`, `REDIS_URL`,
   `MESSENGER_TRANSPORT_DSN`, `MESSENGER_FAILURE_TRANSPORT_DSN`, `MAILER_FROM`,
-  `SCHEDULER_*_CRON`.
+  `SCHEDULER_*_CRON` (включая `SCHEDULER_DELETED_CLEANUP_CRON`),
+  `DELETED_RETENTION_DAYS`.
+- Команды: `app:data:cleanup-deleted` (retention soft-deleted, `Purged N record(s).`),
+  `app:orphans:cleanup`, `app:files:cleanup-tmp`, `app:files:cleanup-uploads`,
+  `app:auth:cleanup-refresh-tokens`, `app:outbox:relay`,
+  `app:task-groups:recalculate <id> --account-id=<uuid>`.
 - Кэш: Redis (`REDIS_URL`) в prod, array-кэш в тестах. Мьютекс пересчёта групп —
   `symfony/lock` поверх Redis, `in-memory` в тестах; ключи — в
   [task-groups](specs/task-groups/spec.md) → Notes.
 
 ## Глоссарий
 
+- **Account** — аккаунт с владельцем и участниками (`owner|admin|member`).
+- **Accountless** — пользователь/токен без выбранного аккаунта (`accountId = null`).
+- **Global file** — глобальный файл пользователя (`files.account_id = NULL`, аватар).
 - **Task** — задача, может иметь `parentId` (подзадача).
 - **Task user** — участник `task_users` со своим статусом.
 - **Task group** — статус вычисляется по составу группы.
 - **Asset** — объект с ценой и типом, связан с задачами и файлами.
-- **File** — `Temporary` / `Permanent`.
-- **Preference** — настройка уведомлений по типу.
+- **File** — `Temporary` / `Permanent`; account-scoped или глобальный.
+- **Preference** — настройка уведомлений по типу для пары пользователь+аккаунт.
 - **Transactional type** — обязательное уведомление.
 - **Recalculation mutex** — `symfony/lock`-мьютекс от параллельного пересчёта одного scope.
+- **Retention** — окно хранения soft-deleted перед физической чисткой (`DELETED_RETENTION_DAYS`).
 
 ## Асинхронность (обзор)
 
-- `TaskCreatedEvent` — только лог.
-- `TaskGroupRecalculationByTaskRequestedEvent` — пересчёт групп задачи.
-- `TaskGroupRecalculationByGroupIdsRequestedEvent` — пересчёт указанных групп.
-- `UserRegisteredEvent` — email.
-- `UserUpdatedEvent` — email/SMS по настройке.
+- `TaskCreatedEvent` (`accountId`) — только лог.
+- `TaskGroupRecalculationByTaskRequestedEvent` (`accountId`) — пересчёт групп задачи.
+- `TaskGroupRecalculationByGroupIdsRequestedEvent` (`accountId`) — пересчёт указанных групп.
+- `FileDetachedEvent` (`fileId`) — soft delete неиспользуемого файла.
+- `StoragePurgeEvent` (`storageKey`) — удаление объекта из storage (в т.ч. отложенно после retention).
+- `UserRegisteredEvent` (`accountId` nullable) — email.
+- `UserUpdatedEvent` (`accountId`) — email/SMS по настройке пары пользователь+аккаунт.
 
 Детали реализации поведения — в `## Notes` соответствующих спек;
 непокрытые тестами ветви — в секции `## Покрытие тестами`.

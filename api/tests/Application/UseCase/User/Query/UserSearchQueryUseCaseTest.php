@@ -16,7 +16,9 @@ use App\Application\Model\User\Action\UserSearchModel;
 use App\Application\Model\User\Read\UserPageModel;
 use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserFilterCriterionModel;
+use App\Application\Model\User\UserModel;
 use App\Application\UseCase\User\Query\UserSearchQueryUseCase;
+use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsUserModelTrait;
 use DateTimeImmutable;
@@ -26,15 +28,23 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 {
     use AssertsUserModelTrait;
 
+    private ?string $accountId = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->accountId = null;
+    }
+
     public function testReturnsMappedPage(): void
     {
-        $firstUser = $this->bed->createUser(
+        $firstUser = $this->createUser(
             email: 'other@example.com',
             fname: 'Other',
             lname: 'User',
             city: 'Moscow',
         );
-        $this->bed->createUser(
+        $this->createUser(
             email: 'demo@example.com',
             fname: 'Demo',
             lname: 'User',
@@ -53,11 +63,11 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testAppliesDefaultSortWhenModelSortIsNull(): void
     {
-        $this->bed->createUser(
+        $this->createUser(
             email: 'older@example.com',
             createdAt: new DateTimeImmutable('2023-01-01T00:00:00+00:00'),
         );
-        $this->bed->createUser(
+        $this->createUser(
             email: 'newer@example.com',
             createdAt: new DateTimeImmutable('2025-01-01T00:00:00+00:00'),
         );
@@ -80,8 +90,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testFilterByEmail(): void
     {
-        $this->bed->createUser(email: 'target@example.com', fname: 'Target');
-        $this->bed->createUser(email: 'other@example.com', fname: 'Other');
+        $this->createUser(email: 'target@example.com', fname: 'Target');
+        $this->createUser(email: 'other@example.com', fname: 'Other');
 
         $page = $this->searchUsers(
             criteria: [
@@ -99,8 +109,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testFilterByFname(): void
     {
-        $this->bed->createUser(email: 'ivan@example.com', fname: 'Ivan');
-        $this->bed->createUser(email: 'anna@example.com', fname: 'Anna');
+        $this->createUser(email: 'ivan@example.com', fname: 'Ivan');
+        $this->createUser(email: 'anna@example.com', fname: 'Anna');
 
         $page = $this->searchUsers(
             criteria: [
@@ -117,8 +127,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testFilterByLname(): void
     {
-        $this->bed->createUser(email: 'petrov@example.com', lname: 'Petrov');
-        $this->bed->createUser(email: 'schmidt@example.com', lname: 'Schmidt');
+        $this->createUser(email: 'petrov@example.com', lname: 'Petrov');
+        $this->createUser(email: 'schmidt@example.com', lname: 'Schmidt');
 
         $page = $this->searchUsers(
             criteria: [
@@ -135,8 +145,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testFilterByCity(): void
     {
-        $this->bed->createUser(email: 'moscow@example.com', city: 'Moscow');
-        $this->bed->createUser(email: 'berlin@example.com', city: 'Berlin');
+        $this->createUser(email: 'moscow@example.com', city: 'Moscow');
+        $this->createUser(email: 'berlin@example.com', city: 'Berlin');
 
         $page = $this->searchUsers(
             criteria: [
@@ -154,8 +164,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
     public function testFilterByCreatedAt(): void
     {
         $createdAt = new DateTimeImmutable('2024-01-15T12:00:00+00:00');
-        $this->bed->createUser(email: 'dated@example.com', createdAt: $createdAt);
-        $this->bed->createUser(
+        $this->createUser(email: 'dated@example.com', createdAt: $createdAt);
+        $this->createUser(
             email: 'other-date@example.com',
             createdAt: new DateTimeImmutable('2024-06-01T12:00:00+00:00'),
         );
@@ -175,8 +185,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testSortByEmail(): void
     {
-        $this->bed->createUser(email: 'aaa-sort@example.com');
-        $this->bed->createUser(email: 'zzz-sort@example.com');
+        $this->createUser(email: 'aaa-sort@example.com');
+        $this->createUser(email: 'zzz-sort@example.com');
 
         $this->assertSortOrder(
             field: UserSortFieldEnum::Email,
@@ -187,8 +197,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testSortByFname(): void
     {
-        $this->bed->createUser(email: 'fname-a@example.com', fname: 'Alice');
-        $this->bed->createUser(email: 'fname-z@example.com', fname: 'Zoya');
+        $this->createUser(email: 'fname-a@example.com', fname: 'Alice');
+        $this->createUser(email: 'fname-z@example.com', fname: 'Zoya');
 
         $this->assertSortOrder(
             field: UserSortFieldEnum::Fname,
@@ -199,8 +209,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testSortByLname(): void
     {
-        $this->bed->createUser(email: 'lname-a@example.com', lname: 'Adams');
-        $this->bed->createUser(email: 'lname-z@example.com', lname: 'Zimmerman');
+        $this->createUser(email: 'lname-a@example.com', lname: 'Adams');
+        $this->createUser(email: 'lname-z@example.com', lname: 'Zimmerman');
 
         $this->assertSortOrder(
             field: UserSortFieldEnum::Lname,
@@ -211,8 +221,8 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testSortByCity(): void
     {
-        $this->bed->createUser(email: 'city-a@example.com', city: 'Amsterdam');
-        $this->bed->createUser(email: 'city-z@example.com', city: 'Zurich');
+        $this->createUser(email: 'city-a@example.com', city: 'Amsterdam');
+        $this->createUser(email: 'city-z@example.com', city: 'Zurich');
 
         $this->assertSortOrder(
             field: UserSortFieldEnum::City,
@@ -223,11 +233,11 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testSortByCreatedAt(): void
     {
-        $this->bed->createUser(
+        $this->createUser(
             email: 'older@example.com',
             createdAt: new DateTimeImmutable('2023-01-01T00:00:00+00:00'),
         );
-        $this->bed->createUser(
+        $this->createUser(
             email: 'newer@example.com',
             createdAt: new DateTimeImmutable('2025-01-01T00:00:00+00:00'),
         );
@@ -241,10 +251,10 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
 
     public function testPagination(): void
     {
-        $this->bed->createUser(email: 'page-a@example.com');
-        $this->bed->createUser(email: 'page-b@example.com');
-        $this->bed->createUser(email: 'page-c@example.com');
-        $this->bed->createUser(email: 'page-d@example.com');
+        $this->createUser(email: 'page-a@example.com');
+        $this->createUser(email: 'page-b@example.com');
+        $this->createUser(email: 'page-c@example.com');
+        $this->createUser(email: 'page-d@example.com');
 
         $page = $this->searchUsers(
             pagination: new PaginationModel(page: 1, perPage: 2),
@@ -257,6 +267,38 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
         $this->assertCount(2, $page->items);
     }
 
+    private function createUser(
+        ?string $email = null,
+        ?string $password = null,
+        ?string $fname = null,
+        ?string $lname = null,
+        ?string $city = null,
+        ?string $id = null,
+        ?string $passwordHash = null,
+        ?DateTimeImmutable $createdAt = null,
+        ?string $phone = null,
+    ): UserModel {
+        $user = $this->bed->createUser(
+            email: $email,
+            password: $password,
+            fname: $fname,
+            lname: $lname,
+            city: $city,
+            id: $id,
+            passwordHash: $passwordHash,
+            createdAt: $createdAt,
+            phone: $phone,
+        );
+
+        if ($this->accountId === null) {
+            $this->accountId = $this->bed->createOwnedAccount($user);
+        } else {
+            $this->bed->addAccountMember($this->accountId, $user->getId());
+        }
+
+        return $user;
+    }
+
     /**
      * @param list<UserFilterCriterionModel> $criteria
      */
@@ -267,11 +309,14 @@ final class UserSearchQueryUseCaseTest extends DatabaseTestCase
     ): UserPageModel {
         $searchUsers = $this->bed->get(UserSearchQueryUseCase::class);
 
-        return $searchUsers->execute(new UserSearchModel(
-            pagination: $pagination ?? new PaginationModel(page: 1, perPage: 20),
-            criteria: $criteria,
-            sort: $sort,
-        ));
+        return $searchUsers->execute(
+            new UserSearchModel(
+                pagination: $pagination ?? new PaginationModel(page: 1, perPage: 20),
+                criteria: $criteria,
+                sort: $sort,
+            ),
+            $this->accountId ?? UidUtils::nil(),
+        );
     }
 
     private function assertSortOrder(

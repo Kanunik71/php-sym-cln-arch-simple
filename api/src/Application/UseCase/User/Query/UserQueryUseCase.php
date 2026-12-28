@@ -18,9 +18,10 @@ final readonly class UserQueryUseCase
     ) {
     }
 
-    public function execute(string $userId): UserViewModel
+    public function execute(string $userId, string $accountId): UserViewModel
     {
-        $user = $this->userRepository->findById($userId) ?? throw UserNotFoundException::forResource($userId);
+        $user = $this->userRepository->findByIdInAccount($userId, $accountId)
+            ?? throw UserNotFoundException::forResource($userId);
 
         return UserViewModelMapper::fromModel($user, $this->fileDownloadUrlProvider);
     }

@@ -39,19 +39,21 @@ Application/
 ├── ArchitectureTest.php                     # граница входа (сканирует src/, не зеркало)
 ├── Cache/{TaskGroup}/                       # *Cache: ключ, TTL, инвалидация
 ├── Event/{TaskGroup}/                       # *Event: контракт payload
-├── UseCase/{Asset,File,Notification,Outbox,Task,TaskGroup,User}/
+├── UseCase/{Account,Asset,File,Notification,Outbox,Retention,Task,TaskGroup,User}/
 │   ├── Action/      # write use case, *UseCase, execute()
 │   └── Query/       # read use case, *QueryUseCase, execute()
 ├── Service/{Auth,Common}/                     # Service: технические шаги
-├── Service/{Asset,Notification,Task,User}/Lifecycle/  # Service: side effects после persist, пересчёт, cleanup
-├── Model/{Asset,File,Task,TaskGroup,User}/   # + SortModelTest в корне Model/
-└── ValueObject/Common/                       # EmailVo, PhoneVo, MoneyVo
+├── Service/{Account,Asset,File,Notification,Task,User}/Lifecycle/  # Service: side effects после persist, пересчёт, cleanup
+├── Model/{Account,Asset,File,Task,TaskGroup,User}/   # + SortModelTest в корне Model/
+├── Policy/{Account,Asset,File,Task,User}/     # чистые предикаты
+└── ValueObject/{Account,Common}/              # AccountNameVo, EmailVo, PhoneVo, MoneyVo
 
 Utils/                # ArrayUtils, CacheKeyUtils, DateUtils
 ├── Asserts/
 └── Http/
 
 Integration/          # один тест на контроллер, зеркало Presentation/Controller/
+├── Account/AccountControllerTest.php
 ├── Asset/AssetControllerTest.php
 ├── Auth/AuthControllerTest.php
 ├── File/FileControllerTest.php
@@ -75,15 +77,18 @@ Integration/          # один тест на контроллер, зерка�
 - Канал `command` в test исключён из `main`: логи команд перехватываются локальным `Logger`+`TestHandler`; для контейнерных сервисов с логгером (`OutboxRelayUseCase`) — `CommandLogCaptureTrait` (`withCommandLogger`: `pushHandler(new TestHandler())` на `monolog.logger.command` с `popHandler()` в `finally`). Канал `db` устроен так же (`!db` в `main` test/prod и dev console), для его перехвата — `DbLogCaptureTrait` (`withDbLogger` на `monolog.logger.db`).
 - Password cost 4; схема БД пересоздаётся на `setUp` в `DatabaseTestCase`/`DatabaseWebTestCase`.
 - Suites: `Unit` (`tests/Application`, `tests/Presentation`, `tests/Infrastructure`, `tests/Utils`) и `Integration` (`tests/Integration`); интеграционные проверки — HTTP-статус **и** `codeId`.
+- Миграции: единая начальная `api/migrations/Version20261227090000.php` (без legacy-миграций); схема тестовой БД пересоздаётся `SchemaTool` на `setUp`.
+- Retention/окружение: `DELETED_RETENTION_DAYS`, `SCHEDULER_DELETED_CLEANUP_CRON` (`app:data:cleanup-deleted`), `app.retention.batch_size`; команда пишет `Purged N record(s).` и `INFO`-сводку (`purged`) только при работе.
 - `tests/Application/ArchitectureTest.php` — единственное исключение из «зеркало `src/Application`»: сканирует `src/` целиком и проверяет границу входа (Controller → `*UseCase`, job → `*UseCase` или `Service`, Service не зовёт use case, Service не открывает транзакцию), границу слоёв (Presentation не импортирует Infrastructure, идентичность — через `UserInterface`) и что от `*LockInterface` (строковые локи) зависит только `UseCase`, не `Service`. Роль класса определяется по namespace: `Application/UseCase/**` — use case (в `Action`/`Query`, имя `*UseCase` / `*QueryUseCase`), `Application/Service/**` — Service.
 - `DoctrineLockUtils`/lock-порты требуют активной транзакции: вне `TransactionManagerInterface::run()` бросается `LogicException` (`DoctrineLockUtilsTest`). Строковые локи (`*LockInterface`) инжектятся только в UseCase; сервисы получают уже залоченные модели и не зависят от lock-портов (`ArchitectureTest::testOnlyUseCasesDependOnRowLocks`).
-- `tests/Infrastructure/Logging/MonologConfigTest.php` — проверка `config/packages/monolog.yaml` (исключение из зеркала `src/Infrastructure/`, аналог конфигурационного теста, а не теста класса). `tests/Infrastructure/Persistence/Doctrine/OutboxMigrationTest.php` — такое же исключение: проверяет миграцию `api/migrations/Version20261224130000.php` на legacy-таблице, а не класс из `src/Infrastructure/`; для outbox также есть unit-тесты `tests/Infrastructure/Outbox/OutboxPayloadMapperTest.php` и `OutboxDispatcherTest.php`; запись через `OutboxWriterInterface` проверяется в `DoctrineOutboxRepositoryTest`.
-- Тесты целостности без FK: `tests/Infrastructure/Persistence/Doctrine/SchemaConstraintsTest.php` (в тестовой схеме нет FK, в метаданных нет `onDelete`/`cascade remove`/`orphanRemoval`), `tests/Application/UseCase/Integrity/Action/OrphanCleanupUseCaseTest.php`, доменные cleanup-тесты `tests/Application/UseCase/{Asset,Task,TaskGroup,User}/Action/*CleanupOrphansUseCaseTest.php`, `tests/Presentation/Console/Orphan/CleanupOrphansConsoleTest.php`; миграция снятия FK автотестом не покрывается (миграции сквошатся).
+- `tests/Infrastructure/Logging/MonologConfigTest.php` — проверка `config/packages/monolog.yaml` (исключение из зеркала `src/Infrastructure/`, аналог конфигурационного теста, а не теста класса). Аналогичные конфигурационные тесты — `tests/Infrastructure/Scheduler/AppScheduleProviderTest.php` (расписание, включая `app:data:cleanup-deleted`) и `tests/Infrastructure/Persistence/Doctrine/SchemaConstraintsTest.php`; для outbox также есть unit-тесты `tests/Infrastructure/Outbox/OutboxPayloadMapperTest.php` и `OutboxDispatcherTest.php`; запись через `OutboxWriterInterface` проверяется в `DoctrineOutboxRepositoryTest`. Миграции схлопнуты в единую `api/migrations/Version20261227090000.php`, legacy-тест миграции удалён.
+- Тесты целостности без FK: `tests/Infrastructure/Persistence/Doctrine/SchemaConstraintsTest.php` (в тестовой схеме нет FK, в метаданных нет `onDelete`/`cascade remove`/`orphanRemoval`), `tests/Application/UseCase/Integrity/Action/OrphanCleanupUseCaseTest.php`, доменные cleanup-тесты `tests/Application/UseCase/{Asset,Task,TaskGroup,User}/Action/*CleanupOrphansUseCaseTest.php`, `tests/Presentation/Console/Orphan/CleanupOrphansConsoleTest.php`; soft delete и физическая чистка — `tests/Application/UseCase/Retention/Action/DeletedCleanupUseCaseTest.php` и `tests/Presentation/Console/Retention/CleanupDeletedConsoleTest.php`.
+- Аккаунты и accountless: `tests/Infrastructure/Security/SecurityUserTest.php` и `DoctrineUserProviderTest.php` (payload-aware контекст, роли, `lastAccountId`), `tests/Application/UseCase/Account/**`, `tests/Application/Policy/Account/AccountAccessPolicyTest.php`; интеграционный `tests/Integration/Account/AccountControllerTest.php`. `AuthenticatedWebTestCase` создаёт демо-пользователя с owned-аккаунтом и логинит с выбранным аккаунтом (`demoAccountId()`), `createAccountlessAuthenticatedClient()` — токен без `ROLE_ACCOUNT`; TestBed — `createOwnedAccount`, `createAccountFor`, `addAccountMember`, `uploadTmpImage(accountId, ownerId)`, `uploadGlobalTmpImage(ownerId)`, `accountRepository()`.
 - Outbox-тесты: контейнерный relay — `OutboxRelayUseCaseTest` (через `$this->bed->get(OutboxRelayUseCase::class)`; ручная сборка relay из портов TestBed + стаб-диспетчер допускается для сценариев с нестандартным конфигом, например `cleanupBatchSize`), репозиторий — `DoctrineOutboxRepositoryTest`, setup-хелперы строк outbox — `OutboxTestBedTrait` (`outboxIds`, `outboxRow`, `updateOutboxRow`, `insertRawOutboxIntent`).
-- Ретраи транзакции: классификация ошибок — unit `DoctrineRetryUtilsTest` (без БД, `PHPUnit\Framework\TestCase`); цикл ретраев, исчерпание, non-retryable constraint, восстановление `EntityManager` после сбоя `flush` и детерминированные дедлоки (`SELECT … FOR UPDATE` и `flush`) — `tests/Infrastructure/Persistence/Doctrine/DoctrineTransactionManagerTest.php` на реальном PostgreSQL. Второй процесс для дедлока — helper `tests/Support/Tool/deadlock_blocker.php` через `DeadlockBlockerProcess` (`proc_open`, `PHP_BINARY`, соединение из `Connection::getParams()`); блокер держит один лок и после сигнала `GO` запрашивает второй, `deadlock_timeout` блокера больше, чтобы жертвой был процесс приложения; процесс и пайпы закрываются в `finally`. Репозитории в тестах ретраев не мокаются (мокаются только `EntityManagerInterface`/`Connection`/`LoggerInterface` в unit-проверке ошибки `commit()`).
+- Ретраи транзакции: классификация ошибок — unit `DoctrineRetryUtilsTest` (без БД, `PHPUnit\Framework\TestCase`); цикл ретраев, исчерпание, non-retryable constraint, восстановление `EntityManager` после сбоя `flush` и детерминированные дедлоки (`SELECT … FOR UPDATE` и `flush`) — `tests/Infrastructure/Persistence/Doctrine/DoctrineTransactionManagerTest.php` на реальном PostgreSQL. Второй процесс для дедлока — helper `tests/Support/Tool/deadlock_blocker.php` через `DeadlockBlockerProcess` (`proc_open`, `PHP_BINARY`, соединение из `Connection::getParams()`); блокер держит один лок и после сигнала `GO` запрашивает второй, `deadlock_timeout` блокера больше, чтобы жертвой был процесс приложения; вход — pipe, stdout/stderr пишутся во временные файлы (Windows не поддерживает non-blocking pipes); процесс, pipe и файлы закрываются/удаляются в `finally`. Репозитории в тестах ретраев не мокаются (мокаются только `EntityManagerInterface`/`Connection`/`LoggerInterface` в unit-проверке ошибки `commit()`).
 
 ### Application UseCase и Service
-1. С БД, cache или messenger — `extends DatabaseTestCase`. Репозитории, MessageBus и Cache **не** мокать; seed через `$this->bed->…`. Чистая логика без IO (`statusFromMembership`, search meta, `TaskUserListService`) — `PHPUnit\Framework\TestCase`, сервис собирается через `new`.
+1. С БД, cache или messenger — `extends DatabaseTestCase`. Репозитории, MessageBus и Cache **не** мокать; seed через `$this->bed->…`. Чистая логика без IO (`statusFromMembership`, search meta, `TaskUserListService`) — `PHPUnit\Framework\TestCase`, сервис собирается через `new`. Для account-scoped use case передавай `accountId` из `createOwnedAccount`/`createAccountFor`; accountless — пользователь без участия и `lastAccountId = null`.
 2. В тесте вызывается класс под проверкой: `$this->bed->get(*UseCase::class)` для use case, `$this->bed->get(*Service::class)` для Service. У `*UseCase` (`Action`/`Query`) точка входа — `execute(…)`. У Lifecycle Service — его публичный метод. Чужой use case/Service — только чтобы увидеть последствие (list после create, login после смены пароля), не для подготовки состояния.
 3. Прямой доступ к репозиторию — `$this->bed->*Repository()` (`userRepository`, `taskRepository`, `assetRepository`, `fileRepository`, `taskGroupRepository`, `notificationPreferenceRepository`), не `$this->bed->get(*RepositoryInterface::class)`.
 4. Setup состояния — snapshot-хелперы TestBed (`createUser`, `createActiveTask`, `createFinishedTask`, `createTaskGroup`, `uploadTmpImage`, …). Не менять модель в тесте методами перехода, если тест не про этот переход. Seed-хелперы пишут через `$this->bed->run(...)`; прямой `save`/`delete` в тесте тоже оборачивается в `run` — репозитории не флашат, запись вне транзакции не сохраняется.
@@ -94,8 +99,12 @@ Integration/          # один тест на контроллер, зерка�
 
 ### Integration
 1. Один `{Name}ControllerTest` на контроллер из `Presentation/Controller/` (у Task их несколько: `Task`, `TaskAsset`, `TaskTaskGroup`).
-2. Защищённые маршруты — `AuthenticatedWebTestCase` (`createAuthenticatedClient`, `demoAuthorizedServer`). Публичный Auth — `DatabaseWebTestCase`.
+2. Защищённые маршруты — `AuthenticatedWebTestCase` (`createAuthenticatedClient`,
+`demoAuthorizedServer`, `demoAccountId`, `createAccountlessAuthenticatedClient`).
+   Публичный Auth — `DatabaseWebTestCase`.
 3. Success — status (+ smoke вроде register → login).
-4. Errors — status **и** `ErrorResponseModel.codeId` (`decodeErrorModel`, `ErrorCodeEnum`).
+4. Errors — status **и** `ErrorResponseModel.codeId` (`decodeErrorModel`, `ErrorCodeEnum`); для accountless-токена на account-scoped маршрутах — `403 ACCOUNT_REQUIRED`.
 5. Не дублировать field-map Model и use-case / Infra-эффекты из Application.
 6. Request body — `(new *Model(...))->toArray()`; не собирать payload руками как `array`.
+7. Изоляция данных: чужие ресурсы/аккаунты — `404` (или `422` для ссылок из тела), списки/поиск/получение пользователей — только участники текущего аккаунта; глобальный аватар доступен из любого аккаунта и переживает удаление исходного аккаунта.
+8. Файловые сценарии: `uploadTmpImage($accountId, $ownerId)` — account-scoped файл; `uploadGlobalTmpImage($ownerId)` — глобальный аватар; после `PUT /api/users/{id}` аватар становится глобальным `Permanent` и доступен из других аккаунтов.

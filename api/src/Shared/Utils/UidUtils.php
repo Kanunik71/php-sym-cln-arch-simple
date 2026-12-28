@@ -31,6 +31,11 @@ final class UidUtils
         return self::NIL;
     }
 
+    public static function canonicalString(string $uuid): string
+    {
+        return self::toString(Uuid::fromString($uuid));
+    }
+
     public static function toString(Uuid $uuid): string
     {
         return $uuid->toRfc4122();

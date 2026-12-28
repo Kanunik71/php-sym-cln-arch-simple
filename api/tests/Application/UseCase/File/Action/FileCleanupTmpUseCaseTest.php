@@ -21,9 +21,10 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
     public function testDeletesExpiredTemporaryFilesAndQueuesPurge(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
-        $fresh = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $fresh = $this->bed->uploadTmpImage($accountId, $user->getId());
 
         $this->bed->expireFiles([$first->id, $second->id]);
 
@@ -49,10 +50,11 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
     public function testDeletesInBatchesByConfiguredBatchSize(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $files = [
-            $this->bed->uploadTmpImage($user->getId()),
-            $this->bed->uploadTmpImage($user->getId()),
-            $this->bed->uploadTmpImage($user->getId()),
+            $this->bed->uploadTmpImage($accountId, $user->getId()),
+            $this->bed->uploadTmpImage($accountId, $user->getId()),
+            $this->bed->uploadTmpImage($accountId, $user->getId()),
         ];
 
         $this->bed->expireFiles(array_map(static fn (FileModel $file): string => $file->id, $files));
@@ -76,7 +78,8 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
     public function testKeepsPermanentFileEvenWhenOlderThanTtl(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
 
         $this->bed->get(AssetCreateUseCase::class)->execute(
             new AssetCreateModel(
@@ -86,6 +89,7 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
                 imageFileIds: [$file->id],
             ),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->expireFiles([$file->id]);
@@ -99,6 +103,21 @@ final class FileCleanupTmpUseCaseTest extends DatabaseTestCase
         self::assertSame(FileStatusEnum::Permanent, $persisted->status);
 
         $this->bed->relayOutbox();
+        self::assertTrue($this->bed->get(FileStorageInterface::class)->exists(FileModel::storageKey($file->id)));
+    }
+
+    public function testKeepsSoftDeletedTemporaryFile(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
+        $this->bed->expireFiles([$file->id]);
+
+        $deletedCount = $this->bed->get(FileCleanupTmpUseCase::class)->execute();
+
+        self::assertSame(0, $deletedCount);
+        self::assertNull($this->bed->findFileById($file->id));
         self::assertTrue($this->bed->get(FileStorageInterface::class)->exists(FileModel::storageKey($file->id)));
     }
 }

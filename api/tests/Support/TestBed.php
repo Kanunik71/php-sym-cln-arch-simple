@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Application\Model\User\UserModel;
+use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
+use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\File\FileRepositoryInterface;
+use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
+use App\Application\Port\Outbox\OutboxRelayRepositoryInterface;
 use App\Application\Port\PasswordHasherInterface;
+use App\Application\Port\Retention\RetentionRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
@@ -44,7 +49,17 @@ final class TestBed
 
     private UserRepositoryInterface $users;
 
+    private AccountRepositoryInterface $accounts;
+
     private NotificationPreferenceRepositoryInterface $notificationPreferences;
+
+    private RefreshTokenRepositoryInterface $refreshTokens;
+
+    private FileUploadRepositoryInterface $fileUploads;
+
+    private RetentionRepositoryInterface $retention;
+
+    private OutboxRelayRepositoryInterface $outbox;
 
     private TaskRepositoryInterface $tasks;
 
@@ -72,7 +87,12 @@ final class TestBed
         $this->em = ContainerUtils::get($container, EntityManagerInterface::class);
         $this->transactionManager = ContainerUtils::get($container, TransactionManagerInterface::class);
         $this->users = ContainerUtils::get($container, UserRepositoryInterface::class);
+        $this->accounts = ContainerUtils::get($container, AccountRepositoryInterface::class);
         $this->notificationPreferences = ContainerUtils::get($container, NotificationPreferenceRepositoryInterface::class);
+        $this->refreshTokens = ContainerUtils::get($container, RefreshTokenRepositoryInterface::class);
+        $this->fileUploads = ContainerUtils::get($container, FileUploadRepositoryInterface::class);
+        $this->retention = ContainerUtils::get($container, RetentionRepositoryInterface::class);
+        $this->outbox = ContainerUtils::get($container, OutboxRelayRepositoryInterface::class);
         $this->tasks = ContainerUtils::get($container, TaskRepositoryInterface::class);
         $this->assets = ContainerUtils::get($container, AssetRepositoryInterface::class);
         $this->files = ContainerUtils::get($container, FileRepositoryInterface::class);
@@ -129,6 +149,16 @@ final class TestBed
         return $this->transactionManager->run($operation);
     }
 
+    public function accountRepository(): AccountRepositoryInterface
+    {
+        return $this->accounts;
+    }
+
+    public function retentionRepository(): RetentionRepositoryInterface
+    {
+        return $this->retention;
+    }
+
     public function assetTaskLink(): AssetTaskLinkInterface
     {
         return $this->assetTaskLinks;
@@ -157,12 +187,16 @@ final class TestBed
         ?string $fname = null,
         ?string $lname = null,
     ): UserModel {
-        return $this->createUser(
+        $user = $this->createUser(
             email: $email ?? self::DEMO_EMAIL,
             password: $password ?? self::DEMO_PASSWORD,
             fname: $fname ?? 'Demo',
             lname: $lname ?? 'User',
         );
+        $this->createOwnedAccount($user);
+        $this->clear();
+
+        return $this->users->findById($user->id) ?? $user;
     }
 
     public function userExistsByEmail(string $email): bool

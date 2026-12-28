@@ -12,7 +12,7 @@ security:
             security: false
 
         api_auth:
-            pattern: ^/api/auth
+            pattern: ^/api/auth/(register|login|refresh|logout)$
             stateless: true
             security: false
 
@@ -23,7 +23,7 @@ security:
             jwt: ~
 
     access_control:
-        - { path: ^/api/auth, roles: PUBLIC_ACCESS }
+        - { path: '^/api/auth/(register|login|refresh|logout)$', roles: PUBLIC_ACCESS }
         - { path: '^/api/files/[0-9a-fA-F-]{36}/download$', roles: PUBLIC_ACCESS }
         - { path: '^/api/files/uploads/[0-9a-fA-F-]{36}$', methods: [PUT], roles: PUBLIC_ACCESS }
         - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }

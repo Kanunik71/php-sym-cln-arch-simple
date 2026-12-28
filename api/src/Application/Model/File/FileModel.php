@@ -12,7 +12,9 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
 /**
- * Persistence model — mirrors files table columns (scalars only).
+ * Persistence model - mirrors files table columns (scalars only).
+ *
+ * accountId = null marks a global user file (avatar) available from any account.
  */
 final readonly class FileModel implements IdentifiableInterface
 {
@@ -32,6 +34,7 @@ final readonly class FileModel implements IdentifiableInterface
 
     public function __construct(
         public string $id,
+        public ?string $accountId,
         public string $ownerId,
         string $originalName,
         string $mimeType,
@@ -69,6 +72,7 @@ final readonly class FileModel implements IdentifiableInterface
         string $originalName,
         string $mimeType,
         int $sizeBytes,
+        ?string $accountId = null,
         ?string $id = null,
     ): self {
         $id ??= UidUtils::generateString();
@@ -76,6 +80,7 @@ final readonly class FileModel implements IdentifiableInterface
 
         return new self(
             id: $id,
+            accountId: $accountId,
             ownerId: $ownerId,
             originalName: $originalName,
             mimeType: $mimeType,
@@ -101,6 +106,11 @@ final readonly class FileModel implements IdentifiableInterface
         return $this->status === FileStatusEnum::Temporary;
     }
 
+    public function isGlobal(): bool
+    {
+        return $this->accountId === null;
+    }
+
     public function promotedToPermanent(): self
     {
         if ($this->status === FileStatusEnum::Permanent) {
@@ -109,6 +119,26 @@ final readonly class FileModel implements IdentifiableInterface
 
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
+            ownerId: $this->ownerId,
+            originalName: $this->originalName,
+            mimeType: $this->mimeType,
+            sizeBytes: $this->sizeBytes,
+            storageKey: $this->storageKey,
+            status: FileStatusEnum::Permanent,
+            createdAt: $this->createdAt,
+            updatedAt: new DateTimeImmutable(),
+        );
+    }
+
+    /**
+     * Makes the file a global user file (avatar): Permanent, no account scope.
+     */
+    public function asGlobalPermanent(): self
+    {
+        return new self(
+            id: $this->id,
+            accountId: null,
             ownerId: $this->ownerId,
             originalName: $this->originalName,
             mimeType: $this->mimeType,

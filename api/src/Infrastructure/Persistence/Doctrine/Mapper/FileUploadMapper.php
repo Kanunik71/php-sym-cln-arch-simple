@@ -22,6 +22,7 @@ final readonly class FileUploadMapper
     {
         return new FileUploadModel(
             id: UidUtils::toString($entity->getId()),
+            accountId: UidUtils::toString($entity->getAccountId()),
             ownerId: UidUtils::toString($entity->getOwnerId()),
             originalName: $entity->getOriginalName(),
             mimeType: $entity->getMimeType(),
@@ -56,6 +57,7 @@ final readonly class FileUploadMapper
         $entity ??= new FileUploadEntity();
         $entity
             ->setId(Uuid::fromString($upload->id))
+            ->setAccountId(Uuid::fromString($upload->accountId))
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($upload->ownerId)))
             ->setOriginalName($upload->originalName)
             ->setMimeType($upload->mimeType)

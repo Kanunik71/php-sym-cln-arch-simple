@@ -21,6 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/tasks', name: 'tasks_')]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class TaskController extends BaseController
 {
     public function __construct(
@@ -36,6 +37,7 @@ final class TaskController extends BaseController
     public function list(Request $request): JsonResponse
     {
         $page = $this->listTasks->execute(
+            accountId: $this->getCurrentAccountId(),
             userId: $this->getCurrentUserId(),
             pagination: $this->parse(fn () => PaginationModel::fromArray($request->query->all())),
         );
@@ -49,6 +51,7 @@ final class TaskController extends BaseController
         $task = $this->createTask->execute(
             $this->parse(fn () => TaskCreateModel::fromArray($this->requestPayload($request))),
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($task, Response::HTTP_CREATED);
@@ -60,6 +63,7 @@ final class TaskController extends BaseController
         $task = $this->getTask->execute(
             taskId: $id,
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($task);
@@ -72,6 +76,7 @@ final class TaskController extends BaseController
             $this->parse(fn () => TaskChangeStatusModel::fromArray($this->requestPayload($request))),
             taskId: $id,
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($task);
@@ -83,6 +88,7 @@ final class TaskController extends BaseController
         $this->deleteTask->execute(
             taskId: $id,
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);

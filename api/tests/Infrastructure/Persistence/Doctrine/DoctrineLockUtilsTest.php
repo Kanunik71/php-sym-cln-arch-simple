@@ -22,7 +22,8 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
     public function testKeyShareLockBlocksConcurrentUpdateLock(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId());
         $taskLock = $this->bed->get(TaskLockInterface::class);
         $other = $this->openOtherConnection();
 
@@ -31,16 +32,16 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             $this->lockRowOn($other, 'FOR UPDATE', $task->id);
 
             $this->assertLockTimesOut(
-                fn () => $this->bed->run(function () use ($taskLock, $task): void {
+                fn () => $this->bed->run(function () use ($taskLock, $task, $accountId): void {
                     $this->setLockTimeout();
-                    $taskLock->lockForKeyShareByIds([$task->id]);
+                    $taskLock->lockForKeyShareByIds([$task->id], $accountId);
                 }),
             );
         } finally {
             $other->rollBack();
         }
 
-        $locked = $this->bed->run(fn () => $taskLock->lockForKeyShareByIds([$task->id]));
+        $locked = $this->bed->run(fn () => $taskLock->lockForKeyShareByIds([$task->id], $accountId));
         self::assertSame([$task->id], array_keys($locked));
         self::assertSame($task->id, $locked[$task->id]->id);
     }
@@ -48,15 +49,16 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
     public function testLocksReturnMapKeyedByIdWithoutMissingIds(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId());
         $taskLock = $this->bed->get(TaskLockInterface::class);
         $missingId = UidUtils::nil();
 
-        $lockedById = $this->bed->run(fn () => $taskLock->lockForUpdateByIds([$missingId, $task->id, $task->id]));
+        $lockedById = $this->bed->run(fn () => $taskLock->lockForUpdateByIds([$missingId, $task->id, $task->id], $accountId));
         self::assertSame([$task->id], array_keys($lockedById));
 
         $lockedReferencedById = $this->bed->run(
-            fn () => $taskLock->lockForKeyShareByIds([$task->id, $missingId]),
+            fn () => $taskLock->lockForKeyShareByIds([$task->id, $missingId], $accountId),
         );
         self::assertSame([$task->id], array_keys($lockedReferencedById));
     }
@@ -64,31 +66,34 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
     public function testLockOutsideTransactionIsRejected(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId());
         $taskLock = $this->bed->get(TaskLockInterface::class);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Row locks require an active transaction');
 
-        $taskLock->lockForUpdateByIds([$task->id]);
+        $taskLock->lockForUpdateByIds([$task->id], $accountId);
     }
 
     public function testTaskUsersLockOutsideTransactionIsRejected(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId());
         $taskLock = $this->bed->get(TaskLockInterface::class);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Row locks require an active transaction');
 
-        $taskLock->lockUsersForKeyShareByTaskIds([$task->id]);
+        $taskLock->lockUsersForKeyShareByTaskIds([$task->id], $accountId);
     }
 
     public function testKeyShareLockAllowsNonKeyUpdateButBlocksUpdateLock(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId());
         $taskLock = $this->bed->get(TaskLockInterface::class);
         $connection = $this->connection();
         $platform = $connection->getDatabasePlatform();
@@ -123,9 +128,9 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
             });
 
             $this->assertLockTimesOut(
-                fn () => $this->bed->run(function () use ($taskLock, $task): void {
+                fn () => $this->bed->run(function () use ($taskLock, $task, $accountId): void {
                     $this->setLockTimeout();
-                    $taskLock->lockForUpdateByIds([$task->id]);
+                    $taskLock->lockForUpdateByIds([$task->id], $accountId);
                 }),
             );
         } finally {
@@ -133,7 +138,7 @@ final class DoctrineLockUtilsTest extends DatabaseTestCase
         }
 
         $this->bed->clear();
-        self::assertSame('Updated under key share', $this->bed->findTaskById($task->id)?->getName());
+        self::assertSame('Updated under key share', $this->bed->findTaskById($task->id, $accountId)?->getName());
     }
 
     private function openOtherConnection(): Connection

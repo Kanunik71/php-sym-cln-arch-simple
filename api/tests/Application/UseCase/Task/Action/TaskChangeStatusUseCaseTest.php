@@ -7,8 +7,11 @@ namespace App\Tests\Application\UseCase\Task\Action;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByTaskRequestedEvent;
+use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
+use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Task\Action\TaskChangeStatusModel;
 use App\Application\UseCase\Task\Action\TaskChangeStatusUseCase;
 use App\Tests\DatabaseTestCase;
@@ -23,7 +26,8 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
     public function testActivateAndFinishTask(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Learn Symfony');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Learn Symfony');
         $changeTaskStatus = $this->bed->get(TaskChangeStatusUseCase::class);
 
         $activate = new TaskChangeStatusModel(
@@ -36,6 +40,7 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
             $activate,
             taskId: $task->getId(),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($activate->status, $active->status);
@@ -46,7 +51,8 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
         $this->bed->relayOutbox();
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId(),
+            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId()
+                && $event->accountId === $accountId,
         );
 
         $finish = new TaskChangeStatusModel(status: TaskStatusEnum::Finished);
@@ -55,6 +61,7 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
             $finish,
             taskId: $task->getId(),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($finish->status, $finished->status);
@@ -62,11 +69,12 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
         $this->bed->relayOutbox();
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId(),
+            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId()
+                && $event->accountId === $accountId,
         );
 
         $this->bed->clear();
-        $persisted = $this->bed->findTaskById($task->getId());
+        $persisted = $this->bed->findTaskById($task->getId(), $accountId);
         $this->assertNotNull($persisted);
         $this->assertTaskModelMatches($persisted, $finished);
     }
@@ -74,7 +82,8 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
     public function testInvalidStatusTransitionIsRejected(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Blocked transition');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Blocked transition');
         $changeTaskStatus = $this->bed->get(TaskChangeStatusUseCase::class);
 
         $this->expectException(InvalidTaskStatusTransitionException::class);
@@ -83,14 +92,17 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
             new TaskChangeStatusModel(status: TaskStatusEnum::Finished),
             taskId: $task->getId(),
             userId: $user->getId(),
+            accountId: $accountId,
         );
     }
 
     public function testCannotChangeStatusOfAnotherUsersTask(): void
     {
         $owner = $this->bed->seedDefaultUser(email: 'owner@example.com');
-        $task = $this->bed->createActiveTask($owner->getId(), 'Owner task', 15);
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Owner task', 15);
         $other = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $other->getId());
 
         $changeTaskStatus = $this->bed->get(TaskChangeStatusUseCase::class);
 
@@ -100,13 +112,56 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
             new TaskChangeStatusModel(status: TaskStatusEnum::Canceled, cancelReason: 'Not mine'),
             taskId: $task->getId(),
             userId: $other->getId(),
+            accountId: $accountId,
+        );
+    }
+
+    public function testRejectsAssigneeWhoIsNotAccountMember(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createTask($accountId, $owner->getId(), 'Open task');
+        $outsider = $this->bed->createUser(email: 'outsider@example.com');
+
+        try {
+            $this->bed->get(TaskChangeStatusUseCase::class)->execute(
+                new TaskChangeStatusModel(
+                    status: TaskStatusEnum::Active,
+                    assignUserId: $outsider->getId(),
+                    estimateTime: 60,
+                ),
+                taskId: $task->getId(),
+                userId: $owner->getId(),
+                accountId: $accountId,
+            );
+            self::fail('Non-member assignee must be rejected.');
+        } catch (UserNotFoundException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
+        }
+    }
+
+    public function testCancelingTaskOfAnotherAccountReturnsNotFound(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $foreignTask = $this->bed->createActiveTask($otherAccountId, $user->getId(), 'Foreign task', 15);
+
+        $this->expectException(TaskNotFoundException::class);
+
+        $this->bed->get(TaskChangeStatusUseCase::class)->execute(
+            new TaskChangeStatusModel(status: TaskStatusEnum::Finished),
+            taskId: $foreignTask->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
     }
 
     public function testCancelRequiresReasonAndSetsDates(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId(), 'Cancel me', 45);
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId(), 'Cancel me', 45);
         $changeTaskStatus = $this->bed->get(TaskChangeStatusUseCase::class);
 
         $cancel = new TaskChangeStatusModel(
@@ -118,6 +173,7 @@ final class TaskChangeStatusUseCaseTest extends DatabaseTestCase
             $cancel,
             taskId: $task->getId(),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($cancel->status, $result->status);

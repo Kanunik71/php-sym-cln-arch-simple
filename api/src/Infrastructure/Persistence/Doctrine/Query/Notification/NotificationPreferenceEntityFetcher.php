@@ -21,12 +21,14 @@ final readonly class NotificationPreferenceEntityFetcher
     ) {
     }
 
-    public function findByOwnerId(string $ownerId): ?UserNotificationPreferencesEntity
+    public function findByOwnerId(string $ownerId, string $accountId): ?UserNotificationPreferencesEntity
     {
         /** @var UserNotificationPreferencesEntity|null $entity */
         $entity = $this->baseQuery()
             ->andWhere(self::ALIAS.'.'.UserNotificationPreferencesEntity::FIELD_USER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.UserNotificationPreferencesEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
 

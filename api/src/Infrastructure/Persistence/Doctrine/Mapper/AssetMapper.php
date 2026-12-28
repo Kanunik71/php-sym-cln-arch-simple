@@ -32,6 +32,7 @@ final readonly class AssetMapper
     {
         return new AssetModel(
             id: UidUtils::toString($entity->getId()),
+            accountId: UidUtils::toString($entity->getAccountId()),
             name: $entity->getName(),
             price: MoneyVo::fromStorage($entity->getPrice()),
             type: $entity->getType(),
@@ -147,6 +148,7 @@ final readonly class AssetMapper
         $entity->setId(Uuid::fromString($asset->id));
 
         $entity
+            ->setAccountId(Uuid::fromString($asset->accountId))
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($asset->ownerId)))
             ->setName($asset->name)
             ->setPrice($asset->price->toString())

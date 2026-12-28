@@ -23,9 +23,10 @@ final readonly class TaskCreateUseCase
     ) {
     }
 
-    public function execute(TaskCreateModel $model, string $userId): TaskViewModel
+    public function execute(TaskCreateModel $model, string $userId, string $accountId): TaskViewModel
     {
         $task = TaskModel::create(
+            accountId: $accountId,
             name: $model->name,
             ownerId: $userId,
             estimateTime: $model->estimateTime,
@@ -33,9 +34,9 @@ final readonly class TaskCreateUseCase
         );
 
         $savedTask = $this->transactionManager->run(
-            function () use ($task, $model): TaskModel {
+            function () use ($task, $model, $accountId): TaskModel {
                 if ($model->parentId !== null) {
-                    $this->taskLock->lockForKeyShareByIds([$model->parentId])[$model->parentId]
+                    $this->taskLock->lockForKeyShareByIds([$model->parentId], $accountId)[$model->parentId]
                         ?? throw TaskNotFoundException::forPayload($model->parentId);
                 }
 
@@ -49,7 +50,7 @@ final readonly class TaskCreateUseCase
             },
         );
 
-        return $this->taskRepository->findView($savedTask->id)
+        return $this->taskRepository->findView($savedTask->id, $accountId)
             ?? throw TaskNotFoundException::afterGet($savedTask->id);
     }
 }

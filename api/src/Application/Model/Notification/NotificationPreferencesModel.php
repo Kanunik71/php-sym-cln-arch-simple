@@ -10,10 +10,8 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
 /**
- * Persistence aggregate — mirrors the single user_notification_preferences row.
- *
- * The stored snapshot maps notification type values to settings; a missing
- * key (e.g. a type added after registration) resolves to the catalog default.
+ * Persistence aggregate - mirrors the user_notification_preferences row per
+ * (owner, account) pair.
  */
 final readonly class NotificationPreferencesModel
 {
@@ -21,19 +19,21 @@ final readonly class NotificationPreferencesModel
     public function __construct(
         public string $id,
         public string $ownerId,
+        public string $accountId,
         public array $preferences,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
     ) {
     }
 
-    public static function default(string $ownerId): self
+    public static function default(string $ownerId, string $accountId): self
     {
         $now = new DateTimeImmutable();
 
         return new self(
             id: UidUtils::generateString(),
             ownerId: $ownerId,
+            accountId: $accountId,
             preferences: ArrayUtils::keyBy(
                 NotificationPreferenceModel::defaults(),
                 static fn (NotificationPreferenceModel $preference): string => $preference->type->value,
@@ -70,6 +70,7 @@ final readonly class NotificationPreferencesModel
         return new self(
             id: $this->id,
             ownerId: $this->ownerId,
+            accountId: $this->accountId,
             preferences: [...$this->preferences, $preference->type->value => $preference],
             createdAt: $this->createdAt,
             updatedAt: new DateTimeImmutable(),

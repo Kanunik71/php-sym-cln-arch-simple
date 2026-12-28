@@ -28,6 +28,7 @@ final class NotificationPreferenceMapper
         return new NotificationPreferencesModel(
             id: UidUtils::toString($entity->getId()),
             ownerId: UidUtils::toString($entity->getUserId()),
+            accountId: UidUtils::toString($entity->getAccountId()),
             preferences: $this->decodePreferences($entity->getPreferences()),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
@@ -55,6 +56,7 @@ final class NotificationPreferenceMapper
 
         $entity
             ->setUser($user)
+            ->setAccountId(Uuid::fromString($preferences->accountId))
             ->setPreferences($encoded)
             ->setCreatedAt($preferences->createdAt)
             ->setUpdatedAt($preferences->updatedAt);

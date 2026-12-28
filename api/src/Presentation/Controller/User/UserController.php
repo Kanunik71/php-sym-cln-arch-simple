@@ -22,6 +22,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/users', name: 'users_')]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class UserController extends BaseController
 {
     public function __construct(
@@ -37,7 +38,10 @@ final class UserController extends BaseController
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(Request $request): JsonResponse
     {
-        $page = $this->listUsers->execute($this->parse(fn () => PaginationModel::fromArray($request->query->all())));
+        $page = $this->listUsers->execute(
+            $this->parse(fn () => PaginationModel::fromArray($request->query->all())),
+            accountId: $this->getCurrentAccountId(),
+        );
 
         return $this->json($page);
     }
@@ -47,6 +51,7 @@ final class UserController extends BaseController
     {
         $page = $this->searchUsers->execute(
             $this->parse(fn () => UserSearchModel::fromArray($request->query->all())),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($page);
@@ -63,7 +68,7 @@ final class UserController extends BaseController
     #[Route('/{id}', name: 'get', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['GET'])]
     public function get(string $id): JsonResponse
     {
-        $user = $this->getUser->execute(userId: $id);
+        $user = $this->getUser->execute(userId: $id, accountId: $this->getCurrentAccountId());
 
         return $this->json($user);
     }
@@ -77,6 +82,7 @@ final class UserController extends BaseController
             $model,
             userId: $id,
             currentUserId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($user);
@@ -88,6 +94,7 @@ final class UserController extends BaseController
         $this->deleteUser->execute(
             userId: $id,
             currentUserId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);

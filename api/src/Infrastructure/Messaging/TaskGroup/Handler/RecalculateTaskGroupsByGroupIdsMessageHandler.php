@@ -39,7 +39,7 @@ final readonly class RecalculateTaskGroupsByGroupIdsMessageHandler
         };
 
         try {
-            $this->recalculationUseCase->recalculateByGroupIds($event->taskGroupIds, $refresh);
+            $this->recalculationUseCase->recalculateByGroupIds($event->taskGroupIds, $event->accountId, $refresh);
         } finally {
             $handle->release();
         }

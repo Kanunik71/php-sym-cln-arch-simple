@@ -13,6 +13,7 @@ final readonly class UserLoginModel implements ArrayableModelInterface
     public function __construct(
         public EmailVo $email,
         public string $password,
+        public ?string $accountId = null,
     ) {
     }
 
@@ -22,6 +23,7 @@ final readonly class UserLoginModel implements ArrayableModelInterface
         return new self(
             email: new EmailVo(InputAssertUtils::requiredString($data['email'] ?? null, 'email')),
             password: InputAssertUtils::requiredPassword($data['password'] ?? null, 'password'),
+            accountId: InputAssertUtils::optionalUuid($data['accountId'] ?? null, 'accountId'),
         );
     }
 
@@ -31,6 +33,7 @@ final readonly class UserLoginModel implements ArrayableModelInterface
         return [
             'email' => $this->email->toString(),
             'password' => $this->password,
+            'accountId' => $this->accountId,
         ];
     }
 }

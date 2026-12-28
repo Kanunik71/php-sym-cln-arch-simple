@@ -15,6 +15,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class TaskGroupSummaryCacheTest extends TestCase
 {
+    private const ACCOUNT_A = '01900000-0000-7000-8000-00000000000a';
+
+    private const ACCOUNT_B = '01900000-0000-7000-8000-00000000000b';
+
     public function testLoadsThroughCacheOnMiss(): void
     {
         $port = new InMemoryCachePort();
@@ -27,12 +31,12 @@ final class TaskGroupSummaryCacheTest extends TestCase
             return [self::summary('group-1')];
         };
 
-        $summaries = $cache->get($loader);
+        $summaries = $cache->get(self::ACCOUNT_A, $loader);
 
         $this->assertCount(1, $summaries);
         $this->assertSame('group-1', $summaries[0]->id);
         $this->assertSame(1, $calls);
-        $this->assertSame(TaskGroupSummaryCache::KEY, $port->lastKey);
+        $this->assertSame('task_group.summaries.'.self::ACCOUNT_A, $port->lastKey);
         $this->assertSame(30, $port->lastTtl);
     }
 
@@ -48,8 +52,8 @@ final class TaskGroupSummaryCacheTest extends TestCase
             return [self::summary('group-1')];
         };
 
-        $cache->get($loader);
-        $second = $cache->get($loader);
+        $cache->get(self::ACCOUNT_A, $loader);
+        $second = $cache->get(self::ACCOUNT_A, $loader);
 
         $this->assertSame(1, $calls);
         $this->assertCount(1, $second);
@@ -68,12 +72,14 @@ final class TaskGroupSummaryCacheTest extends TestCase
             return [self::summary('group-1')];
         };
 
-        $cache->get($loader);
-        $cache->invalidate();
-        $cache->get($loader);
+        $cache->get(self::ACCOUNT_A, $loader);
+        $cache->get(self::ACCOUNT_B, $loader);
+        $cache->invalidate(self::ACCOUNT_A);
+        $cache->get(self::ACCOUNT_A, $loader);
+        $cache->get(self::ACCOUNT_B, $loader);
 
-        $this->assertSame(2, $calls);
-        $this->assertSame([TaskGroupSummaryCache::KEY], $port->deletedKeys);
+        $this->assertSame(3, $calls);
+        $this->assertSame(['task_group.summaries.'.self::ACCOUNT_A], $port->deletedKeys);
     }
 
     private static function summary(string $id): TaskGroupSummaryModel

@@ -22,7 +22,7 @@ final readonly class UserSearchQueryUseCase
     ) {
     }
 
-    public function execute(UserSearchModel $model): UserPageModel
+    public function execute(UserSearchModel $model, string $accountId): UserPageModel
     {
         $sort = $model->sort ?? new SortModel(
             UserSortFieldEnum::CreatedAt->value,
@@ -32,6 +32,7 @@ final readonly class UserSearchQueryUseCase
         SortFieldUtils::assertAllowed($sort->field, UserSortFieldEnum::values());
 
         $result = $this->userRepository->search(
+            accountId: $accountId,
             criteria: $model->criteria,
             pagination: $model->pagination,
             sort: $sort,

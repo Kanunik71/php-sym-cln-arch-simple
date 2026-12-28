@@ -8,6 +8,7 @@ use App\Application\Enum\Notification\NotificationChannelEnum;
 use App\Application\Enum\Notification\NotificationTypeEnum;
 use App\Application\Exception\Notification\NotificationPreferencesNotFoundException;
 use App\Application\Model\User\UserModel;
+use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Notification\MailerInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\Notification\NotificationTemplateRendererInterface;
@@ -19,6 +20,7 @@ final readonly class NotificationService
 {
     public function __construct(
         private UserRepositoryInterface $userRepository,
+        private AccountRepositoryInterface $accountRepository,
         private NotificationPreferenceRepositoryInterface $preferenceRepository,
         private NotificationTemplateRendererInterface $templateRenderer,
         private MailerInterface $mailer,
@@ -27,7 +29,7 @@ final readonly class NotificationService
     ) {
     }
 
-    public function notify(string $userId, NotificationTypeEnum $type): void
+    public function notify(string $userId, NotificationTypeEnum $type, ?string $accountId = null): void
     {
         $user = $this->userRepository->findById($userId);
 
@@ -35,13 +37,14 @@ final readonly class NotificationService
             // Job path: the user was deleted between the event and the handler — nothing to send.
             $this->logger->info('Skipping notification: user not found.', [
                 'userId' => $userId,
+                'accountId' => $accountId,
                 'type' => $type->value,
             ]);
 
             return;
         }
 
-        $channels = $this->resolveChannels($user, $type);
+        $channels = $this->resolveChannels($user, $type, $accountId);
 
         if ($channels === []) {
             return;
@@ -68,13 +71,20 @@ final readonly class NotificationService
     }
 
     /** @return list<NotificationChannelEnum> */
-    private function resolveChannels(UserModel $user, NotificationTypeEnum $type): array
+    private function resolveChannels(UserModel $user, NotificationTypeEnum $type, ?string $accountId): array
     {
         if ($type->isTransactional()) {
             return [NotificationChannelEnum::Email];
         }
 
-        $preferences = $this->preferenceRepository->findByOwnerId($user->getId())
+        if (
+            $accountId === null
+            || $this->accountRepository->findActiveMembership($user->getId(), $accountId) === null
+        ) {
+            throw NotificationPreferencesNotFoundException::afterGet($user->getId());
+        }
+
+        $preferences = $this->preferenceRepository->findByOwnerId($user->getId(), $accountId)
             ?? throw NotificationPreferencesNotFoundException::afterGet($user->getId());
 
         $preference = $preferences->preferenceFor($type);
@@ -89,6 +99,7 @@ final readonly class NotificationService
             if ($channel === NotificationChannelEnum::Sms && $user->getPhone() === null) {
                 $this->logger->warning('Skipping SMS notification: user has no phone.', [
                     'userId' => $user->getId(),
+                    'accountId' => $accountId,
                     'type' => $type->value,
                 ]);
 

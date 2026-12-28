@@ -17,18 +17,19 @@ final readonly class UserTokenPairService
     ) {
     }
 
-    public function create(UserModel $user): UserLoginSuccessModel
+    public function create(UserModel $user, ?string $accountId): UserLoginSuccessModel
     {
-        $refreshToken = $this->refreshTokenService->create($user->id);
+        $refreshToken = $this->refreshTokenService->create($user->id, $accountId);
 
-        return $this->build($user, $refreshToken->token);
+        return $this->build($user, $refreshToken->token, $accountId);
     }
 
-    public function build(UserModel $user, string $refreshToken): UserLoginSuccessModel
+    public function build(UserModel $user, string $refreshToken, ?string $accountId): UserLoginSuccessModel
     {
         return new UserLoginSuccessModel(
-            token: $this->tokenProvider->generateToken($user->id, $user->email->toString()),
+            token: $this->tokenProvider->generateToken($user->id, $user->email->toString(), $accountId),
             refreshToken: $refreshToken,
+            accountId: $accountId,
             tokenType: 'Bearer',
             expiresIn: $this->accessTtl,
         );

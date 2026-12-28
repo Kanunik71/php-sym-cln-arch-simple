@@ -18,13 +18,13 @@ final readonly class TaskGroupRecalculateUseCase
      * Job/CLI step: a missing group means there is nothing to recalculate, not a
      * client error, so the caller (Console) reports it as `FAILURE`.
      */
-    public function execute(string $taskGroupId): bool
+    public function execute(string $taskGroupId, string $accountId): bool
     {
-        if ($this->taskGroupRepository->findById($taskGroupId) === null) {
+        if ($this->taskGroupRepository->findById($taskGroupId, $accountId) === null) {
             return false;
         }
 
-        $this->recalculationUseCase->recalculateByGroupIds([$taskGroupId]);
+        $this->recalculationUseCase->recalculateByGroupIds([$taskGroupId], $accountId);
 
         return true;
     }

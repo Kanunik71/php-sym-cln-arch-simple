@@ -19,9 +19,11 @@ final class AssetCleanupOrphansUseCaseTest extends DatabaseTestCase
     public function testRemovesOrphanAssetLinksAndQueuesFileDetachment(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $owner->getId(), name: 'Existing task');
-        $file = $this->bed->uploadTmpImage($owner->getId());
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createTask($accountId, $owner->getId(), 'Existing task');
+        $file = $this->bed->uploadTmpImage($accountId, $owner->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $owner->getId(),
             name: 'Asset',
             taskIds: [$task->getId()],

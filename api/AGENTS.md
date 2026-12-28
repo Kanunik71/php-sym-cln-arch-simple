@@ -49,6 +49,38 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 
 ---
 
+## Аккаунты и контекст
+
+- **Account** — домен `accounts`/`account_users`: владелец (`owner`), роли
+  `owner|admin|member`; `owner` управляет аккаунтом, `owner`/`admin` —
+  участниками. Пользователь может не состоять ни в одном аккаунте
+  (accountless-режим).
+- Account-scoped сущности (`tasks`, `task_groups`, `assets`, account-scoped
+  `files`, `file_uploads`, `refresh_tokens`, `user_notification_preferences`)
+  несут `accountId`; UseCase и порты получают явный `string $accountId`.
+  Lookup/мутации/локи — по `(id, accountId)`: чужой или soft-deleted ресурс —
+  `404`, ссылка из тела на ресурс другого аккаунта — `422` с доменным
+  `NOT_FOUND`. Список/поиск/получение пользователей — только участники
+  текущего аккаунта.
+- JWT содержит nullable `accountId` и роли: `ROLE_USER` без аккаунта и
+  `ROLE_USER` + `ROLE_ACCOUNT` с выбранным аккаунтом. Account-scoped маршруты
+  требуют `ROLE_ACCOUNT` (accountless-токен получает `403 ACCOUNT_REQUIRED`);
+  без аккаунта доступны публичный auth, подписанные download/PUT upload,
+  `GET/POST /api/accounts` и `POST /api/auth/switch-account`.
+- **Файлы** делятся на account-scoped (`files.account_id NOT NULL`) и глобальные
+  файлы пользователя (`account_id = NULL`, например аватар). Глобальный файл
+  доступен из любого аккаунта по подписанному URL, но не виден в
+  account-scoped операциях; установка аватара делает файл `Permanent` и
+  глобальным.
+- **Soft delete и retention**: `accounts`, `users`, `tasks`, `task_groups`,
+  `assets`, `files` помечаются `deleted_at`; технические строки (`refresh_tokens`,
+  `account_users`, `user_notification_preferences`, join-таблицы, `file_uploads`)
+  чистятся сразу явными операциями. Физическая чистка soft-deleted выполняется
+  командой `app:data:cleanup-deleted` по истечении `DELETED_RETENTION_DAYS`
+  (отложенный `storage.purge`); `FileDetachedEvent` несёт только `fileId`.
+
+---
+
 ## Таблица суффиксов
 
 Каждый класс **в `Application/` и `Presentation/`** имеет ровно один суффикс,
@@ -198,8 +230,9 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 | UseCase и Service: Action / Query / Lifecycle, `list` ≠ `query` | [UseCase и Service](src/Application/AGENTS.md#usecase-и-service) |
 | Model, Enum, ValueObject | [Model](src/Application/AGENTS.md#model) |
 | Port: что и когда возвращает | [Port](src/Application/AGENTS.md#port) |
+| Аккаунты, accountless-режим, глобальные файлы | [Аккаунты и accountless-режим](src/Application/AGENTS.md#аккаунты-и-accountless-режим) |
 | Mapper, Cache, Policy, Event, Exception | [Оркестрация](src/Application/AGENTS.md#оркестрация) |
-| Удаление агрегатов и транзакции | [Delete orchestration](src/Application/AGENTS.md#delete-orchestration) |
+| Удаление, soft delete и retention | [Delete orchestration](src/Application/AGENTS.md#delete-orchestration) |
 | Масштаб, keyset, стриминг | [Масштаб и batch-переборы](src/Application/AGENTS.md#масштаб-и-batch-переборы) |
 | `array`/`mixed` только на wire | [Границы типизации](src/Application/AGENTS.md#границы-типизации) |
 
@@ -215,9 +248,10 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 6. Enum — `Application/Enum/`, в поле Model — typed enum
 7. `*RepositoryInterface` — только в `Application/Port/`; наружу Model или скаляр
 8. `CacheInterface` — только в `*Cache`; кеш владеет ключом и TTL; async: побочные эффекты (события, удаление storage) пишутся продюсерами в outbox (`Port\Outbox\OutboxWriterInterface`: `OutboxTypeEnum` + объект payload) внутри транзакции; адаптер `DoctrineOutboxRepository` (`OutboxWriterInterface`) кодирует payload через `OutboxPayloadMapper` (весь батч до записи) и пишет raw-INSERT; доставляет только воркер `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`, claim по lease с токеном `claim_token`, backoff, терминальный `failed_at`); worker-порт `OutboxRelayRepositoryInterface` видит только relay; `MessageBusInterface::dispatch` вызывает только handler в `Infrastructure/Outbox` (id интента — idempotency key)
-9. Внешних ключей и каскадных удалений в БД и ORM (`cascade remove`/`orphanRemoval`) нет: ссылки и owned-строки удаляются явно, временных сирот чинит `app:orphans:cleanup` (`Application/UseCase/Integrity`)
-10. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
-11. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)
+9. Внешних ключей и каскадных удалений в БД и ORM (`cascade remove`/`orphanRemoval`) нет: ссылки и owned-строки удаляются явно, временных сирот чинит `app:orphans:cleanup` (`Application/UseCase/Integrity`), soft-deleted чистятся `app:data:cleanup-deleted` (`Application/UseCase/Retention`)
+10. Account-scoped UseCase/порт получает `$accountId`; accountless-токен не проходит `ROLE_ACCOUNT` (`403 ACCOUNT_REQUIRED`); пользовательские read-модели не содержат данных аккаунтов
+11. Перебор больших коллекций — только в фоне, keyset + `BatchUtils::stream`; в HTTP — пагинация или `listByIds`
+12. Детальные правила Application — в [`src/Application/AGENTS.md`](src/Application/AGENTS.md#чеклист)
 
 ---
 

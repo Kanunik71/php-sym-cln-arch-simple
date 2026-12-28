@@ -9,6 +9,7 @@ use App\Application\Model\Task\TaskUserModel;
 
 /**
  * Pessimistic row locks on tasks and task_users inside the current transaction.
+ * Locks and returned models are scoped to the given account and active rows.
  *
  * Only UseCase may depend on this port: Services receive already locked models.
  */
@@ -22,7 +23,7 @@ interface TaskLockInterface
      *
      * @return array<string, list<TaskUserModel>> map keyed by task id; an open task maps to an empty list
      */
-    public function lockUsersForKeyShareByTaskIds(array $taskIds): array;
+    public function lockUsersForKeyShareByTaskIds(array $taskIds, string $accountId): array;
 
     /**
      * Pessimistic row lock FOR UPDATE inside the current transaction: the task
@@ -34,7 +35,7 @@ interface TaskLockInterface
      *
      * @return array<string, TaskModel> map keyed by task id
      */
-    public function lockForUpdateByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids, string $accountId): array;
 
     /**
      * Pessimistic key-share row lock FOR KEY SHARE inside the current
@@ -46,5 +47,5 @@ interface TaskLockInterface
      *
      * @return array<string, TaskModel> map keyed by task id
      */
-    public function lockForKeyShareByIds(array $ids): array;
+    public function lockForKeyShareByIds(array $ids, string $accountId): array;
 }

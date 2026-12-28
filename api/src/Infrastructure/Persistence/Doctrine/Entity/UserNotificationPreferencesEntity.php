@@ -12,21 +12,24 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-#[ORM\UniqueConstraint(name: self::UNIQ_USER_ID, columns: [self::COLUMN_USER_ID])]
+#[ORM\UniqueConstraint(name: self::UNIQ_USER_ACCOUNT, columns: [self::COLUMN_USER_ID, self::COLUMN_ACCOUNT_ID])]
+#[ORM\Index(name: 'IDX_USER_NOTIFICATION_PREFERENCES_ACCOUNT', columns: [self::COLUMN_ACCOUNT_ID, self::COLUMN_ID])]
 class UserNotificationPreferencesEntity
 {
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
     public const FIELD_USER = 'user';
     public const FIELD_USER_ID = 'userId';
+    public const FIELD_ACCOUNT_ID = 'accountId';
     public const FIELD_PREFERENCES = 'preferences';
     public const FIELD_CREATED_AT = 'createdAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
 
     public const TABLE = 'user_notification_preferences';
-    public const UNIQ_USER_ID = 'UNIQ_USER_NOTIFICATION_PREFERENCES_USER_ID';
+    public const UNIQ_USER_ACCOUNT = 'UNIQ_USER_NOTIFICATION_PREFERENCES_USER_ACCOUNT';
     public const COLUMN_ID = 'id';
     public const COLUMN_USER_ID = 'user_id';
+    public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_PREFERENCES = 'preferences';
     public const COLUMN_CREATED_AT = 'created_at';
     public const COLUMN_UPDATED_AT = 'updated_at';
@@ -42,6 +45,9 @@ class UserNotificationPreferencesEntity
     /** Read-only mirror of user_id — hydrates without joining users. */
     #[ORM\Column(name: self::COLUMN_USER_ID, type: 'uuid', insertable: false, updatable: false)]
     private Uuid $userId;
+
+    #[ORM\Column(name: self::COLUMN_ACCOUNT_ID, type: 'uuid')]
+    private Uuid $accountId;
 
     /**
      * Empty map is stored as a JSON object `{}` (stdClass); Doctrine decodes
@@ -91,6 +97,18 @@ class UserNotificationPreferencesEntity
     public function getUserId(): Uuid
     {
         return $this->userId;
+    }
+
+    public function getAccountId(): Uuid
+    {
+        return $this->accountId;
+    }
+
+    public function setAccountId(Uuid $accountId): self
+    {
+        $this->accountId = $accountId;
+
+        return $this;
     }
 
     public function getPreferences(): mixed

@@ -12,31 +12,25 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Exception\InvalidArgumentException as InvalidUidException;
 use Throwable;
 
-/**
- * Renders an uncaught exception of an API request in the application error envelope.
- *
- * The status comes from the failure role of a coded exception: `400` for a request
- * that cannot be parsed, `422` for a parsed request that violates a rule, `404`/`403`/
- * `409`/`401` for domain refusals. Anything else is a server error (masked outside
- * debug). Authentication failures (JWT) are rendered by the security layer itself.
- */
 final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private bool $debug,
+        private TokenStorageInterface $tokenStorage,
     ) {
     }
 
     public static function getSubscribedEvents(): array
     {
         return [
-            // After the security listener (priority 1), before the error page (-128).
             KernelEvents::EXCEPTION => ['onException', -1],
         ];
     }
@@ -61,6 +55,10 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
 
     private function status(Throwable $throwable): int
     {
+        if ($this->isAccountContextRequired($throwable)) {
+            return Response::HTTP_FORBIDDEN;
+        }
+
         if ($throwable instanceof HttpExceptionInterface) {
             return $throwable->getStatusCode();
         }
@@ -81,9 +79,6 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
             };
         }
 
-        // The path identifier matches the route format but does not parse as a UUID.
-        // Symfony Uid throws while the value is used inside the use case; the contract
-        // treats it as a validation error (`422`), not as a malformed request (`400`).
         if ($throwable instanceof InvalidUidException) {
             return Response::HTTP_UNPROCESSABLE_ENTITY;
         }
@@ -94,13 +89,41 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
     /** @return array<string, string> */
     private function body(Throwable $throwable, int $status): array
     {
-        if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR && !$this->debug) {
+        if ($this->isAccountContextRequired($throwable)) {
             return (new ErrorResponseModel(
-                error: 'Internal server error.',
-                codeId: ErrorCodeEnum::ValidationError,
+                error: 'Account context is required.',
+                codeId: ErrorCodeEnum::AccountRequired,
             ))->toArray();
         }
 
+        if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR && !$this->debug) {
+            return new ErrorResponseModel(
+                error: 'Internal server error.',
+                codeId: ErrorCodeEnum::ValidationError,
+            )->toArray();
+        }
+
         return ErrorResponseModel::fromThrowable($throwable)->toArray();
+    }
+
+    private function isAccountContextRequired(Throwable $throwable): bool
+    {
+        $isAccessDenied = $throwable instanceof AccessDeniedException
+            || ($throwable instanceof AccessDeniedHttpException
+                && ($throwable->getPrevious() instanceof AccessDeniedException || $throwable->getStatusCode() === 403));
+
+        if (!$isAccessDenied) {
+            return false;
+        }
+
+        $token = $this->tokenStorage->getToken();
+
+        if ($token === null) {
+            return false;
+        }
+
+        $roles = $token->getRoleNames();
+
+        return in_array('ROLE_USER', $roles, true) && !in_array('ROLE_ACCOUNT', $roles, true);
     }
 }

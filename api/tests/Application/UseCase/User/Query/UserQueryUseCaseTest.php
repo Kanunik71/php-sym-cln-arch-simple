@@ -22,37 +22,55 @@ final class UserQueryUseCaseTest extends DatabaseTestCase
             lname: 'User',
             city: 'Paris',
         );
+        $accountId = $this->bed->createOwnedAccount($user);
 
         $getUser = $this->bed->get(UserQueryUseCase::class);
 
-        $result = $getUser->execute(userId: $user->getId());
+        $result = $getUser->execute(userId: $user->getId(), accountId: $accountId);
 
         $this->assertUserModelMatches($user, $result);
     }
 
     public function testReturnsAnotherUser(): void
     {
-        $this->bed->createUser(email: 'demo@example.com');
+        $owner = $this->bed->createUser(email: 'demo@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner);
         $otherUser = $this->bed->createUser(
             email: 'other@example.com',
             fname: 'Other',
             lname: 'User',
         );
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
 
         $getUser = $this->bed->get(UserQueryUseCase::class);
 
-        $result = $getUser->execute(userId: $otherUser->getId());
+        $result = $getUser->execute(userId: $otherUser->getId(), accountId: $accountId);
 
         $this->assertSame($otherUser->getEmail()->toString(), $result->email);
         $this->assertUserModelMatches($otherUser, $result);
     }
 
-    public function testThrowsWhenUserNotFound(): void
+    public function testThrowsWhenUserOutsideCurrentAccount(): void
     {
+        $owner = $this->bed->createUser(email: 'demo@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner);
+        $outsider = $this->bed->createUser(email: 'outsider@example.com');
+
         $getUser = $this->bed->get(UserQueryUseCase::class);
 
         $this->expectException(UserNotFoundException::class);
 
-        $getUser->execute(userId: UidUtils::nil());
+        $getUser->execute(userId: $outsider->getId(), accountId: $accountId);
+    }
+
+    public function testThrowsWhenUserNotFound(): void
+    {
+        $owner = $this->bed->createUser(email: 'demo@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner);
+        $getUser = $this->bed->get(UserQueryUseCase::class);
+
+        $this->expectException(UserNotFoundException::class);
+
+        $getUser->execute(userId: UidUtils::nil(), accountId: $accountId);
     }
 }

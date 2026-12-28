@@ -15,11 +15,14 @@ final readonly class UserListQueryUseCase
     ) {
     }
 
-    public function execute(PaginationModel $pagination): UserPageModel
+    public function execute(PaginationModel $pagination, string $accountId): UserPageModel
     {
-        return $this->searchUsers->execute(new UserSearchModel(
-            pagination: $pagination,
-            criteria: [],
-        ));
+        return $this->searchUsers->execute(
+            new UserSearchModel(
+                pagination: $pagination,
+                criteria: [],
+            ),
+            $accountId,
+        );
     }
 }

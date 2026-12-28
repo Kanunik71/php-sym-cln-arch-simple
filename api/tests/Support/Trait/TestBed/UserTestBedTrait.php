@@ -6,6 +6,7 @@ namespace App\Tests\Support\Trait\TestBed;
 
 use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Model\User\UserModel;
+use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\ValueObject\Common\EmailVo;
@@ -19,6 +20,11 @@ trait UserTestBedTrait
     public function userRepository(): UserRepositoryInterface
     {
         return $this->users;
+    }
+
+    public function refreshTokenRepository(): RefreshTokenRepositoryInterface
+    {
+        return $this->refreshTokens;
     }
 
     public function notificationPreferenceRepository(): NotificationPreferenceRepositoryInterface
@@ -36,6 +42,7 @@ trait UserTestBedTrait
         ?string $passwordHash = null,
         ?DateTimeImmutable $createdAt = null,
         ?string $phone = null,
+        ?string $lastAccountId = null,
     ): UserModel {
         $now = $createdAt ?? new DateTimeImmutable();
         $user = new UserModel(
@@ -48,15 +55,23 @@ trait UserTestBedTrait
             updatedAt: $now,
             city: $city,
             phone: $phone !== null ? new PhoneVo($phone) : null,
+            lastAccountId: $lastAccountId,
         );
 
-        $saved = $this->run(fn (): UserModel => $this->users->save($user));
+        return $this->run(fn (): UserModel => $this->users->save($user));
+    }
 
+    public function createOwnedAccount(UserModel $user, string $name = 'Account'): string
+    {
+        $accountId = $this->createAccountFor($user->id, $name);
         $this->run(fn (): NotificationPreferencesModel => $this->notificationPreferences->save(
-            NotificationPreferencesModel::default($saved->getId()),
+            NotificationPreferencesModel::default($user->id, $accountId),
         ));
+        $this->run(function () use ($user, $accountId): void {
+            $this->users->updateLastAccountId($user->id, $accountId);
+        });
 
-        return $saved;
+        return $accountId;
     }
 
     public function findUserByEmail(string $email): ?UserModel
@@ -69,8 +84,8 @@ trait UserTestBedTrait
         return $this->users->findById($id);
     }
 
-    public function findNotificationPreferences(string $ownerId): ?NotificationPreferencesModel
+    public function findNotificationPreferences(string $ownerId, string $accountId): ?NotificationPreferencesModel
     {
-        return $this->notificationPreferences->findByOwnerId($ownerId);
+        return $this->notificationPreferences->findByOwnerId($ownerId, $accountId);
     }
 }

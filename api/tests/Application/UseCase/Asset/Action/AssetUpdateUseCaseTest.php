@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Application\UseCase\Asset\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
+use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\FailureRoleEnum;
+use App\Application\Exception\File\FileAlreadyAttachedException;
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
@@ -26,8 +30,9 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
     public function testUpdatesAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $user->getId(), 'Laptop', 999.99);
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $user->getId(), 'Laptop', 999.99);
 
         $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
 
@@ -35,13 +40,14 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)),
             userId: $user->getId(),
             assetId: $asset->id,
+            accountId: $accountId,
         );
 
         $this->assertSame('Desktop', $result->name);
         $this->assertSame(1299.99, $result->price);
 
         $this->bed->clear();
-        $persisted = $this->bed->findAssetById($asset->id);
+        $persisted = $this->bed->findAssetById($asset->id, $accountId);
         $this->assertNotNull($persisted);
         $this->assertAssetModelMatches($persisted, $result, [$task->getId()]);
     }
@@ -49,15 +55,17 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
     public function testKeepsImageSharedWithAnotherAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $createAsset = $this->bed->get(AssetCreateUseCase::class);
-        $first = $this->createAssetWithImage($createAsset, $user->getId(), 'Laptop', $file->id);
-        $second = $this->createAssetWithImage($createAsset, $user->getId(), 'Phone', $file->id);
+        $first = $this->createAssetWithImage($createAsset, $accountId, $user->getId(), 'Laptop', $file->id);
+        $second = $this->createAssetWithImage($createAsset, $accountId, $user->getId(), 'Phone', $file->id);
 
         $this->bed->get(AssetUpdateUseCase::class)->execute(
             new AssetUpdateModel(name: $first->name, price: new MoneyVo($first->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $first->id,
+            accountId: $accountId,
         );
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
@@ -67,24 +75,27 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($first->id));
     }
 
-    public function testDeletesImageWhenNoOtherAggregateReferencesIt(): void
+    public function testSoftDeletesImageWhenNoOtherAggregateReferencesIt(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $createAsset = $this->bed->get(AssetCreateUseCase::class);
-        $first = $this->createAssetWithImage($createAsset, $user->getId(), 'Laptop', $file->id);
-        $second = $this->createAssetWithImage($createAsset, $user->getId(), 'Phone', $file->id);
+        $first = $this->createAssetWithImage($createAsset, $accountId, $user->getId(), 'Laptop', $file->id);
+        $second = $this->createAssetWithImage($createAsset, $accountId, $user->getId(), 'Phone', $file->id);
         $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
 
         $updateAsset->execute(
             new AssetUpdateModel(name: $first->name, price: new MoneyVo($first->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $first->id,
+            accountId: $accountId,
         );
         $updateAsset->execute(
             new AssetUpdateModel(name: $second->name, price: new MoneyVo($second->price), imageFileIds: []),
             userId: $user->getId(),
             assetId: $second->id,
+            accountId: $accountId,
         );
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
@@ -93,71 +104,58 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
 
         $storage = $this->bed->get(FileStorageInterface::class);
         $storageKey = FileModel::storageKey($file->id);
-        self::assertTrue($storage->exists($storageKey));
+        self::assertTrue($storage->exists($storageKey), 'Soft delete keeps the object until retention purge.');
 
         $this->bed->relayOutbox();
-        self::assertFalse($storage->exists($storageKey));
+        self::assertTrue($storage->exists($storageKey));
     }
 
-    public function testKeepsImageReferencedByUserAvatar(): void
+    public function testRejectsAvatarFileAttachedToAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->createAssetWithImage(
             $this->bed->get(AssetCreateUseCase::class),
+            $accountId,
             $user->getId(),
             'Laptop',
             $file->id,
         );
         $updateUser = $this->bed->get(UserUpdateUseCase::class);
 
-        $updateUser->execute(
-            new UserUpdateModel(
-                fname: $user->getFname(),
-                lname: $user->getLname(),
-                avatarFileId: $file->id,
-            ),
-            userId: $user->getId(),
-            currentUserId: $user->getId(),
-        );
-
-        $this->bed->get(AssetUpdateUseCase::class)->execute(
-            new AssetUpdateModel(name: $asset->name, price: new MoneyVo($asset->price), imageFileIds: []),
-            userId: $user->getId(),
-            assetId: $asset->id,
-        );
-        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
-
-        $this->bed->clear();
-        self::assertNotNull($this->bed->findFileById($file->id));
-
-        $updateUser->execute(
-            new UserUpdateModel(
-                fname: $user->getFname(),
-                lname: $user->getLname(),
-                avatarFileId: null,
-            ),
-            userId: $user->getId(),
-            currentUserId: $user->getId(),
-        );
-        $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
+        try {
+            $updateUser->execute(
+                new UserUpdateModel(
+                    fname: $user->getFname(),
+                    lname: $user->getLname(),
+                    avatarFileId: $file->id,
+                ),
+                userId: $user->getId(),
+                currentUserId: $user->getId(),
+                accountId: $accountId,
+            );
+            self::fail('File attached to an asset must not become an avatar.');
+        } catch (FileAlreadyAttachedException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
+        }
 
         $this->bed->clear();
-        self::assertNull($this->bed->findFileById($file->id));
-
-        $storage = $this->bed->get(FileStorageInterface::class);
-        $storageKey = FileModel::storageKey($file->id);
-        $this->bed->relayOutbox();
-        self::assertFalse($storage->exists($storageKey));
+        $persisted = $this->bed->findFileById($file->id);
+        self::assertNotNull($persisted);
+        self::assertSame($accountId, $persisted->accountId);
+        self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
     }
 
     public function testReturnsNewMainImageAndKeepsRequestedImageOrder(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
-        $third = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $third = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             name: 'Laptop',
             imageFileIds: [$first->id, $second->id],
@@ -172,6 +170,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             assetId: $asset->id,
+            accountId: $accountId,
         );
 
         self::assertNotNull($swapped->mainImage);
@@ -186,6 +185,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             assetId: $asset->id,
+            accountId: $accountId,
         );
 
         self::assertNotNull($withNewMain->mainImage);
@@ -193,14 +193,76 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         self::assertSame([$third->id, $second->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
-        $detail = $this->bed->assetRepository()->findDetail($asset->id);
+        $detail = $this->bed->assetRepository()->findDetail($asset->id, $accountId);
         self::assertNotNull($detail);
         self::assertSame($third->id, $detail->images[0]->id);
         self::assertSame($second->id, $detail->images[1]->id);
     }
 
+    public function testRejectsForeignAccountFileOnUpdate(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $user->getId(), name: 'Laptop');
+        $foreignFile = $this->bed->uploadTmpImage($otherAccountId, $user->getId());
+
+        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
+
+        try {
+            $updateAsset->execute(
+                new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(100.0), imageFileIds: [$foreignFile->id]),
+                userId: $user->getId(),
+                assetId: $asset->id,
+                accountId: $accountId,
+            );
+            self::fail('File from another account must be rejected.');
+        } catch (FileNotFoundException) {
+            // expected
+        }
+
+        self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+    }
+
+    public function testRejectsGlobalAvatarFileOnUpdate(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $user->getId(), name: 'Laptop');
+        $globalFile = $this->bed->uploadGlobalTmpImage($user->getId());
+
+        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
+
+        $this->expectException(FileNotFoundException::class);
+
+        $updateAsset->execute(
+            new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(100.0), imageFileIds: [$globalFile->id]),
+            userId: $user->getId(),
+            assetId: $asset->id,
+            accountId: $accountId,
+        );
+    }
+
+    public function testDoesNotFindAssetFromAnotherAccount(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $asset = $this->bed->createAsset(accountId: $otherAccountId, ownerId: $user->getId(), name: 'Laptop');
+
+        $this->expectException(AssetNotFoundException::class);
+
+        $this->bed->get(AssetUpdateUseCase::class)->execute(
+            new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(100.0)),
+            userId: $user->getId(),
+            assetId: $asset->id,
+            accountId: $accountId,
+        );
+    }
+
     private function createAssetWithImage(
         AssetCreateUseCase $createAsset,
+        string $accountId,
         string $userId,
         string $name,
         string $fileId,
@@ -213,6 +275,7 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
                 imageFileIds: [$fileId],
             ),
             userId: $userId,
+            accountId: $accountId,
         );
     }
 }

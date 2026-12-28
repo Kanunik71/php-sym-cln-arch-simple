@@ -22,13 +22,18 @@ final class UserListQueryUseCaseTest extends DatabaseTestCase
             lname: 'User',
             city: 'Moscow',
         );
+        $accountId = $this->bed->createOwnedAccount($firstUser);
         $secondUser = $this->bed->createUser(
             email: 'demo@example.com',
             fname: 'Demo',
             lname: 'User',
         );
+        $this->bed->addAccountMember($accountId, $secondUser->getId());
 
-        $page = $this->bed->get(UserListQueryUseCase::class)->execute(new PaginationModel(page: 1, perPage: 20));
+        $page = $this->bed->get(UserListQueryUseCase::class)->execute(
+            new PaginationModel(page: 1, perPage: 20),
+            $accountId,
+        );
 
         $users = $page->items;
 
@@ -46,18 +51,38 @@ final class UserListQueryUseCaseTest extends DatabaseTestCase
         $this->assertUserModelMatches($secondUser, $byId[$secondUser->getId()]);
     }
 
+    public function testExcludesUsersOutsideCurrentAccount(): void
+    {
+        $member = $this->bed->createUser(email: 'member@example.com');
+        $accountId = $this->bed->createOwnedAccount($member);
+        $this->bed->createUser(email: 'outsider@example.com');
+
+        $page = $this->bed->get(UserListQueryUseCase::class)->execute(
+            new PaginationModel(page: 1, perPage: 20),
+            $accountId,
+        );
+
+        $this->assertSame(1, $page->total);
+        $this->assertSame('member@example.com', $page->items[0]->email);
+    }
+
     public function testPaginatesByCreatedAtDesc(): void
     {
-        $this->bed->createUser(
+        $owner = $this->bed->createUser(
             email: 'older@example.com',
             createdAt: new DateTimeImmutable('2023-01-01T00:00:00+00:00'),
         );
-        $this->bed->createUser(
+        $accountId = $this->bed->createOwnedAccount($owner);
+        $newer = $this->bed->createUser(
             email: 'newer@example.com',
             createdAt: new DateTimeImmutable('2025-01-01T00:00:00+00:00'),
         );
+        $this->bed->addAccountMember($accountId, $newer->getId());
 
-        $page = $this->bed->get(UserListQueryUseCase::class)->execute(new PaginationModel(page: 1, perPage: 1));
+        $page = $this->bed->get(UserListQueryUseCase::class)->execute(
+            new PaginationModel(page: 1, perPage: 1),
+            $accountId,
+        );
 
         $this->assertSame(2, $page->total);
         $this->assertSame(1, $page->page);

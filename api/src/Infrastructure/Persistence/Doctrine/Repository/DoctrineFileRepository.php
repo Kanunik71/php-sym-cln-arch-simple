@@ -9,6 +9,8 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\FileMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\File\FileEntityFetcher;
@@ -45,18 +47,16 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
         return $this->fileMapper->toModel($entity);
     }
 
+    public function update(FileModel $file): FileModel
+    {
+        return $this->save($file);
+    }
+
     public function findById(string $id): ?FileModel
     {
         $entity = $this->fileEntityFetcher->findById($id);
 
         return $entity !== null ? $this->fileMapper->toModel($entity) : null;
-    }
-
-    public function listByIds(array $ids): array
-    {
-        $ids = ArrayUtils::uniquePreservingOrder($ids);
-
-        return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByIds($ids));
     }
 
     public function lockForUpdateByIds(array $ids): array
@@ -78,12 +78,13 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
         [$placeholders, $idParams, $idTypes] = DoctrineUuidUtils::expandInList($fileIds, $platform, 'fileId');
 
         $sql = strtr(
-            'UPDATE {table} SET {status} = :permanent, {updated_at} = :now WHERE {id} IN ({placeholders}) AND {status} = :temporary',
+            'UPDATE {table} SET {status} = :permanent, {updated_at} = :now WHERE {id} IN ({placeholders}) AND {status} = :temporary AND {deleted_at} IS NULL',
             [
                 '{table}' => FileEntity::TABLE,
                 '{status}' => FileEntity::COLUMN_STATUS,
                 '{updated_at}' => FileEntity::COLUMN_UPDATED_AT,
                 '{id}' => FileEntity::COLUMN_ID,
+                '{deleted_at}' => FileEntity::COLUMN_DELETED_AT,
                 '{placeholders}' => implode(', ', $placeholders),
             ],
         );
@@ -116,6 +117,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
                     FROM {table}
                     WHERE {status} = :status
                       AND {updated_at} < :updatedBefore
+                      AND {deleted_at} IS NULL
                     ORDER BY {updated_at}, {id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -130,6 +132,7 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
                 '{status}' => FileEntity::COLUMN_STATUS,
                 '{updated_at}' => FileEntity::COLUMN_UPDATED_AT,
                 '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
+                '{deleted_at}' => FileEntity::COLUMN_DELETED_AT,
             ],
         );
 
@@ -208,50 +211,65 @@ final readonly class DoctrineFileRepository implements FileRepositoryInterface, 
         return false;
     }
 
-    public function listByOwnerId(string $ownerId): array
-    {
-        return $this->fileMapper->toModelArray($this->fileEntityFetcher->listByOwnerId($ownerId));
-    }
-
-    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array
+    public function isAttachedToAsset(string $fileId): bool
     {
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
         $sql = strtr(
-            'SELECT {id} FROM {table} WHERE {owner_id} = :ownerId AND {id} > :cursor ORDER BY {id} ASC LIMIT :limit',
+            <<<'SQL'
+                SELECT 1
+                FROM {asset_file} af
+                INNER JOIN {assets} a ON a.{asset_pk} = af.{asset_id}
+                WHERE af.{file_id} = :fileId
+                  AND a.{deleted_at} IS NULL
+                LIMIT 1
+                SQL,
             [
-                '{id}' => FileEntity::COLUMN_ID,
-                '{table}' => FileEntity::TABLE,
-                '{owner_id}' => FileEntity::COLUMN_OWNER_ID,
+                '{asset_file}' => AssetFileEntity::TABLE,
+                '{asset_pk}' => AssetEntity::COLUMN_ID,
+                '{assets}' => AssetEntity::TABLE,
+                '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                '{deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
             ],
         );
 
-        $ids = $connection->fetchFirstColumn(
+        $exists = $connection->fetchOne(
             $sql,
-            [
-                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
-                'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
-                'limit' => $limit,
-            ],
-            [
-                'ownerId' => DoctrineUuidUtils::bindingType(),
-                'cursor' => DoctrineUuidUtils::bindingType(),
-                'limit' => ParameterType::INTEGER,
-            ],
+            ['fileId' => DoctrineUuidUtils::toDatabaseValue($fileId, $platform)],
+            ['fileId' => DoctrineUuidUtils::bindingType()],
         );
 
-        return DoctrineUuidUtils::binaryToStringArray($ids, $platform);
+        return $exists !== false && $exists !== null;
     }
 
     public function delete(FileModel $file): void
     {
-        $entity = $this->fileEntityFetcher->findById($file->id);
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
 
-        if ($entity === null) {
-            return;
-        }
+        $sql = strtr(
+            'UPDATE {table} SET {deleted_at} = :deletedAt WHERE {id} = :id AND {deleted_at} IS NULL',
+            [
+                '{table}' => FileEntity::TABLE,
+                '{id}' => FileEntity::COLUMN_ID,
+                '{deleted_at}' => FileEntity::COLUMN_DELETED_AT,
+            ],
+        );
 
-        $this->entityManager->remove($entity);
+        $connection->executeStatement(
+            $sql,
+            [
+                'deletedAt' => new DateTimeImmutable(),
+                'id' => DoctrineUuidUtils::toDatabaseValue($file->id, $platform),
+            ],
+            [
+                'deletedAt' => Types::DATETIME_IMMUTABLE,
+                'id' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
+
+        $this->identityMap->forget(FileEntity::class, $file->id);
     }
 }

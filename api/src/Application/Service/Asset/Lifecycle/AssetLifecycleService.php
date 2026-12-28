@@ -20,7 +20,7 @@ final readonly class AssetLifecycleService
     }
 
     /**
-     * Deletes a batch of assets together with their image/task links and queues
+     * Soft-deletes a batch of assets together with their image/task links and queues
      * detached image files for orphan cleanup in the outbox.
      *
      * @param list<string> $assetIds

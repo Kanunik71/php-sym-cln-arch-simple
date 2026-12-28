@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Security;
 
+use App\Application\Port\Security\AccountAwareUserInterface;
 use LogicException;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-final readonly class SecurityUser implements UserInterface, PasswordAuthenticatedUserInterface
+final readonly class SecurityUser implements UserInterface, PasswordAuthenticatedUserInterface, AccountAwareUserInterface
 {
     public function __construct(
         private string $id,
         private string $email,
+        private ?string $accountId = null,
         private string $passwordHash = '',
     ) {
     }
@@ -25,6 +27,11 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
     public function getEmail(): string
     {
         return $this->email;
+    }
+
+    public function getAccountId(): ?string
+    {
+        return $this->accountId;
     }
 
     /** @return non-empty-string */
@@ -44,6 +51,10 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
 
     public function getRoles(): array
     {
+        if ($this->accountId !== null && $this->accountId !== '') {
+            return ['ROLE_USER', 'ROLE_ACCOUNT'];
+        }
+
         return ['ROLE_USER'];
     }
 

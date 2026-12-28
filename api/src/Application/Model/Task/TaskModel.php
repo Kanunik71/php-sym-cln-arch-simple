@@ -14,7 +14,7 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
 /**
- * Persistence model — mirrors tasks table columns (scalars only).
+ * Persistence model - mirrors tasks table columns (scalars only).
  * task_users links are passed separately to the repository on save.
  */
 final readonly class TaskModel implements IdentifiableInterface
@@ -32,6 +32,7 @@ final readonly class TaskModel implements IdentifiableInterface
 
     public function __construct(
         public string $id,
+        public string $accountId,
         public string $ownerId,
         string $name,
         ?string $parentId,
@@ -56,6 +57,7 @@ final readonly class TaskModel implements IdentifiableInterface
     }
 
     public static function create(
+        string $accountId,
         string $name,
         string $ownerId,
         ?int $estimateTime = null,
@@ -65,6 +67,7 @@ final readonly class TaskModel implements IdentifiableInterface
 
         return new self(
             id: UidUtils::generateString(),
+            accountId: $accountId,
             ownerId: $ownerId,
             name: $name,
             parentId: $parentId,
@@ -81,6 +84,7 @@ final readonly class TaskModel implements IdentifiableInterface
 
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             ownerId: $this->ownerId,
             name: $this->name,
             parentId: $this->parentId,
@@ -100,6 +104,7 @@ final readonly class TaskModel implements IdentifiableInterface
 
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             ownerId: $this->ownerId,
             name: $this->name,
             parentId: $this->parentId,
@@ -119,6 +124,7 @@ final readonly class TaskModel implements IdentifiableInterface
 
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             ownerId: $this->ownerId,
             name: $this->name,
             parentId: $this->parentId,

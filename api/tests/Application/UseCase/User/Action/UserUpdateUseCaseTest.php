@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\User\Action;
 
+use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Event\User\UserUpdatedEvent;
+use App\Application\Exception\File\FileAlreadyAttachedException;
+use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\File\FileModel;
@@ -46,6 +49,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             lname: 'Doe',
             city: 'Paris',
         );
+        $accountId = $this->bed->createOwnedAccount($user);
 
         $update = new UserUpdateModel(
             fname: 'Jane',
@@ -61,6 +65,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             $update,
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($update->fname, $result->fname);
@@ -78,7 +83,8 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
 
         $this->assertDispatched(
             UserUpdatedEvent::class,
-            predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId(),
+            predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId()
+                && $event->accountId === $accountId,
         );
     }
 
@@ -90,6 +96,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             lname: 'Doe',
             city: 'Paris',
         );
+        $accountId = $this->bed->createOwnedAccount($user);
 
         $update = new UserUpdateModel(
             fname: null,
@@ -104,6 +111,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             $update,
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertNull($result->fname);
@@ -113,9 +121,10 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
 
     public function testReplacingAvatarDeletesOldFile(): void
     {
-        $user = $this->bed->seedDefaultUser();
-        $oldFile = $this->bed->uploadTmpImage($user->getId());
-        $newFile = $this->bed->uploadTmpImage($user->getId());
+        $user = $this->bed->createUser(email: 'avatar@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
+        $oldFile = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $newFile = $this->bed->uploadTmpImage($accountId, $user->getId());
         $updateUser = $this->bed->get(UserUpdateUseCase::class);
 
         $updateUser->execute(
@@ -126,6 +135,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
         $updateUser->execute(
             new UserUpdateModel(
@@ -135,22 +145,26 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($oldFile->id);
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($oldFile->id));
-        self::assertNotNull($this->bed->findFileById($newFile->id));
+        $storedNew = $this->bed->findFileById($newFile->id);
+        self::assertNotNull($storedNew);
+        self::assertNull($storedNew->accountId);
 
         $storage = $this->bed->get(FileStorageInterface::class);
         $this->bed->relayOutbox();
-        self::assertFalse($storage->exists(FileModel::storageKey($oldFile->id)));
+        self::assertTrue($storage->exists(FileModel::storageKey($oldFile->id)));
         self::assertTrue($storage->exists(FileModel::storageKey($newFile->id)));
     }
 
     public function testUpdatesPassword(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
 
         $updateUser = $this->bed->get(UserUpdateUseCase::class);
 
@@ -163,6 +177,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
 
         $loginUser = $this->bed->get(UserLoginUseCase::class);
@@ -172,14 +187,18 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         ));
 
         $this->assertNotSame('', $loginResult->token);
+        $this->assertSame($accountId, $loginResult->accountId);
     }
 
     public function testPasswordChangeRollsBackWhenFlushFails(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
         $userId = $user->getId();
         $originalHash = $user->getPasswordHash();
-        $created = $this->bed->run(fn () => $this->bed->get(RefreshTokenService::class)->create($userId));
+        $created = $this->bed->run(
+            fn () => $this->bed->get(RefreshTokenService::class)->create($userId, $accountId),
+        );
 
         $entityManager = $this->bed->get(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(Events::postFlush, new class($userId) {
@@ -209,6 +228,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
                 ),
                 userId: $userId,
                 currentUserId: $userId,
+                accountId: $accountId,
             );
             $this->fail('Password change must fail so the transaction can roll back.');
         } catch (RuntimeException $exception) {
@@ -227,6 +247,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             new UserRefreshModel(refreshToken: $created->token),
         );
         $this->assertNotSame('', $refreshed->token);
+        $this->assertSame($accountId, $refreshed->accountId);
     }
 
     public function testThrowsWhenUserNotFound(): void
@@ -245,6 +266,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: UidUtils::nil(),
             currentUserId: UidUtils::nil(),
+            accountId: UidUtils::generateString(),
         );
     }
 
@@ -265,6 +287,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $other->getId(),
+            accountId: UidUtils::generateString(),
         );
     }
 
@@ -278,16 +301,22 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             new UserUpdateModel(fname: 'Jane', lname: null),
             userId: UidUtils::nil(),
             currentUserId: UidUtils::generateString(),
+            accountId: UidUtils::generateString(),
         );
     }
 
     public function testThrowsWhenUpdatingSoftDeletedUser(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
         $userId = $user->getId();
         $updateUser = $this->bed->get(UserUpdateUseCase::class);
 
-        $this->bed->get(UserDeleteUseCase::class)->execute(userId: $userId, currentUserId: $userId);
+        $this->bed->get(UserDeleteUseCase::class)->execute(
+            userId: $userId,
+            currentUserId: $userId,
+            accountId: $accountId,
+        );
 
         $this->expectException(UserNotFoundException::class);
 
@@ -299,12 +328,14 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $userId,
             currentUserId: $userId,
+            accountId: $accountId,
         );
     }
 
     public function testKeepsEmailUnchanged(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
 
         $result = $this->bed->get(UserUpdateUseCase::class)->execute(
             new UserUpdateModel(
@@ -314,6 +345,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             ),
             userId: $user->getId(),
             currentUserId: $user->getId(),
+            accountId: $accountId,
         );
 
         self::assertSame('john@example.com', $result->email);
@@ -322,5 +354,112 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         $persisted = $this->bed->findUserById($user->getId());
         self::assertNotNull($persisted);
         self::assertSame('john@example.com', $persisted->getEmail()->toString());
+    }
+
+    public function testAvatarBecomesGlobalFile(): void
+    {
+        $user = $this->bed->createUser(email: 'avatar-global@example.com');
+        $accountId = $this->bed->createOwnedAccount($user, 'A');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+
+        $result = $this->bed->get(UserUpdateUseCase::class)->execute(
+            new UserUpdateModel(
+                fname: $user->getFname(),
+                lname: $user->getLname(),
+                avatarFileId: $file->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
+
+        self::assertSame($file->id, $result->avatar?->id);
+        $this->bed->clear();
+        $storedUser = $this->bed->findUserById($user->getId());
+        self::assertSame($file->id, $storedUser?->avatarFileId);
+        $storedFile = $this->bed->findFileById($file->id);
+        self::assertNotNull($storedFile);
+        self::assertNull($storedFile->accountId);
+        self::assertSame(FileStatusEnum::Permanent, $storedFile->status);
+    }
+
+    public function testRejectsAvatarFromFileAttachedToAsset(): void
+    {
+        $user = $this->bed->createUser(email: 'avatar-attached@example.com');
+        $accountId = $this->bed->createOwnedAccount($user, 'A');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Attached asset',
+            imageFileIds: [$file->id],
+        );
+
+        try {
+            $this->bed->get(UserUpdateUseCase::class)->execute(
+                new UserUpdateModel(
+                    fname: $user->getFname(),
+                    lname: $user->getLname(),
+                    avatarFileId: $file->id,
+                ),
+                userId: $user->getId(),
+                currentUserId: $user->getId(),
+                accountId: $accountId,
+            );
+            self::fail('Expected FileAlreadyAttachedException.');
+        } catch (FileAlreadyAttachedException) {
+        }
+
+        $this->bed->clear();
+        self::assertNull($this->bed->findUserById($user->getId())?->avatarFileId);
+        $storedFile = $this->bed->findFileById($file->id);
+        self::assertNotNull($storedFile);
+        self::assertSame($accountId, $storedFile->accountId);
+        self::assertSame(FileStatusEnum::Temporary, $storedFile->status);
+    }
+
+    public function testRejectsAvatarFromAnotherAccount(): void
+    {
+        $user = $this->bed->createUser(email: 'avatar-other-account@example.com');
+        $accountA = $this->bed->createOwnedAccount($user, 'A');
+        $accountB = $this->bed->createAccountFor($user->getId(), 'B');
+        $file = $this->bed->uploadTmpImage($accountB, $user->getId());
+
+        $this->expectException(FileNotFoundException::class);
+
+        $this->bed->get(UserUpdateUseCase::class)->execute(
+            new UserUpdateModel(
+                fname: $user->getFname(),
+                lname: $user->getLname(),
+                avatarFileId: $file->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+            accountId: $accountA,
+        );
+    }
+
+    public function testEmitsAccountScopedUpdatedEvent(): void
+    {
+        $user = $this->bed->createUser(email: 'event-account@example.com');
+        $accountId = $this->bed->createOwnedAccount($user, 'A');
+
+        $this->bed->get(UserUpdateUseCase::class)->execute(
+            new UserUpdateModel(
+                fname: 'Updated',
+                lname: $user->getLname(),
+                avatarFileId: $user->getAvatarFileId(),
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
+        $this->bed->relayOutbox();
+
+        $this->assertDispatched(
+            UserUpdatedEvent::class,
+            predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId()
+                && $event->accountId === $accountId,
+        );
     }
 }

@@ -21,10 +21,11 @@ final readonly class UserAvatarReferenceProvider implements FileReferenceProvide
         $platform = $connection->getDatabasePlatform();
 
         $sql = strtr(
-            'SELECT 1 FROM {users} u WHERE u.{avatar_file_id} = :fileId LIMIT 1',
+            'SELECT 1 FROM {users} u WHERE u.{avatar_file_id} = :fileId AND u.{deleted_at} IS NULL LIMIT 1',
             [
                 '{users}' => UserEntity::TABLE,
                 '{avatar_file_id}' => UserEntity::COLUMN_AVATAR_FILE_ID,
+                '{deleted_at}' => UserEntity::COLUMN_DELETED_AT,
             ],
         );
 

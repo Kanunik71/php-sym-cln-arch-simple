@@ -6,6 +6,7 @@ namespace App\Application\Utils\Wire;
 
 use App\Application\Utils\Collection\EnumUtils;
 use App\Shared\Utils\ArrayUtils;
+use App\Shared\Utils\UidUtils;
 use BackedEnum;
 use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
@@ -203,7 +204,7 @@ final class InputAssertUtils
             throw new InvalidArgumentException(sprintf('Field "%s" must be a valid UUID.', $field));
         }
 
-        return $value;
+        return UidUtils::canonicalString($value);
     }
 
     /** @return list<string>|null */

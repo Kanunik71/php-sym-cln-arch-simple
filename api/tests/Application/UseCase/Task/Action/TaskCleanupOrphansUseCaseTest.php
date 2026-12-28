@@ -16,8 +16,9 @@ final class TaskCleanupOrphansUseCaseTest extends DatabaseTestCase
     public function testRemovesOrphanTaskUsersAndClearsMissingParents(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $owner->getId(), name: 'Existing task');
-        $child = $this->bed->createTask(ownerId: $owner->getId(), name: 'Child task');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createTask($accountId, $owner->getId(), 'Existing task');
+        $child = $this->bed->createTask($accountId, $owner->getId(), 'Child task');
         $missingId = UidUtils::generateString();
 
         $this->rawExec(
@@ -30,6 +31,15 @@ final class TaskCleanupOrphansUseCaseTest extends DatabaseTestCase
             ],
         );
         $this->rawExec(
+            'INSERT INTO task_users (id, task_id, user_id, status) VALUES (CAST(:id AS uuid), CAST(:taskId AS uuid), CAST(:userId AS uuid), :status)',
+            [
+                'id' => UidUtils::generateString(),
+                'taskId' => $task->getId(),
+                'userId' => UidUtils::generateString(),
+                'status' => 'Initial',
+            ],
+        );
+        $this->rawExec(
             'UPDATE tasks SET parent_id = CAST(:missing AS uuid) WHERE id = CAST(:id AS uuid)',
             ['missing' => $missingId, 'id' => $child->getId()],
         );
@@ -37,18 +47,18 @@ final class TaskCleanupOrphansUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
 
         $useCase = $this->bed->get(TaskCleanupOrphansUseCase::class);
-        self::assertSame(2, $useCase->execute());
+        self::assertSame(3, $useCase->execute());
         $this->bed->clear();
 
         self::assertSame(0, $this->rawCount(
-            'SELECT COUNT(*) FROM task_users WHERE task_id = CAST(:id AS uuid)',
+            'SELECT COUNT(*) FROM task_users WHERE task_id = CAST(:id AS uuid) OR user_id = CAST(:id AS uuid)',
             ['id' => $missingId],
         ));
 
-        $childAfter = $this->bed->findTaskById($child->getId());
+        $childAfter = $this->bed->findTaskById($child->getId(), $accountId);
         self::assertNotNull($childAfter);
         self::assertNull($childAfter->parentId);
-        self::assertNotNull($this->bed->findTaskById($task->getId()));
+        self::assertNotNull($this->bed->findTaskById($task->getId(), $accountId));
         self::assertSame(0, $useCase->execute());
     }
 }

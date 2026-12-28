@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\File\Action;
 
-use App\Application\Enum\Outbox\OutboxTypeEnum;
-use App\Application\Event\File\StoragePurgeEvent;
-use App\Application\Model\Outbox\OutboxMessageModel;
-use App\Application\Port\File\FileUploadRepositoryInterface;
-use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\TransactionManagerInterface;
-use App\Application\Service\File\Lifecycle\FileUploadPurgeKeyService;
+use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
@@ -24,9 +19,7 @@ use DateTimeImmutable;
 final readonly class FileCleanupUploadsUseCase
 {
     public function __construct(
-        private FileUploadRepositoryInterface $uploadRepository,
-        private OutboxWriterInterface $outboxRepository,
-        private FileUploadPurgeKeyService $purgeKeyService,
+        private StoragePurgeService $storagePurgeService,
         private TransactionManagerInterface $transactionManager,
         private int $completedRetentionHours = 24,
         private int $confirmingStaleSeconds = 300,
@@ -43,27 +36,12 @@ final readonly class FileCleanupUploadsUseCase
             $completedBefore = DateUtils::subHours($now, $this->completedRetentionHours);
 
             $deleted = $this->transactionManager->run(
-                function () use ($now, $staleBefore, $completedBefore): int {
-                    $items = $this->uploadRepository->deleteExpiredBatch(
-                        $now,
-                        $staleBefore,
-                        $completedBefore,
-                        $this->batchSize,
-                    );
-                    $storageKeys = $this->purgeKeyService->storageKeysFor($items);
-
-                    if ($storageKeys !== []) {
-                        $this->outboxRepository->addMessages(array_map(
-                            static fn (string $storageKey): OutboxMessageModel => new OutboxMessageModel(
-                                OutboxTypeEnum::StoragePurge,
-                                new StoragePurgeEvent(storageKey: $storageKey),
-                            ),
-                            $storageKeys,
-                        ));
-                    }
-
-                    return count($items);
-                },
+                fn (): int => $this->storagePurgeService->deleteExpiredUploads(
+                    $now,
+                    $staleBefore,
+                    $completedBefore,
+                    $this->batchSize,
+                ),
             );
 
             if ($deleted > 0) {

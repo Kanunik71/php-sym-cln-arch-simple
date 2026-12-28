@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Query\TaskGroup;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -13,9 +15,12 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Loads TaskGroupEntity root only — ownerId is a scalar column (no owner join).
+ * All regular queries are scoped to an active account and exclude soft-deleted groups.
  */
 final readonly class TaskGroupEntityFetcher
 {
+    use SoftDeleteQueryTrait;
+
     private const ALIAS = 'tg';
 
     public function __construct(
@@ -23,11 +28,11 @@ final readonly class TaskGroupEntityFetcher
     ) {
     }
 
-    public function findById(string $id): ?TaskGroupEntity
+    public function findById(string $id, string $accountId): ?TaskGroupEntity
     {
         /** @var TaskGroupEntity|null $entity */
-        $entity = $this->baseQuery()
-            ->where(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' = :id')
+        $entity = $this->baseQuery($accountId)
+            ->andWhere(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' = :id')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
@@ -40,14 +45,14 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function listByIds(array $ids): array
+    public function listByIds(array $ids, string $accountId): array
     {
         if ($ids === []) {
             return [];
         }
 
         $ids = ArrayUtils::uniquePreservingOrder($ids);
-        $qb = $this->baseQuery();
+        $qb = $this->baseQuery($accountId);
         $orX = $qb->expr()->orX();
 
         foreach ($ids as $index => $id) {
@@ -58,7 +63,7 @@ final readonly class TaskGroupEntityFetcher
 
         /** @var list<TaskGroupEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
@@ -70,16 +75,11 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function lockForUpdateByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids, string $accountId): array
     {
-        DoctrineLockUtils::lockForUpdate(
-            $this->entityManager,
-            TaskGroupEntity::TABLE,
-            TaskGroupEntity::COLUMN_ID,
-            $ids,
-        );
+        $this->lockRows($ids, $accountId, 'FOR UPDATE');
 
-        return $this->listByIds($ids);
+        return $this->listByIds($ids, $accountId);
     }
 
     /**
@@ -87,16 +87,11 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function lockForKeyShareByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids, string $accountId): array
     {
-        DoctrineLockUtils::lockForKeyShare(
-            $this->entityManager,
-            TaskGroupEntity::TABLE,
-            TaskGroupEntity::COLUMN_ID,
-            $ids,
-        );
+        $this->lockRows($ids, $accountId, 'FOR KEY SHARE');
 
-        return $this->listByIds($ids);
+        return $this->listByIds($ids, $accountId);
     }
 
     /**
@@ -111,11 +106,11 @@ final readonly class TaskGroupEntityFetcher
      *
      * @return list<TaskGroupEntity>
      */
-    public function listBatchBefore(string $beforeId, int $limit): array
+    public function listBatchBefore(string $beforeId, string $accountId, int $limit): array
     {
         /** @var list<TaskGroupEntity> $entities */
-        $entities = $this->baseQuery()
-            ->where(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' < :beforeId')
+        $entities = $this->baseQuery($accountId)
+            ->andWhere(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' < :beforeId')
             ->setParameter('beforeId', Uuid::fromString($beforeId), 'uuid')
             ->orderBy(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID, 'DESC')
             ->setMaxResults($limit)
@@ -126,30 +121,47 @@ final readonly class TaskGroupEntityFetcher
     }
 
     /**
-     * Keyset batch of task groups owned by the user, ordered by id ascending.
-     *
-     * @return list<TaskGroupEntity>
+     * @param list<string> $ids
      */
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    private function lockRows(array $ids, string $accountId, string $clause): void
     {
-        /** @var list<TaskGroupEntity> $entities */
-        $entities = $this->baseQuery()
-            ->where(self::ALIAS.'.'.TaskGroupEntity::FIELD_OWNER_ID.' = :ownerId')
-            ->andWhere(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID.' > :cursor')
-            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
-            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
-            ->orderBy(self::ALIAS.'.'.TaskGroupEntity::FIELD_ID, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+        if ($ids === []) {
+            return;
+        }
 
-        return $entities;
+        $ids = ArrayUtils::uniqueSorted($ids);
+        $connection = $this->entityManager->getConnection();
+        DoctrineLockUtils::assertTransactionActive($connection);
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($ids, $platform, 'lockId');
+        $params['lockAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['lockAccountId'] = DoctrineUuidUtils::bindingType();
+
+        $sql = strtr(
+            'SELECT {id} FROM {table} WHERE {id} IN ({placeholders}) AND {account_id} = :lockAccountId AND {deleted_at} IS NULL ORDER BY {id} {clause}',
+            [
+                '{id}' => TaskGroupEntity::COLUMN_ID,
+                '{table}' => TaskGroupEntity::TABLE,
+                '{account_id}' => TaskGroupEntity::COLUMN_ACCOUNT_ID,
+                '{deleted_at}' => TaskGroupEntity::COLUMN_DELETED_AT,
+                '{placeholders}' => implode(', ', $placeholders),
+                '{clause}' => $clause,
+            ],
+        );
+
+        $connection->fetchFirstColumn($sql, $params, $types);
     }
 
-    private function baseQuery(): QueryBuilder
+    private function baseQuery(string $accountId): QueryBuilder
     {
-        return $this->entityManager->createQueryBuilder()
-            ->select(self::ALIAS)
-            ->from(TaskGroupEntity::class, self::ALIAS);
+        return $this->applyNotDeleted(
+            $this->entityManager->createQueryBuilder()
+                ->select(self::ALIAS)
+                ->from(TaskGroupEntity::class, self::ALIAS)
+                ->andWhere(self::ALIAS.'.'.TaskGroupEntity::FIELD_ACCOUNT_ID.' = :accountId')
+                ->setParameter('accountId', Uuid::fromString($accountId), 'uuid'),
+            self::ALIAS,
+            TaskGroupEntity::FIELD_DELETED_AT,
+        );
     }
 }

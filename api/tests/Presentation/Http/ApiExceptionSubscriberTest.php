@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Presentation\Http;
 
 use App\Application\Enum\Task\TaskStatusEnum;
+use App\Application\Exception\Account\AccountMemberAlreadyExistsException;
+use App\Application\Exception\Account\AccountMemberNotFoundException;
+use App\Application\Exception\Account\AccountNotFoundException;
+use App\Application\Exception\Account\AccountOwnerCannotBeRemovedException;
+use App\Application\Exception\Account\UnauthorizedAccountAccessException;
 use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Exception\Auth\InvalidRefreshTokenException;
 use App\Application\Exception\ErrorCodeEnum;
+use App\Application\Exception\File\FileAlreadyAttachedException;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\MalformedRequestException;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
@@ -26,7 +32,11 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Exception\InvalidArgumentException as InvalidUidException;
 use Throwable;
 
@@ -194,6 +204,36 @@ final class ApiExceptionSubscriberTest extends TestCase
             Response::HTTP_CONFLICT,
             ErrorCodeEnum::InvalidTaskStatusTransition,
         ];
+        yield 'account not found' => [
+            AccountNotFoundException::forResource('id'),
+            Response::HTTP_NOT_FOUND,
+            ErrorCodeEnum::AccountNotFound,
+        ];
+        yield 'unauthorized account access' => [
+            UnauthorizedAccountAccessException::create(),
+            Response::HTTP_FORBIDDEN,
+            ErrorCodeEnum::UnauthorizedAccountAccess,
+        ];
+        yield 'account owner cannot be removed' => [
+            AccountOwnerCannotBeRemovedException::create(),
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            ErrorCodeEnum::AccountOwnerCannotBeRemoved,
+        ];
+        yield 'account member already exists' => [
+            AccountMemberAlreadyExistsException::create(),
+            Response::HTTP_CONFLICT,
+            ErrorCodeEnum::AccountMemberAlreadyExists,
+        ];
+        yield 'account member not found' => [
+            AccountMemberNotFoundException::forResource('id'),
+            Response::HTTP_NOT_FOUND,
+            ErrorCodeEnum::AccountMemberNotFound,
+        ];
+        yield 'file already attached' => [
+            FileAlreadyAttachedException::create(),
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            ErrorCodeEnum::FileAlreadyAttached,
+        ];
     }
 
     #[DataProvider('codedExceptions')]
@@ -212,9 +252,63 @@ final class ApiExceptionSubscriberTest extends TestCase
         self::assertSame($codeId->value, $this->body($response)['codeId']);
     }
 
-    private function subscriber(bool $debug = false): ApiExceptionSubscriber
+    public function testAccessDeniedWithoutAccountRoleBecomesAccountRequired(): void
     {
-        return new ApiExceptionSubscriber($debug);
+        $event = $this->exceptionEvent(
+            '/api/users',
+            new AccessDeniedHttpException('Access Denied.', new AccessDeniedException('Access Denied.')),
+        );
+
+        $this->subscriber(roles: ['ROLE_USER'])->onException($event);
+
+        $response = $event->getResponse();
+        self::assertInstanceOf(JsonResponse::class, $response);
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame([
+            'error' => 'Account context is required.',
+            'codeId' => ErrorCodeEnum::AccountRequired->value,
+        ], $this->body($response));
+    }
+
+    public function testAccessDeniedExceptionWithoutAccountRoleBecomesAccountRequired(): void
+    {
+        $event = $this->exceptionEvent('/api/tasks', new AccessDeniedException('Access Denied.'));
+
+        $this->subscriber(roles: ['ROLE_USER'])->onException($event);
+
+        $response = $event->getResponse();
+        self::assertInstanceOf(JsonResponse::class, $response);
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame(ErrorCodeEnum::AccountRequired->value, $this->body($response)['codeId']);
+    }
+
+    public function testAccessDeniedWithAccountRoleKeepsForbidden(): void
+    {
+        $event = $this->exceptionEvent(
+            '/api/users',
+            new AccessDeniedHttpException('Access Denied.', new AccessDeniedException('Access Denied.')),
+        );
+
+        $this->subscriber(roles: ['ROLE_USER', 'ROLE_ACCOUNT'])->onException($event);
+
+        $response = $event->getResponse();
+        self::assertInstanceOf(JsonResponse::class, $response);
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertSame(ErrorCodeEnum::ValidationError->value, $this->body($response)['codeId']);
+    }
+
+    /** @param list<string>|null $roles */
+    private function subscriber(bool $debug = false, ?array $roles = null): ApiExceptionSubscriber
+    {
+        $tokenStorage = $this->createMock(TokenStorageInterface::class);
+
+        if ($roles !== null) {
+            $token = $this->createMock(TokenInterface::class);
+            $token->method('getRoleNames')->willReturn($roles);
+            $tokenStorage->method('getToken')->willReturn($token);
+        }
+
+        return new ApiExceptionSubscriber($debug, $tokenStorage);
     }
 
     private function exceptionEvent(string $path, Throwable $throwable): ExceptionEvent

@@ -18,8 +18,9 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
     public function testAfterTaskPersistedOnCreateDispatchesTaskCreatedEvent(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $service = $this->bed->get(TaskLifecycleService::class);
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Learn Symfony');
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Learn Symfony');
 
         $this->bed->run(function () use ($service, $task): void {
             $service->afterTaskPersisted(task: $task, created: true);
@@ -29,6 +30,7 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
         $this->assertDispatched(
             TaskCreatedEvent::class,
             predicate: fn (TaskCreatedEvent $event): bool => $event->taskId === $task->getId()
+                && $event->accountId === $accountId
                 && $event->name === $task->getName()
                 && $event->estimateTime === $task->getEstimateTime()
                 && $event->parentId === $task->getParentId(),
@@ -38,12 +40,14 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
     public function testAfterTaskPersistedOnUpdateRequestsRecalculation(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($user->getId(), 'Active task', 60);
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createActiveTask($accountId, $user->getId(), 'Active task', 60);
         $service = $this->bed->get(TaskLifecycleService::class);
 
-        $this->assertSame(TaskStatusEnum::Active, $this->bed->findTaskById($task->getId())?->getStatus());
+        $this->assertSame(TaskStatusEnum::Active, $this->bed->findTaskById($task->getId(), $accountId)?->getStatus());
 
         $finishedTask = $this->bed->createFinishedTask(
+            accountId: $accountId,
             userId: $user->getId(),
             name: 'Active task',
             estimateTime: 60,
@@ -57,9 +61,13 @@ final class TaskLifecycleServiceTest extends DatabaseTestCase
 
         $this->assertDispatched(
             TaskGroupRecalculationByTaskRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId(),
+            predicate: fn (TaskGroupRecalculationByTaskRequestedEvent $event): bool => $event->taskId === $task->getId()
+                && $event->accountId === $accountId,
         );
 
-        $this->assertSame(TaskStatusEnum::Finished, $this->bed->findTaskById($task->getId())->getStatus());
+        $this->assertSame(
+            TaskStatusEnum::Finished,
+            $this->bed->findTaskById($task->getId(), $accountId)->getStatus(),
+        );
     }
 }

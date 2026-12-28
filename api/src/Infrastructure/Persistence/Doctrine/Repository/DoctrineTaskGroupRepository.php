@@ -15,6 +15,8 @@ use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskGroupMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\TaskGroup\TaskGroupEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
+use App\Shared\Utils\ArrayUtils;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryInterface, TaskGroupLockInterface
@@ -28,7 +30,7 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
 
     public function save(TaskGroupModel $taskGroup): TaskGroupModel
     {
-        $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id);
+        $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id, $taskGroup->accountId);
 
         $entity = $this->taskGroupMapper->toEntity($taskGroup, $entity);
         $this->entityManager->persist($entity);
@@ -36,19 +38,21 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         return $this->taskGroupMapper->toModel($entity);
     }
 
-    public function findById(string $id): ?TaskGroupModel
+    public function findById(string $id, string $accountId): ?TaskGroupModel
     {
-        $entity = $this->taskGroupEntityFetcher->findById($id);
+        $entity = $this->taskGroupEntityFetcher->findById($id, $accountId);
 
         return $entity !== null ? $this->taskGroupMapper->toModel($entity) : null;
     }
 
-    public function listBatchBefore(string $beforeId, int $limit): array
+    public function listBatchBefore(string $beforeId, string $accountId, int $limit): array
     {
-        return $this->taskGroupMapper->toModelArray($this->taskGroupEntityFetcher->listBatchBefore($beforeId, $limit));
+        return $this->taskGroupMapper->toModelArray(
+            $this->taskGroupEntityFetcher->listBatchBefore($beforeId, $accountId, $limit),
+        );
     }
 
-    public function listTaskStatusCountsByIds(array $taskGroupIds): array
+    public function listTaskStatusCountsByIds(array $taskGroupIds, string $accountId): array
     {
         if ($taskGroupIds === []) {
             return [];
@@ -59,10 +63,20 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         $joinTable = TaskGroupEntity::JOIN_TABLE_TASK;
         $groupCol = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
         $taskCol = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
+        $groupsTable = TaskGroupEntity::TABLE;
+        $groupsIdCol = TaskGroupEntity::COLUMN_ID;
+        $groupsAccountCol = TaskGroupEntity::COLUMN_ACCOUNT_ID;
+        $groupsDeletedCol = TaskGroupEntity::COLUMN_DELETED_AT;
         $tasksTable = TaskEntity::TABLE;
         $statusCol = TaskEntity::COLUMN_STATUS;
         $idCol = TaskEntity::COLUMN_ID;
+        $tasksAccountCol = TaskEntity::COLUMN_ACCOUNT_ID;
+        $tasksDeletedCol = TaskEntity::COLUMN_DELETED_AT;
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskGroupIds, $platform, $groupCol);
+        $params['groupAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['groupAccountId'] = DoctrineUuidUtils::bindingType();
+        $params['taskAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['taskAccountId'] = DoctrineUuidUtils::bindingType();
         $inList = implode(', ', $placeholders);
 
         $sql = <<<SQL
@@ -70,8 +84,13 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
                    t.{$statusCol} AS {$statusCol},
                    COUNT(t.{$idCol}) AS task_count
             FROM {$joinTable} tgt
+            INNER JOIN {$groupsTable} g ON g.{$groupsIdCol} = tgt.{$groupCol}
             INNER JOIN {$tasksTable} t ON t.{$idCol} = tgt.{$taskCol}
             WHERE tgt.{$groupCol} IN ({$inList})
+              AND g.{$groupsAccountCol} = :groupAccountId
+              AND g.{$groupsDeletedCol} IS NULL
+              AND t.{$tasksAccountCol} = :taskAccountId
+              AND t.{$tasksDeletedCol} IS NULL
             GROUP BY tgt.{$groupCol}, t.{$statusCol}
             SQL;
 
@@ -93,7 +112,7 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         return $countsById;
     }
 
-    public function listByTaskId(string $taskId): array
+    public function listByTaskId(string $taskId, string $accountId): array
     {
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
@@ -119,7 +138,7 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
 
         $groupIds = DoctrineUuidUtils::binaryToStringArray($binaryGroupIds, $platform);
 
-        $groups = $this->listByIds($groupIds);
+        $groups = $this->listByIds($groupIds, $accountId);
 
         usort(
             $groups,
@@ -129,22 +148,26 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         return $groups;
     }
 
-    public function listByIds(array $ids): array
+    public function listByIds(array $ids, string $accountId): array
     {
-        return $this->taskGroupMapper->toModelArray($this->taskGroupEntityFetcher->listByIds($ids));
+        return $this->taskGroupMapper->toModelArray($this->taskGroupEntityFetcher->listByIds($ids, $accountId));
     }
 
-    public function lockForUpdateByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids, string $accountId): array
     {
-        return $this->taskGroupMapper->toModelMap($this->taskGroupEntityFetcher->lockForUpdateByIds($ids));
+        return $this->taskGroupMapper->toModelMap(
+            $this->taskGroupEntityFetcher->lockForUpdateByIds($ids, $accountId),
+        );
     }
 
-    public function lockForKeyShareByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids, string $accountId): array
     {
-        return $this->taskGroupMapper->toModelMap($this->taskGroupEntityFetcher->lockForKeyShareByIds($ids));
+        return $this->taskGroupMapper->toModelMap(
+            $this->taskGroupEntityFetcher->lockForKeyShareByIds($ids, $accountId),
+        );
     }
 
-    public function listMembershipFactsByIds(array $taskGroupIds): array
+    public function listMembershipFactsByIds(array $taskGroupIds, string $accountId): array
     {
         if ($taskGroupIds === []) {
             return [];
@@ -158,10 +181,20 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
         $joinTable = TaskGroupEntity::JOIN_TABLE_TASK;
         $groupCol = TaskGroupEntity::JOIN_COLUMN_TASK_GROUP_ID;
         $taskCol = TaskGroupEntity::JOIN_COLUMN_TASK_ID;
+        $groupsTable = TaskGroupEntity::TABLE;
+        $groupsIdCol = TaskGroupEntity::COLUMN_ID;
+        $groupsAccountCol = TaskGroupEntity::COLUMN_ACCOUNT_ID;
+        $groupsDeletedCol = TaskGroupEntity::COLUMN_DELETED_AT;
         $tasksTable = TaskEntity::TABLE;
         $statusCol = TaskEntity::COLUMN_STATUS;
         $idCol = TaskEntity::COLUMN_ID;
+        $tasksAccountCol = TaskEntity::COLUMN_ACCOUNT_ID;
+        $tasksDeletedCol = TaskEntity::COLUMN_DELETED_AT;
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskGroupIds, $platform, $groupCol);
+        $params['groupAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['groupAccountId'] = DoctrineUuidUtils::bindingType();
+        $params['taskAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['taskAccountId'] = DoctrineUuidUtils::bindingType();
 
         $statusPlaceholders = [];
         foreach ($nonTerminalStatuses as $index => $status) {
@@ -178,8 +211,13 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
                    COUNT(t.{$idCol}) AS task_count,
                    COALESCE(SUM(CASE WHEN t.{$statusCol} IN ({$statusInList}) THEN 1 ELSE 0 END), 0) AS has_non_terminal
             FROM {$joinTable} tgt
+            INNER JOIN {$groupsTable} g ON g.{$groupsIdCol} = tgt.{$groupCol}
             INNER JOIN {$tasksTable} t ON t.{$idCol} = tgt.{$taskCol}
             WHERE tgt.{$groupCol} IN ({$inList})
+              AND g.{$groupsAccountCol} = :groupAccountId
+              AND g.{$groupsDeletedCol} IS NULL
+              AND t.{$tasksAccountCol} = :taskAccountId
+              AND t.{$tasksDeletedCol} IS NULL
             GROUP BY tgt.{$groupCol}
             SQL;
 
@@ -205,19 +243,49 @@ final readonly class DoctrineTaskGroupRepository implements TaskGroupRepositoryI
 
     public function delete(TaskGroupModel $taskGroup): void
     {
-        $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id);
+        $entity = $this->taskGroupEntityFetcher->findById($taskGroup->id, $taskGroup->accountId);
 
         if ($entity === null) {
             return;
         }
 
-        $this->entityManager->remove($entity);
+        $entity->markDeleted(new DateTimeImmutable());
+        $this->entityManager->persist($entity);
     }
 
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    public function listAccountIdsByGroupIds(array $taskGroupIds): array
     {
-        return $this->taskGroupMapper->toModelArray(
-            $this->taskGroupEntityFetcher->listByOwnerIdBatch($ownerId, $cursor, $limit),
+        if ($taskGroupIds === []) {
+            return [];
+        }
+
+        $taskGroupIds = ArrayUtils::uniquePreservingOrder($taskGroupIds);
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($taskGroupIds, $platform, 'groupId');
+
+        $sql = strtr(
+            'SELECT {id}, {account_id} FROM {task_groups} WHERE {id} IN ({placeholders}) AND {deleted_at} IS NULL',
+            [
+                '{id}' => TaskGroupEntity::COLUMN_ID,
+                '{account_id}' => TaskGroupEntity::COLUMN_ACCOUNT_ID,
+                '{deleted_at}' => TaskGroupEntity::COLUMN_DELETED_AT,
+                '{task_groups}' => TaskGroupEntity::TABLE,
+                '{placeholders}' => implode(', ', $placeholders),
+            ],
         );
+
+        /** @var list<array{id: mixed, account_id: mixed}> $rows */
+        $rows = $connection->fetchAllAssociative($sql, $params, $types);
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[DoctrineUuidUtils::binaryToString($row[TaskGroupEntity::COLUMN_ID], $platform)] = DoctrineUuidUtils::binaryToString(
+                $row[TaskGroupEntity::COLUMN_ACCOUNT_ID],
+                $platform,
+            );
+        }
+
+        return $result;
     }
 }

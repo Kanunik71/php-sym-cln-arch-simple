@@ -8,15 +8,18 @@ use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserLogoutModel;
 use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Action\UserRegisterModel;
+use App\Application\Model\User\Action\UserSwitchAccountModel;
 use App\Application\UseCase\User\Action\UserLoginUseCase;
 use App\Application\UseCase\User\Action\UserLogoutUseCase;
 use App\Application\UseCase\User\Action\UserRefreshUseCase;
 use App\Application\UseCase\User\Action\UserRegisterUseCase;
+use App\Application\UseCase\User\Action\UserSwitchAccountUseCase;
 use App\Presentation\Controller\BaseController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/auth', name: 'auth_')]
 final class AuthController extends BaseController
@@ -26,6 +29,7 @@ final class AuthController extends BaseController
         private readonly UserLoginUseCase $loginUser,
         private readonly UserRefreshUseCase $refreshUser,
         private readonly UserLogoutUseCase $logoutUser,
+        private readonly UserSwitchAccountUseCase $switchAccount,
     ) {
     }
 
@@ -67,5 +71,17 @@ final class AuthController extends BaseController
         );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+    }
+
+    #[Route('/switch-account', name: 'switch_account', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function switchAccount(Request $request): JsonResponse
+    {
+        $result = $this->switchAccount->execute(
+            $this->parse(fn () => UserSwitchAccountModel::fromArray($this->requestPayload($request))),
+            currentUserId: $this->getCurrentUserId(),
+        );
+
+        return $this->json($result);
     }
 }

@@ -10,6 +10,7 @@ use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Handler\ThrowingHandler;
 use App\Tests\Support\Trait\Common\CommandLogCaptureTrait;
+use InvalidArgumentException;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -23,7 +24,8 @@ final class RecalculateTaskGroupsConsoleTest extends DatabaseTestCase
     public function testLogsInfoWhenTaskGroupWasRecalculated(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $group = $this->bed->createTaskGroup(ownerId: $user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $group = $this->bed->createTaskGroup($accountId, $user->getId());
 
         $handler = new TestHandler();
         $command = new RecalculateTaskGroupsConsole(
@@ -32,7 +34,10 @@ final class RecalculateTaskGroupsConsoleTest extends DatabaseTestCase
         );
         $tester = new CommandTester($command);
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['id' => $group->id]));
+        self::assertSame(
+            Command::SUCCESS,
+            $tester->execute(['id' => $group->id, '--account-id' => $accountId]),
+        );
         self::assertStringContainsString('Task group recalculated.', $tester->getDisplay());
 
         $records = $handler->getRecords();
@@ -45,6 +50,8 @@ final class RecalculateTaskGroupsConsoleTest extends DatabaseTestCase
 
     public function testLogsWarningAndReturnsFailureWhenTaskGroupIsMissing(): void
     {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $handler = new TestHandler();
         $command = new RecalculateTaskGroupsConsole(
             $this->bed->get(TaskGroupRecalculateUseCase::class),
@@ -53,7 +60,10 @@ final class RecalculateTaskGroupsConsoleTest extends DatabaseTestCase
         $tester = new CommandTester($command);
         $missingId = UidUtils::generateString();
 
-        self::assertSame(Command::FAILURE, $tester->execute(['id' => $missingId]));
+        self::assertSame(
+            Command::FAILURE,
+            $tester->execute(['id' => $missingId, '--account-id' => $accountId]),
+        );
         self::assertStringContainsString('Task group not found.', $tester->getDisplay());
 
         $records = $handler->getRecords();
@@ -64,15 +74,55 @@ final class RecalculateTaskGroupsConsoleTest extends DatabaseTestCase
         self::assertSame($missingId, $records[0]->context['task_group_id']);
     }
 
+    public function testReturnsFailureWhenTaskGroupBelongsToAnotherAccount(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $group = $this->bed->createTaskGroup($otherAccountId, $user->getId(), 'Foreign group');
+
+        $handler = new TestHandler();
+        $command = new RecalculateTaskGroupsConsole(
+            $this->bed->get(TaskGroupRecalculateUseCase::class),
+            new Logger('command', [$handler]),
+        );
+        $tester = new CommandTester($command);
+
+        self::assertSame(
+            Command::FAILURE,
+            $tester->execute(['id' => $group->id, '--account-id' => $accountId]),
+        );
+        self::assertStringContainsString('Task group not found.', $tester->getDisplay());
+        self::assertSame(Level::Warning, $handler->getRecords()[0]->level);
+    }
+
+    public function testRejectsMissingOrInvalidAccountId(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $group = $this->bed->createTaskGroup($accountId, $user->getId());
+
+        $command = new RecalculateTaskGroupsConsole(
+            $this->bed->get(TaskGroupRecalculateUseCase::class),
+            new Logger('command', [new TestHandler()]),
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+
+        (new CommandTester($command))->execute(['id' => $group->id]);
+    }
+
     public function testLoggingFailureDoesNotChangeCommandOutcome(): void
     {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $missingId = UidUtils::generateString();
         $exitCode = null;
         $display = '';
 
-        $this->withCommandHandler(new ThrowingHandler(), function () use ($missingId, &$exitCode, &$display): void {
+        $this->withCommandHandler(new ThrowingHandler(), function () use ($missingId, $accountId, &$exitCode, &$display): void {
             $tester = new CommandTester($this->bed->get(RecalculateTaskGroupsConsole::class));
-            $exitCode = $tester->execute(['id' => $missingId]);
+            $exitCode = $tester->execute(['id' => $missingId, '--account-id' => $accountId]);
             $display = $tester->getDisplay();
         });
 

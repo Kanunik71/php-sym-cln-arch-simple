@@ -8,6 +8,7 @@ use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
+use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileUploadEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
@@ -21,6 +22,11 @@ trait FileTestBedTrait
     public function fileRepository(): FileRepositoryInterface
     {
         return $this->files;
+    }
+
+    public function fileUploadRepository(): FileUploadRepositoryInterface
+    {
+        return $this->fileUploads;
     }
 
     /** @param list<string> $fileIds */
@@ -81,7 +87,24 @@ trait FileTestBedTrait
         );
     }
 
-    public function uploadTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel
+    public function uploadTmpImage(
+        string $accountId,
+        string $ownerId,
+        string $originalName = 'avatar.jpg',
+    ): FileModel {
+        $contents = self::minimalJpegBytes();
+        $file = FileModel::createTemporary(
+            ownerId: $ownerId,
+            originalName: $originalName,
+            mimeType: 'image/jpeg',
+            sizeBytes: strlen($contents),
+            accountId: $accountId,
+        );
+
+        return $this->saveUploadedTmpImage($file, $contents);
+    }
+
+    public function uploadGlobalTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel
     {
         $contents = self::minimalJpegBytes();
         $file = FileModel::createTemporary(
@@ -89,18 +112,24 @@ trait FileTestBedTrait
             originalName: $originalName,
             mimeType: 'image/jpeg',
             sizeBytes: strlen($contents),
+            accountId: null,
         );
 
-        /** @var FileModel $saved */
-        $saved = $this->run(fn (): FileModel => $this->files->save($file));
-        $this->get(FileStorageInterface::class)->write($saved->storageKey, $contents);
-
-        return $saved;
+        return $this->saveUploadedTmpImage($file, $contents);
     }
 
     public function findFileById(string $id): ?FileModel
     {
         return $this->files->findById($id);
+    }
+
+    private function saveUploadedTmpImage(FileModel $file, string $contents): FileModel
+    {
+        /** @var FileModel $saved */
+        $saved = $this->run(fn (): FileModel => $this->files->save($file));
+        $this->get(FileStorageInterface::class)->write($saved->storageKey, $contents);
+
+        return $saved;
     }
 
     private static function minimalJpegBytes(): string

@@ -20,9 +20,10 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
     public function testAttachesTaskToTaskGroup(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $otherTask = $this->bed->createTask(ownerId: $user->getId(), name: 'Other feature');
-        $group = $this->bed->createTaskGroupForTask($otherTask->getId(), $user->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $otherTask = $this->bed->createTask($accountId, $user->getId(), 'Other feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $otherTask->getId(), $user->getId(), 'Release 1.0');
 
         $attachTaskToTaskGroup = $this->bed->get(TaskGroupAttachTaskUseCase::class);
 
@@ -30,6 +31,7 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             taskId: $task->getId(),
             taskGroupId: $group->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($group->getId(), $result->id);
@@ -41,17 +43,20 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
 
         $this->assertDispatched(
             TaskGroupRecalculationByGroupIdsRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->taskGroupIds === [$group->getId()],
+            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->accountId === $accountId
+                && $event->taskGroupIds === [$group->getId()],
         );
     }
 
     public function testRejectsNonOwner(): void
     {
         $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
         $otherUser = $this->bed->createUser();
-        $task = $this->bed->createTask(ownerId: $owner->getId(), name: 'Build feature');
-        $groupedTask = $this->bed->createTask(ownerId: $owner->getId(), name: 'Other feature');
-        $group = $this->bed->createTaskGroupForTask($groupedTask->getId(), $owner->getId(), 'Release 1.0');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $task = $this->bed->createTask($accountId, $owner->getId(), 'Build feature');
+        $groupedTask = $this->bed->createTask($accountId, $owner->getId(), 'Other feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $groupedTask->getId(), $owner->getId(), 'Release 1.0');
 
         $attachTaskToTaskGroup = $this->bed->get(TaskGroupAttachTaskUseCase::class);
 
@@ -61,14 +66,16 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
             userId: $otherUser->getId(),
             taskId: $task->getId(),
             taskGroupId: $group->getId(),
+            accountId: $accountId,
         );
     }
 
     public function testAttachIsIdempotent(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $user->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $user->getId(), 'Release 1.0');
 
         $attachTaskToTaskGroup = $this->bed->get(TaskGroupAttachTaskUseCase::class);
 
@@ -76,6 +83,7 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             taskId: $task->getId(),
             taskGroupId: $group->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($group->getId(), $result->id);
@@ -87,7 +95,8 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
     public function testThrowsWhenTaskGroupUnknown(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
 
         $this->expectException(TaskGroupNotFoundException::class);
 
@@ -95,14 +104,16 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             taskId: $task->getId(),
             taskGroupId: UidUtils::nil(),
+            accountId: $accountId,
         );
     }
 
     public function testThrowsWhenTaskUnknown(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $user->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $user->getId(), 'Release 1.0');
 
         $this->expectException(TaskNotFoundException::class);
 
@@ -110,6 +121,26 @@ final class TaskGroupAttachTaskUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             taskId: UidUtils::nil(),
             taskGroupId: $group->getId(),
+            accountId: $accountId,
+        );
+    }
+
+    public function testThrowsWhenTaskBelongsToAnotherAccount(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $user->getId(), 'Release 1.0');
+        $foreignTask = $this->bed->createTask($otherAccountId, $user->getId(), 'Foreign feature');
+
+        $this->expectException(TaskNotFoundException::class);
+
+        $this->bed->get(TaskGroupAttachTaskUseCase::class)->execute(
+            userId: $user->getId(),
+            taskId: $foreignTask->getId(),
+            taskGroupId: $group->getId(),
+            accountId: $accountId,
         );
     }
 }

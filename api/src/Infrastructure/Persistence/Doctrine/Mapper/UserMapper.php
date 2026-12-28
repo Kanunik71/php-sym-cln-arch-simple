@@ -36,6 +36,9 @@ final class UserMapper
             city: $entity->getCity(),
             avatarFileId: $avatarFileId !== null ? UidUtils::toString($avatarFileId) : null,
             phone: $phone !== null && $phone !== '' ? PhoneVo::fromStorage($phone) : null,
+            lastAccountId: $entity->getLastAccountId() !== null
+                ? UidUtils::toString($entity->getLastAccountId())
+                : null,
         );
     }
 
@@ -87,7 +90,10 @@ final class UserMapper
             ->setUpdatedAt($user->updatedAt)
             ->setCity($user->city)
             ->setPhone($user->phone?->toString())
-            ->setAvatarFile($avatarFile);
+            ->setAvatarFile($avatarFile)
+            ->setLastAccountId(
+                $user->lastAccountId !== null ? Uuid::fromString($user->lastAccountId) : null,
+            );
 
         return $entity;
     }

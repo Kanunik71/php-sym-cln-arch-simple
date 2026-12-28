@@ -20,9 +20,11 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
     public function testDeletesLockedAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             name: 'Laptop',
             taskIds: [$task->getId()],
@@ -42,7 +44,7 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
         $this->bed->relayOutbox();
 
         $this->bed->clear();
-        $this->assertNull($this->bed->findAssetById($assetId));
+        $this->assertNull($this->bed->findAssetById($assetId, $accountId));
         $this->assertSame([], $this->bed->assetImageLink()->listImageFileIds($assetId));
 
         $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
@@ -59,5 +61,19 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
             ['assetId' => DoctrineUuidUtils::bindingType()],
         );
         $this->assertSame(0, self::intValue($taskLinks));
+
+        $deletedAt = $connection->fetchOne(
+            strtr(
+                'SELECT {deleted_at} FROM {table} WHERE {id} = :id',
+                [
+                    '{deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
+                    '{table}' => AssetEntity::TABLE,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ),
+            ['id' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
+        self::assertNotNull($deletedAt);
     }
 }

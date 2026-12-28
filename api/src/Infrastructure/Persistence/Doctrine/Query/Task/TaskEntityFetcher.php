@@ -8,7 +8,9 @@ use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,12 +20,16 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Loads TaskEntity with the associations the caller needs (no lazy follow-up for Mapper).
  *
- * - Light (`findById` / `listByIds` / `listByUserId` / `listByOwnerId`): root only — parentId and ownerId are scalar columns.
+ * All regular queries are scoped to an active account and exclude soft-deleted tasks.
+ *
+ * - Light (`findById` / `listByIds`): root only — parentId and ownerId are scalar columns.
  * - View (`findViewById` / `listViewPageByUserId`): taskUsers (userId scalar on TaskUser).
  * Inverse children / assets / taskGroups are not loaded here.
  */
 final readonly class TaskEntityFetcher
 {
+    use SoftDeleteQueryTrait;
+
     private const ALIAS = 't';
 
     private const ALIAS_TASK_USER = 'tu';
@@ -34,11 +40,11 @@ final readonly class TaskEntityFetcher
     ) {
     }
 
-    public function findById(string $id): ?TaskEntity
+    public function findById(string $id, string $accountId): ?TaskEntity
     {
         /** @var TaskEntity|null $entity */
-        $entity = $this->baseQuery()
-            ->where(self::ALIAS.'.'.TaskEntity::FIELD_ID.' = :id')
+        $entity = $this->baseQuery($accountId)
+            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' = :id')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
@@ -46,11 +52,11 @@ final readonly class TaskEntityFetcher
         return $entity;
     }
 
-    public function findViewById(string $id): ?TaskEntity
+    public function findViewById(string $id, ?string $accountId = null): ?TaskEntity
     {
         /** @var list<TaskEntity> $entities */
-        $entities = $this->viewQuery()
-            ->where(self::ALIAS.'.'.TaskEntity::FIELD_ID.' = :id')
+        $entities = $this->viewQuery($accountId)
+            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' = :id')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
             ->getQuery()
             ->getResult();
@@ -63,14 +69,14 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
-    public function listViewByIds(array $ids): array
+    public function listViewByIds(array $ids, ?string $accountId = null): array
     {
         if ($ids === []) {
             return [];
         }
 
         $ids = ArrayUtils::uniquePreservingOrder($ids);
-        $qb = $this->viewQuery();
+        $qb = $this->viewQuery($accountId);
         $orX = $qb->expr()->orX();
 
         foreach ($ids as $index => $id) {
@@ -81,7 +87,7 @@ final readonly class TaskEntityFetcher
 
         /** @var list<TaskEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
@@ -93,14 +99,14 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
-    public function listByIds(array $ids): array
+    public function listByIds(array $ids, string $accountId): array
     {
         if ($ids === []) {
             return [];
         }
 
         $ids = ArrayUtils::uniquePreservingOrder($ids);
-        $qb = $this->baseQuery();
+        $qb = $this->baseQuery($accountId);
         $orX = $qb->expr()->orX();
 
         foreach ($ids as $index => $id) {
@@ -111,7 +117,7 @@ final readonly class TaskEntityFetcher
 
         /** @var list<TaskEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
@@ -123,16 +129,11 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
-    public function lockForUpdateByIds(array $ids): array
+    public function lockForUpdateByIds(array $ids, string $accountId): array
     {
-        DoctrineLockUtils::lockForUpdate(
-            $this->entityManager,
-            TaskEntity::TABLE,
-            TaskEntity::COLUMN_ID,
-            $ids,
-        );
+        $this->lockRows($ids, $accountId, 'FOR UPDATE');
 
-        return $this->listByIds($ids);
+        return $this->listByIds($ids, $accountId);
     }
 
     /**
@@ -140,38 +141,17 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
-    public function lockForKeyShareByIds(array $ids): array
+    public function lockForKeyShareByIds(array $ids, string $accountId): array
     {
-        DoctrineLockUtils::lockForKeyShare(
-            $this->entityManager,
-            TaskEntity::TABLE,
-            TaskEntity::COLUMN_ID,
-            $ids,
-        );
+        $this->lockRows($ids, $accountId, 'FOR KEY SHARE');
 
-        return $this->listByIds($ids);
+        return $this->listByIds($ids, $accountId);
     }
 
-    /** @return list<TaskEntity> */
-    public function listByUserId(string $userId): array
+    public function countVisibleToUser(string $accountId, string $userId): int
     {
-        /** @var list<TaskEntity> $entities */
-        $entities = $this->baseQuery()
-            ->andWhere($this->visibleToUserExistsDql())
-            ->setParameter('userId', Uuid::fromString($userId), 'uuid')
-            ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_CREATED_AT, 'DESC')
-            ->addOrderBy(self::ALIAS.'.'.TaskEntity::FIELD_ID, 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        return $entities;
-    }
-
-    public function countVisibleToUser(string $userId): int
-    {
-        $count = $this->entityManager->createQueryBuilder()
+        $count = $this->baseQuery($accountId)
             ->select('COUNT('.self::ALIAS.'.'.TaskEntity::FIELD_ID.')')
-            ->from(TaskEntity::class, self::ALIAS)
             ->andWhere($this->visibleToUserExistsDql())
             ->setParameter('userId', Uuid::fromString($userId), 'uuid')
             ->getQuery()
@@ -180,70 +160,14 @@ final readonly class TaskEntityFetcher
         return (int) $count;
     }
 
-    /** @return list<TaskEntity> */
-    public function listByOwnerId(string $ownerId): array
-    {
-        /** @var list<TaskEntity> $entities */
-        $entities = $this->baseQuery()
-            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_OWNER_ID.' = :ownerId')
-            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
-            ->getQuery()
-            ->getResult();
-
-        return $entities;
-    }
-
-    /**
-     * Keyset batch of tasks owned by the user, ordered by id ascending.
-     *
-     * @return list<TaskEntity>
-     */
-    public function listOwnedBatch(string $ownerId, string $cursor, int $limit): array
-    {
-        /** @var list<TaskEntity> $entities */
-        $entities = $this->baseQuery()
-            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_OWNER_ID.' = :ownerId')
-            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' > :cursor')
-            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
-            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
-            ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_ID, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-
-        return $entities;
-    }
-
-    /**
-     * Keyset batch of tasks where the user is a participant, ordered by id ascending.
-     *
-     * @return list<TaskEntity>
-     */
-    public function listParticipantBatch(string $userId, string $cursor, int $limit): array
-    {
-        /** @var list<TaskEntity> $entities */
-        $entities = $this->baseQuery()
-            ->innerJoin(self::ALIAS.'.'.TaskEntity::FIELD_TASK_USERS, self::ALIAS_TASK_USER)
-            ->andWhere(self::ALIAS_TASK_USER.'.'.TaskUserEntity::FIELD_USER_ID.' = :userId')
-            ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ID.' > :cursor')
-            ->setParameter('userId', Uuid::fromString($userId), 'uuid')
-            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
-            ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_ID, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-
-        return $this->uniqueById($entities);
-    }
-
     /**
      * Page of view entities. Limit applies to tasks, not joined task_users rows.
      *
      * @return list<TaskEntity>
      */
-    public function listViewPageByUserId(string $userId, PaginationModel $pagination): array
+    public function listViewPageByUserId(string $accountId, string $userId, PaginationModel $pagination): array
     {
-        $qb = $this->baseQuery()
+        $qb = $this->baseQuery($accountId)
             ->andWhere($this->visibleToUserExistsDql())
             ->setParameter('userId', Uuid::fromString($userId), 'uuid')
             ->orderBy(self::ALIAS.'.'.TaskEntity::FIELD_CREATED_AT, 'DESC')
@@ -263,7 +187,7 @@ final readonly class TaskEntityFetcher
             $page,
         );
 
-        return $this->listViewsByIdsInOrder($ids);
+        return $this->listViewsByIdsInOrder($ids, $accountId);
     }
 
     /**
@@ -271,9 +195,9 @@ final readonly class TaskEntityFetcher
      *
      * @return list<TaskEntity>
      */
-    private function listViewsByIdsInOrder(array $ids): array
+    private function listViewsByIdsInOrder(array $ids, string $accountId): array
     {
-        $qb = $this->viewQuery();
+        $qb = $this->viewQuery($accountId);
         $orX = $qb->expr()->orX();
 
         foreach ($ids as $index => $id) {
@@ -284,7 +208,7 @@ final readonly class TaskEntityFetcher
 
         /** @var list<TaskEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
@@ -305,6 +229,38 @@ final readonly class TaskEntityFetcher
         return $ordered;
     }
 
+    /**
+     * @param list<string> $ids
+     */
+    private function lockRows(array $ids, string $accountId, string $clause): void
+    {
+        if ($ids === []) {
+            return;
+        }
+
+        $ids = ArrayUtils::uniqueSorted($ids);
+        $connection = $this->entityManager->getConnection();
+        DoctrineLockUtils::assertTransactionActive($connection);
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($ids, $platform, 'lockId');
+        $params['lockAccountId'] = DoctrineUuidUtils::toDatabaseValue($accountId, $platform);
+        $types['lockAccountId'] = DoctrineUuidUtils::bindingType();
+
+        $sql = strtr(
+            'SELECT {id} FROM {table} WHERE {id} IN ({placeholders}) AND {account_id} = :lockAccountId AND {deleted_at} IS NULL ORDER BY {id} {clause}',
+            [
+                '{id}' => TaskEntity::COLUMN_ID,
+                '{table}' => TaskEntity::TABLE,
+                '{account_id}' => TaskEntity::COLUMN_ACCOUNT_ID,
+                '{deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
+                '{placeholders}' => implode(', ', $placeholders),
+                '{clause}' => $clause,
+            ],
+        );
+
+        $connection->fetchFirstColumn($sql, $params, $types);
+    }
+
     private function visibleToUserExistsDql(): string
     {
         return 'EXISTS (
@@ -317,16 +273,28 @@ final readonly class TaskEntityFetcher
                 )';
     }
 
-    private function baseQuery(): QueryBuilder
+    private function baseQuery(?string $accountId = null): QueryBuilder
     {
-        return $this->entityManager->createQueryBuilder()
-            ->select(self::ALIAS)
-            ->from(TaskEntity::class, self::ALIAS);
+        $qb = $this->applyNotDeleted(
+            $this->entityManager->createQueryBuilder()
+                ->select(self::ALIAS)
+                ->from(TaskEntity::class, self::ALIAS),
+            self::ALIAS,
+            TaskEntity::FIELD_DELETED_AT,
+        );
+
+        if ($accountId !== null) {
+            $qb
+                ->andWhere(self::ALIAS.'.'.TaskEntity::FIELD_ACCOUNT_ID.' = :accountId')
+                ->setParameter('accountId', Uuid::fromString($accountId), 'uuid');
+        }
+
+        return $qb;
     }
 
-    private function viewQuery(): QueryBuilder
+    private function viewQuery(?string $accountId = null): QueryBuilder
     {
-        return $this->baseQuery()
+        return $this->baseQuery($accountId)
             ->addSelect(self::ALIAS_TASK_USER)
             ->leftJoin(self::ALIAS.'.'.TaskEntity::FIELD_TASK_USERS, self::ALIAS_TASK_USER);
     }

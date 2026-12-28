@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\Outbox\Action;
 
+use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\File\StoragePurgeEvent;
 use App\Application\Event\User\UserUpdatedEvent;
+use App\Application\Model\Account\AccountMemberModel;
+use App\Application\Model\Account\AccountModel;
 use App\Application\Model\Asset\Action\AssetCreateModel;
+use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Outbox\OutboxDispatcherInterface;
-use App\Application\Port\Outbox\OutboxRelayRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\TransactionManagerInterface;
+use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetDeleteUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
+use App\Application\UseCase\Retention\Action\DeletedCleanupUseCase;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
@@ -55,7 +60,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'john@example.com');
         $lifecycle = $this->bed->get(UserLifecycleService::class);
 
-        $this->bed->run(fn () => $lifecycle->afterUserPersisted($user, created: false));
+        $this->bed->run(fn () => $lifecycle->afterUserPersisted($user, created: false, accountId: UidUtils::nil()));
         self::assertCount(0, $this->findDispatchedMessages(UserUpdatedEvent::class));
 
         $this->bed->relayOutbox();
@@ -72,7 +77,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         $outbox = $this->writer();
 
         $delivered = $this->bed->run(function () use ($relay, $outbox): int {
-            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
 
             return $relay->relay();
         });
@@ -92,7 +97,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
 
         try {
             $this->bed->run(function () use ($outbox): void {
-                $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+                $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
 
                 throw new RuntimeException('boom');
             });
@@ -130,7 +135,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     {
         $user = $this->bed->createUser(email: 'john@example.com');
         $this->bed->run(fn () => $this->bed->get(UserLifecycleService::class)
-            ->afterUserPersisted($user, created: false));
+            ->afterUserPersisted($user, created: false, accountId: UidUtils::nil()));
 
         $connection = $this->connection();
         $outboxId = $connection->fetchOne(strtr(
@@ -163,7 +168,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     public function testExpiredLeaseIsReclaimedByNextPass(): void
     {
         $outbox = $this->writer();
-        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil())));
+        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil())));
         $id = $this->bed->outboxIds()[0];
 
         $this->bed->updateOutboxRow($id, [
@@ -186,7 +191,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         $outbox = $this->writer();
         $this->bed->run(function () use ($outbox): void {
             $outbox->addMessage(OutboxTypeEnum::StoragePurge, new StoragePurgeEvent(storageKey: '../escape'));
-            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
         });
 
         $delivered = 0;
@@ -288,8 +293,8 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     {
         $outbox = $this->writer();
         $this->bed->run(function () use ($outbox): void {
-            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
-            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
+            $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
         });
         [$stale, $leased] = $this->bed->outboxIds();
         $foreignToken = UidUtils::generateString();
@@ -347,7 +352,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     public function testUnsupportedTypeIsMarkedDeadWithoutBlockingValidBatch(): void
     {
         $outbox = $this->writer();
-        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil())));
+        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil())));
         $id = $this->bed->insertRawOutboxIntent('unknown.type', '{}');
 
         $delivered = $this->bed->relayOutbox();
@@ -366,7 +371,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     public function testDecodeFailureIsRetriedAsDeliveryFailure(): void
     {
         $outbox = $this->writer();
-        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil())));
+        $this->bed->run(fn () => $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil())));
         $id = $this->bed->outboxIds()[0];
         $this->bed->updateOutboxRow($id, [
             OutboxMessageEntity::COLUMN_PAYLOAD => ['{broken', ParameterType::STRING],
@@ -403,7 +408,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         $outbox = $this->writer();
         $this->bed->run(function () use ($outbox): void {
             for ($i = 0; $i < 7; ++$i) {
-                $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+                $outbox->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
             }
         });
         $ids = $this->bed->outboxIds();
@@ -465,7 +470,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
             $this->bed->get(TransactionManagerInterface::class),
         );
         $relay = new OutboxRelayUseCase(
-            $this->bed->get(OutboxRelayRepositoryInterface::class),
+            $this->bed->outboxRelayRepository(),
             $this->bed->get(OutboxDispatcherInterface::class),
             $transactionManager,
             new Logger('command', [$probe]),
@@ -500,9 +505,11 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     public function testPromoteKeepsImmutableStorageKeyWithoutOutboxIntent(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->createAccountFor($user->getId());
+        $file = $this->createScopedFile($accountId, $user->getId());
         $storage = $this->bed->get(FileStorageInterface::class);
         $storageKey = FileModel::storageKey($file->id);
+        $storage->write($storageKey, 'x');
 
         $this->bed->get(AssetCreateUseCase::class)->execute(
             new AssetCreateModel(
@@ -512,6 +519,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
                 imageFileIds: [$file->id],
             ),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         self::assertTrue($storage->exists($storageKey));
@@ -527,23 +535,75 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     public function testStoragePurgeIsDeliveredByRelay(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
-        $asset = $this->bed->createAsset(
-            ownerId: $user->getId(),
-            imageFileIds: [$file->id],
-        );
+        $accountId = $this->createAccountFor($user->getId());
+        $file = $this->createScopedFile($accountId, $user->getId());
         $storage = $this->bed->get(FileStorageInterface::class);
         $storageKey = FileModel::storageKey($file->id);
+        $storage->write($storageKey, 'x');
+
+        $now = new DateTimeImmutable();
+        $asset = $this->bed->run(fn (): AssetModel => $this->bed->assetRepository()->save(new AssetModel(
+            id: UidUtils::generateString(),
+            accountId: $accountId,
+            name: 'Laptop',
+            price: new MoneyVo(999.99),
+            type: AssetTypeEnum::Physical,
+            ownerId: $user->getId(),
+            createdAt: $now,
+            updatedAt: $now,
+        )));
+        $this->bed->run(fn () => $this->bed->assetImageLink()->replace($asset->id, [$file->id]));
 
         $this->bed->get(AssetDeleteUseCase::class)->execute(
             userId: $user->getId(),
             assetId: $asset->id,
+            accountId: $accountId,
         );
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
+        $this->connection()->executeStatement(
+            'UPDATE files SET deleted_at = NOW() - INTERVAL \'40 days\' WHERE id = CAST(:id AS uuid)',
+            ['id' => $file->id],
+        );
+        (new DeletedCleanupUseCase(
+            $this->bed->retentionRepository(),
+            $this->bed->get(StoragePurgeService::class),
+            $this->bed->get(TransactionManagerInterface::class),
+            retentionDays: 30,
+            batchSize: 100,
+            batchJitterMs: 0,
+        ))->execute();
 
         self::assertTrue($storage->exists($storageKey), 'Purge waits for the relay worker.');
         $this->bed->relayOutbox();
         self::assertFalse($storage->exists($storageKey));
+    }
+
+    private function createAccountFor(string $userId): string
+    {
+        $accounts = $this->bed->accountRepository();
+        $account = $this->bed->run(
+            fn (): AccountModel => $accounts->save(AccountModel::create('Account', $userId)),
+        );
+        $this->bed->run(
+            fn (): AccountMemberModel => $accounts->addMember(
+                AccountMemberModel::create($account->id, $userId, AccountRoleEnum::Owner),
+            ),
+        );
+
+        return $account->id;
+    }
+
+    private function createScopedFile(string $accountId, string $ownerId): FileModel
+    {
+        return $this->bed->run(fn (): FileModel => $this->bed->fileRepository()->save(
+            FileModel::createTemporary(
+                ownerId: $ownerId,
+                originalName: 'file.jpg',
+                mimeType: 'image/jpeg',
+                sizeBytes: 1,
+                accountId: $accountId,
+            ),
+        ));
     }
 
     private function writer(): OutboxWriterInterface
@@ -562,7 +622,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         int $cleanupBatchSize = 1000,
     ): OutboxRelayUseCase {
         return new OutboxRelayUseCase(
-            $this->bed->get(OutboxRelayRepositoryInterface::class),
+            $this->bed->outboxRelayRepository(),
             $dispatcher,
             $this->bed->get(TransactionManagerInterface::class),
             $logger ?? new NullLogger(),

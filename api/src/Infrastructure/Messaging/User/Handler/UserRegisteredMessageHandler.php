@@ -19,6 +19,10 @@ final readonly class UserRegisteredMessageHandler
 
     public function __invoke(UserRegisteredEvent $event): void
     {
-        $this->notificationService->notify($event->userId, NotificationTypeEnum::UserRegistered);
+        $this->notificationService->notify(
+            $event->userId,
+            NotificationTypeEnum::UserRegistered,
+            $event->accountId,
+        );
     }
 }

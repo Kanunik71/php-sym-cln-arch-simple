@@ -21,14 +21,15 @@ final readonly class AssetDetachFromTaskUseCase
     ) {
     }
 
-    public function execute(string $userId, string $taskId, string $assetId): void
+    public function execute(string $userId, string $accountId, string $taskId, string $assetId): void
     {
-        $asset = $this->assetRepository->findById($assetId)
+        $asset = $this->assetRepository->findById($assetId, $accountId)
             ?? throw AssetNotFoundException::forResource($assetId);
         if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
             throw UnauthorizedAssetAccessException::create();
         }
 
+        // The task is intentionally not checked: a missing/foreign task is a no-op detach.
         $this->transactionManager->run(function () use ($taskId, $assetId): void {
             $this->assetTaskLink->detach($assetId, $taskId);
         });

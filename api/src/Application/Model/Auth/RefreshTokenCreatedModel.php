@@ -10,6 +10,7 @@ final readonly class RefreshTokenCreatedModel
 {
     public function __construct(
         public string $userId,
+        public ?string $accountId,
         public string $token,
         public DateTimeImmutable $expiresAt,
     ) {

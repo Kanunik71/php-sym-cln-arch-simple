@@ -13,22 +13,16 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
 /**
- * Persistence model — mirrors users table columns.
- *
- * Fields with an invariant are Value Objects (EmailVo, PhoneVo); the rest are scalars.
+ * Persistence model - mirrors users table columns.
  */
 final readonly class UserModel implements HasFilesInterface, IdentifiableInterface
 {
-    /** Persisted column max length (users.fname). */
     public const FNAME_MAX_LENGTH = 100;
 
-    /** Persisted column max length (users.lname). */
     public const LNAME_MAX_LENGTH = 100;
 
-    /** Persisted column max length (users.password). */
     public const PASSWORD_HASH_MAX_LENGTH = 255;
 
-    /** Persisted column max length (users.city). */
     public const CITY_MAX_LENGTH = 100;
 
     public ?string $fname;
@@ -47,6 +41,7 @@ final readonly class UserModel implements HasFilesInterface, IdentifiableInterfa
         ?string $city = null,
         public ?string $avatarFileId = null,
         public ?PhoneVo $phone = null,
+        public ?string $lastAccountId = null,
     ) {
         $this->fname = StringAssertUtils::maxLengthOrNull(
             StringAssertUtils::nullIfBlank($fname),
@@ -77,6 +72,7 @@ final readonly class UserModel implements HasFilesInterface, IdentifiableInterfa
         ?string $lname = null,
         ?string $city = null,
         ?PhoneVo $phone = null,
+        ?string $lastAccountId = null,
     ): self {
         $now = new DateTimeImmutable();
 
@@ -90,6 +86,7 @@ final readonly class UserModel implements HasFilesInterface, IdentifiableInterfa
             updatedAt: $now,
             city: $city,
             phone: $phone,
+            lastAccountId: $lastAccountId,
         );
     }
 
@@ -169,6 +166,24 @@ final readonly class UserModel implements HasFilesInterface, IdentifiableInterfa
             city: $city,
             avatarFileId: $avatarFileId,
             phone: $phone,
+            lastAccountId: $this->lastAccountId,
+        );
+    }
+
+    public function withLastAccountId(?string $lastAccountId): self
+    {
+        return new self(
+            id: $this->id,
+            fname: $this->fname,
+            lname: $this->lname,
+            email: $this->email,
+            passwordHash: $this->passwordHash,
+            createdAt: $this->createdAt,
+            updatedAt: $this->updatedAt,
+            city: $this->city,
+            avatarFileId: $this->avatarFileId,
+            phone: $this->phone,
+            lastAccountId: $lastAccountId,
         );
     }
 }

@@ -25,11 +25,13 @@ final class FileUploadController extends BaseController
 
     #[Route('', name: 'init', methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('ROLE_ACCOUNT')]
     public function init(Request $request): JsonResponse
     {
         $ticket = $this->initUpload->execute(
             $this->parse(fn (): FileUploadInitModel => FileUploadInitModel::fromArray($this->requestPayload($request))),
-            $this->getCurrentUserId(),
+            userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($ticket, Response::HTTP_CREATED);
@@ -37,9 +39,14 @@ final class FileUploadController extends BaseController
 
     #[Route('/{id}/complete', name: 'complete', requirements: ['id' => '[0-9a-fA-F-]{36}'], methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('ROLE_ACCOUNT')]
     public function complete(string $id): JsonResponse
     {
-        $file = $this->confirmUpload->execute($id, $this->getCurrentUserId());
+        $file = $this->confirmUpload->execute(
+            uploadId: $id,
+            userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
+        );
 
         return $this->json($file, Response::HTTP_CREATED);
     }

@@ -16,6 +16,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/task-groups', name: 'task_groups_')]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class TaskGroupController extends BaseController
 {
     public function __construct(
@@ -27,7 +28,7 @@ final class TaskGroupController extends BaseController
     #[Route('/summary', name: 'summary', methods: ['GET'])]
     public function summary(): JsonResponse
     {
-        $summary = $this->summarizeTaskGroups->execute();
+        $summary = $this->summarizeTaskGroups->execute(accountId: $this->getCurrentAccountId());
 
         return $this->json($summary);
     }
@@ -38,6 +39,7 @@ final class TaskGroupController extends BaseController
         $taskGroup = $this->createTaskGroup->execute(
             $this->parse(fn () => TaskGroupCreateModel::fromArray($this->requestPayload($request))),
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($taskGroup, Response::HTTP_CREATED);

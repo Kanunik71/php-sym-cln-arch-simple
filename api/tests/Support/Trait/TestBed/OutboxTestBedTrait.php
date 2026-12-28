@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Trait\TestBed;
 
+use App\Application\Port\Outbox\OutboxRelayRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
@@ -15,6 +16,11 @@ use LogicException;
 
 trait OutboxTestBedTrait
 {
+    public function outboxRelayRepository(): OutboxRelayRepositoryInterface
+    {
+        return $this->outbox;
+    }
+
     public function insertRawOutboxIntent(string $type, string $payload): string
     {
         $id = UidUtils::generateString();

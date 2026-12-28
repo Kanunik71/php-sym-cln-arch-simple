@@ -18,9 +18,10 @@ final class CleanupTmpFilesConsoleTest extends DatabaseTestCase
     public function testLogsSummaryOnlyWhenFilesWereDeleted(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $files = [
-            $this->bed->uploadTmpImage($user->getId()),
-            $this->bed->uploadTmpImage($user->getId()),
+            $this->bed->uploadTmpImage($accountId, $user->getId()),
+            $this->bed->uploadTmpImage($accountId, $user->getId()),
         ];
         $this->bed->expireFiles(array_map(static fn (FileModel $file): string => $file->id, $files));
 

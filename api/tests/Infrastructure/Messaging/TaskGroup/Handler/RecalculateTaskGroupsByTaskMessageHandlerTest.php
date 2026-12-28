@@ -24,13 +24,15 @@ final class RecalculateTaskGroupsByTaskMessageHandlerTest extends TestCase
 {
     private const TASK_ID = 'task-1';
 
+    private const ACCOUNT_ID = '01900000-0000-7000-8000-000000000001';
+
     public function testAcquiresLockByTaskIdAndDelegatesToService(): void
     {
         $repository = $this->createMock(TaskGroupRepositoryInterface::class);
         $repository
             ->expects($this->once())
             ->method('listByTaskId')
-            ->with(self::TASK_ID)
+            ->with(self::TASK_ID, self::ACCOUNT_ID)
             ->willReturn([]);
 
         $lock = $this->createMock(TaskGroupMutexInterface::class);
@@ -101,13 +103,14 @@ final class RecalculateTaskGroupsByTaskMessageHandlerTest extends TestCase
 
     private function event(): TaskGroupRecalculationByTaskRequestedEvent
     {
-        return new TaskGroupRecalculationByTaskRequestedEvent(taskId: self::TASK_ID);
+        return new TaskGroupRecalculationByTaskRequestedEvent(taskId: self::TASK_ID, accountId: self::ACCOUNT_ID);
     }
 
     private function taskGroup(): TaskGroupModel
     {
         return new TaskGroupModel(
             id: 'group-1',
+            accountId: self::ACCOUNT_ID,
             ownerId: 'owner-1',
             name: 'Release',
             status: TaskGroupStatusEnum::Initial,

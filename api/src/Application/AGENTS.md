@@ -118,7 +118,8 @@ Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
 Правила use case:
 
 - `execute` — единственный вход use case. Обёрток `*Command` / `*Query` /
-  `*Handler` нет: вход — request Model плюс контекст (`userId`, `currentUserId`).
+  `*Handler` нет: вход — request Model плюс контекст (`userId`, `currentUserId`,
+  для account-scoped операций — `accountId`).
 - Наружу из Action/Query — **только response Model \| void**. Persistence
   `*Model` — внутренний факт, вход репозитория, а не JSON ответа.
 - Action: Policy → собрать/изменить Model → persist → Service → response Model.
@@ -241,12 +242,15 @@ $repo->save($model);
   Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
   (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
   `AssetImageLinkInterface::listImageFileIds()` для `asset_file`). UseCase не
-  объединяет поля вручную:
-  `FileAssignmentService::diffAndAssert(old, new, userId)` в PREPARE (diff +
-  `AttachFilePolicy`); в MUTATE — `apply($changes)` (promote + `FileDetachedEvent`
-  на удалённые). При удалении агрегата UseCase передаёт факт его file ids в
-  Service, а тот вызывает `FileAssignmentService::detach($fileIds)`. Сам
-  `FileAssignmentService` локи не берёт.
+  объединяет поля вручную: в PREPARE — `diff(old, new)`, а под локом файлов
+  (`FileLockInterface::lockForUpdateByIds` в порядке локов последними) —
+  `assertLockedAttachable(newFileIds, lockedFilesById, userId, accountId)` с
+  `AttachFilePolicy` для account-scoped файлов; в MUTATE —
+  `apply($changes)` (promote + `FileDetachedEvent` на удалённые). При удалении
+  агрегата UseCase передаёт факт его file ids в Service, а тот вызывает
+  `FileAssignmentService::detach($fileIds)`. Сам `FileAssignmentService` локи не
+  берёт. `FileDetachedEvent` несёт только `fileId`; `FileDeleteUnreferencedUseCase`
+  мягко удаляет файл, физическая чистка и `storage.purge` — по retention.
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
 - Model — wire-структура: данные и минимальные инварианты формы. Бизнес-правила —
@@ -413,6 +417,12 @@ $policy->assertEmailAvailable($email, $exists);
   `app:outbox:relay`. События-эффекты (`Application/Event/**`, включая
   `StoragePurgeEvent`) несут `fromArray`/`toArray` своего wire-контракта.
   Обработчик очереди — Infrastructure `*MessageHandler`, не UseCase.
+- Wire-контракты событий: `TaskCreatedEvent`,
+  `TaskGroupRecalculationByTaskRequestedEvent`,
+  `TaskGroupRecalculationByGroupIdsRequestedEvent`, `UserUpdatedEvent` несут
+  `accountId` (uuid); `UserRegisteredEvent` — `accountId` nullable (uuid|null);
+  `FileDetachedEvent` — только `fileId`; `StoragePurgeEvent` — только `storageKey`.
+  Батч-события пересчёта групп группируются по `accountId`.
 - Нормализация payload — в конструкторе Event: одинаковый набор значений даёт
   одинаковое сообщение (`ArrayUtils::uniqueSorted`).
 - Исключение use case — `Exception/{Entity}/`, наследник `CodedException`
@@ -449,6 +459,49 @@ $policy->assertEmailAvailable($email, $exists);
 
 ---
 
+## Аккаунты и accountless-режим
+
+- **Account** (`UseCase/Account`, `Model/Account`, `Port/Account/AccountRepositoryInterface`,
+  `Service/Account/Lifecycle/AccountLifecycleService`) — аккаунт и участия
+  (`owner|admin|member`); роли проверяет `AccountAccessPolicy` (owner управляет,
+  owner/admin управляют участниками; owner удалить нельзя). Создание/list
+  доступны accountless-пользователю, управление требует выбранного аккаунта.
+- **Account-scoped контекст** передаётся явно `string $accountId` в UseCase и
+  порты (`Task`, `TaskGroup`, `Asset`, `File` кроме публичных подписанных
+  download/PUT и глобального `FileDeleteUnreferencedUseCase`, `FileUpload`,
+  `Notification`, `User` query/update/delete). Lookup/мутации/локи — по
+  `(id, accountId)`: чужой или soft-deleted ресурс — `*NotFoundException::forResource`
+  (`404`); ссылка из тела на ресурс другого аккаунта — `forPayload` (`422`).
+  `UserList/Search/Query` возвращают только участников текущего аккаунта.
+- **JWT и accountless**: токен содержит nullable `accountId`; с аккаунтом —
+  `ROLE_ACCOUNT`, без — только `ROLE_USER` (доступны публичный auth,
+  `GET/POST /api/accounts`, `POST /api/auth/switch-account`, подписанные
+  download/PUT upload). `DoctrineUserProvider` на каждом запросе проверяет
+  активность аккаунта, участие и `lastAccountId === accountId`; нарушение — `401`.
+  `UserLoginUseCase` выбирает явный `accountId` → валидный `lastAccountId` →
+  `null`; `UserRefreshUseCase` в одной транзакции проверяет контекст и отзывает
+  семейство при ошибке; `UserSwitchAccountUseCase` меняет `lastAccountId` и
+  выдаёт новую пару.
+- **Файлы**: account-scoped файлы имеют `accountId`, глобальные файлы
+  пользователя (аватары) — `accountId = null`; account-scoped операции видят
+  только файлы своего аккаунта, глобальные — только через профиль/скачивание.
+  `UserUpdateUseCase` под `FileLockInterface::lockForUpdateByIds` проверяет
+  владельца/аккаунт, запрещает файл с `asset_file` (`FILE_ALREADY_ATTACHED`) и
+  переводит аватар в глобальный `Permanent` (`account_id = NULL`).
+- **Удаление и retention**: `AccountLifecycleService::softDeleteAndDetachAccess`
+  мягко удаляет аккаунт и чистит участия/prefs/токены/upload-сессии (+
+  `storage.purge`), не трогая бизнес-данные и глобальные аватары.
+  `UserDeleteUseCase` одной транзакцией мягко удаляет профиль, чистит его
+  технические строки и owned-аккаунты; данные в общих аккаунтах сохраняются.
+  `UseCase/Retention/Action/DeletedCleanupUseCase` (`app:data:cleanup-deleted`)
+  батчами физически чистит soft-deleted (`accounts`, `files`, `tasks`,
+  `task_groups`, `assets`, `users`) по `app.retention.deleted_days` и пишет
+  `storage.purge`. `OrphanCleanupUseCase` чистит только технические сироты
+  (`task_users`, upload-сессии, prefs, `account_users`), не считая бизнес-сущности
+  с `ownerId` удалённого пользователя сиротами.
+
+---
+
 ## Delete orchestration
 
 Удаление агрегата — **явный сценарий в UseCase**, а не побочный эффект ORM.
@@ -476,10 +529,21 @@ $policy->assertEmailAvailable($email, $exists);
   outbox-эффекты принадлежат use case'ам сущностей (`AssetCleanupOrphansUseCase`,
   `TaskCleanupOrphansUseCase`, `TaskGroupCleanupOrphansUseCase`,
   `UserCleanupOrphansUseCase`). Новых локов ради этого не добавляем.
-- Ссылки на файлы: удаление файла явно снимает `users.avatar_file_id`
-  (`UserAvatarLinkInterface`); очистка пользователя удаляет и upload-сессии
-  владельца (`FileUploadDeleteOwnedByUserUseCase`) до физического удаления строки
-  `users`.
+- **Soft delete**: `accounts`, `users`, `tasks`, `task_groups`, `assets`,
+  `files` помечаются `deleted_at` (`SoftDeletableInterface`; чтения скрывают
+  удалённые). HTTP/доменные удаления и `UserDeleteUseCase`/`AccountLifecycleService`
+  сразу снимают технические строки (участия, prefs, refresh-токены, join-таблицы,
+  upload-сессии + `storage.purge`, `task_users`), но не удаляют бизнес-данные
+  физически. Физическая чистка — `app:data:cleanup-deleted`
+  (`UseCase/Retention/Action/DeletedCleanupUseCase`, `RetentionRepositoryInterface`)
+  по `app.retention.deleted_days`; удаление аккаунта сохраняет глобальные файлы
+  пользователей.
+- Ссылки на файлы: `FileDetachedEvent` (только `fileId`) ставит
+  `FileAssignmentService::detach`; `FileDeleteUnreferencedUseCase` после доставки
+  outbox лочит файл глобально по id и мягко удаляет строку при отсутствии ссылок;
+  `storage.purge` и физическое удаление — по retention. Глобальные аватары
+  (`files.account_id = NULL`) не привязаны к аккаунту и удаление аккаунта их не
+  затрагивает.
 - Несколько записей в одном use case — в `TransactionManagerInterface::run`.
   Object storage и messenger — интенты outbox внутри той же транзакции; cache —
   после commit. Замыкание `run()` должно быть повторяемым: при retryable-ошибке
@@ -613,9 +677,10 @@ $service->execute($request->getPayload());
 6. Закрытое множество — typed enum; VO — только под инвариант
 7. Port — контракт; наружу Model или скаляр, Entity не выходит
 8. Policy — предикат: не читает данные (Repository/Port/cache/filesystem/HTTP) и не бросает исключения; факты передаёт вызывающий, а отказ с ролью бросает use case (или Service); Policy не персистит
-9. Delete — явные дети, ссылки и side effects; FK/каскадов БД и ORM `cascade remove`/`orphanRemoval` нет, временные сироты чинит `app:orphans:cleanup`
-10. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
-11. Async: событие пишется в outbox (`Port\Outbox\OutboxWriterInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`), обработчик эффекта — handler в `Infrastructure/Outbox`, обработчик очереди — Service или `*MessageHandler`
-12. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
-13. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
+9. Delete — явные дети, ссылки и side effects; FK/каскадов БД и ORM `cascade remove`/`orphanRemoval` нет, временные сироты чинит `app:orphans:cleanup`, soft-deleted — `app:data:cleanup-deleted`; пользовательские read-модели не содержат данных аккаунтов
+10. Account-scoped UseCase/порт получает `$accountId`; ответы и ошибки account-scope (404 для чужого ресурса, 422 для чужой ссылки из тела)
+11. Перебор — пагинация/keyset; OFFSET и полный scan запрещены
+12. Async: событие пишется в outbox (`Port\Outbox\OutboxWriterInterface`) внутри транзакции; доставляет только воркер-джоб `app:outbox:relay` (`OutboxRelayUseCase` → `OutboxDispatcherInterface::deliver`), обработчик эффекта — handler в `Infrastructure/Outbox`, обработчик очереди — Service или `*MessageHandler`
+13. `CacheInterface` — только в `*Cache`; `*Cache` владеет ключом и TTL, загрузчик получает от вызывающего
+14. `Application/Utils` — чистые функции (`Wire` / `Collection`): инвариант поля — VO, предусловие над фактами — Policy, шаг с репозиторием — Service
 

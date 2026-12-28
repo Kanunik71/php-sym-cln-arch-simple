@@ -26,6 +26,8 @@ final readonly class FileDownloadQueryUseCase
             throw UnauthorizedFileAccessException::invalidSignature($fileId);
         }
 
+        // Global active-file lookup by id: soft-deleted files are hidden, and account
+        // liveness is intentionally not checked (accepted lag until retention purge).
         $file = $this->fileRepository->findById($fileId) ?? throw FileNotFoundException::forResource($fileId);
 
         if (!$this->fileStorage->exists($file->storageKey)) {

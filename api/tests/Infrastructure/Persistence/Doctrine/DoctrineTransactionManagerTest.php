@@ -35,9 +35,10 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
     public function testCommitsAllWritesOfOneUnit(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $manager = $this->bed->get(TransactionManagerInterface::class);
         $tasks = $this->bed->taskRepository();
-        $task = TaskModel::create(name: 'Mine', ownerId: $user->getId());
+        $task = TaskModel::create($accountId, 'Mine', $user->getId());
 
         $manager->run(
             function () use ($tasks, $task): void {
@@ -46,16 +47,17 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
         );
 
         $this->bed->clear();
-        self::assertNotNull($this->bed->findTaskById($task->getId()));
+        self::assertNotNull($this->bed->findTaskById($task->getId(), $accountId));
     }
 
     public function testRollsBackNestedWritesWhenTheOuterUnitFails(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $manager = $this->bed->get(TransactionManagerInterface::class);
         $tasks = $this->bed->taskRepository();
-        $first = TaskModel::create(name: 'First', ownerId: $user->getId());
-        $second = TaskModel::create(name: 'Second', ownerId: $user->getId());
+        $first = TaskModel::create($accountId, 'First', $user->getId());
+        $second = TaskModel::create($accountId, 'Second', $user->getId());
 
         $caught = null;
 
@@ -80,8 +82,8 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
         self::assertSame('boom', $caught->getMessage());
 
         $this->bed->clear();
-        self::assertNull($this->bed->findTaskById($first->getId()));
-        self::assertNull($this->bed->findTaskById($second->getId()));
+        self::assertNull($this->bed->findTaskById($first->getId(), $accountId));
+        self::assertNull($this->bed->findTaskById($second->getId(), $accountId));
     }
 
     public function testRetriesOperationAfterRetryableException(): void
@@ -229,8 +231,9 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
     public function testRecoversFromDeadlockOnLockSelect(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->createActiveTask($user->getId(), name: 'First');
-        $second = $this->bed->createActiveTask($user->getId(), name: 'Second');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->createActiveTask($accountId, $user->getId(), name: 'First');
+        $second = $this->bed->createActiveTask($accountId, $user->getId(), name: 'Second');
         $taskLock = $this->bed->get(TaskLockInterface::class);
         $manager = $this->bed->get(TransactionManagerInterface::class);
         $blocker = new DeadlockBlockerProcess($this->connection(), holdId: $second->id, waitId: $first->id);
@@ -241,16 +244,16 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
             $blocker->waitFor('LOCKED');
 
             $result = $manager->run(
-                function () use ($taskLock, $first, $second, $blocker, &$attempts, &$signaled): string {
+                function () use ($taskLock, $first, $second, $blocker, $accountId, &$attempts, &$signaled): string {
                     ++$attempts;
-                    $taskLock->lockForUpdateByIds([$first->id]);
+                    $taskLock->lockForUpdateByIds([$first->id], $accountId);
 
                     if (!$signaled) {
                         $signaled = true;
                         $blocker->sendGo();
                     }
 
-                    $taskLock->lockForUpdateByIds([$second->id]);
+                    $taskLock->lockForUpdateByIds([$second->id], $accountId);
 
                     return 'done';
                 },
@@ -269,8 +272,9 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
     public function testRecoversFromDeadlockDuringFlush(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->createActiveTask($user->getId(), name: 'First');
-        $second = $this->bed->createTask(ownerId: $user->getId(), name: 'Second', status: TaskStatusEnum::Initial);
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->createActiveTask($accountId, $user->getId(), name: 'First');
+        $second = $this->bed->createTask($accountId, $user->getId(), name: 'Second', status: TaskStatusEnum::Initial);
         $activated = $second->activated(estimateTime: 30);
         $tasks = $this->bed->taskRepository();
         $taskLock = $this->bed->get(TaskLockInterface::class);
@@ -283,9 +287,9 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
             $blocker->waitFor('LOCKED');
 
             $manager->run(
-                function () use ($tasks, $taskLock, $first, $activated, $blocker, &$attempts, &$signaled): void {
+                function () use ($tasks, $taskLock, $first, $activated, $blocker, $accountId, &$attempts, &$signaled): void {
                     ++$attempts;
-                    $taskLock->lockForUpdateByIds([$first->id]);
+                    $taskLock->lockForUpdateByIds([$first->id], $accountId);
 
                     if (!$signaled) {
                         $signaled = true;
@@ -304,7 +308,7 @@ final class DoctrineTransactionManagerTest extends DatabaseTestCase
         self::assertSame(2, $attempts);
         self::assertTrue($this->entityManager()->isOpen());
         $this->bed->clear();
-        $saved = $this->bed->findTaskById($second->id);
+        $saved = $this->bed->findTaskById($second->id, $accountId);
         self::assertNotNull($saved);
         self::assertSame(TaskStatusEnum::Active, $saved->getStatus());
     }

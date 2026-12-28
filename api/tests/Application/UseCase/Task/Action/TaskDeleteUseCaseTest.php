@@ -6,9 +6,11 @@ namespace App\Tests\Application\UseCase\Task\Action;
 
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
+use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\UseCase\Task\Action\TaskDeleteUseCase;
+use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
@@ -24,27 +26,39 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
     public function testOwnerDeletesTaskWithoutBeingParticipant(): void
     {
         $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
         $participant = $this->bed->createUser(email: 'participant@example.com');
+        $this->bed->addAccountMember($accountId, $participant->getId());
         $task = $this->bed->createTask(
-            ownerId: $owner->getId(),
-            name: 'Learn Symfony',
+            $accountId,
+            $owner->getId(),
+            'Learn Symfony',
             users: [TaskUserModel::create($participant->getId(), TaskUserStatusEnum::Active)],
         );
         $taskId = $task->getId();
 
-        $this->bed->get(TaskDeleteUseCase::class)->execute(taskId: $taskId, userId: $owner->getId());
+        $this->bed->get(TaskDeleteUseCase::class)->execute(
+            taskId: $taskId,
+            userId: $owner->getId(),
+            accountId: $accountId,
+        );
 
         $this->bed->clear();
-        $this->assertNull($this->bed->findTaskById($taskId));
+        $this->assertNull($this->bed->findTaskById($taskId, $accountId));
+        self::assertSame(1, $this->rawTaskRowCount($taskId));
+        self::assertNotNull($this->rawDeletedAt($taskId));
     }
 
     public function testParticipantWhoIsNotOwnerCannotDelete(): void
     {
         $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
         $participant = $this->bed->createUser(email: 'participant@example.com');
+        $this->bed->addAccountMember($accountId, $participant->getId());
         $task = $this->bed->createTask(
-            ownerId: $owner->getId(),
-            name: 'Learn Symfony',
+            $accountId,
+            $owner->getId(),
+            'Learn Symfony',
             users: [TaskUserModel::create($participant->getId(), TaskUserStatusEnum::Active)],
         );
 
@@ -53,47 +67,75 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $task->getId(),
             userId: $participant->getId(),
+            accountId: $accountId,
         );
     }
 
     public function testThrowsWhenDeletingAnotherUsersTask(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($owner->getId(), 'Owner task');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Owner task');
         $other = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $other->getId());
 
         $this->expectException(UnauthorizedTaskAccessException::class);
 
-        $this->bed->get(TaskDeleteUseCase::class)->execute(taskId: $task->getId(), userId: $other->getId());
+        $this->bed->get(TaskDeleteUseCase::class)->execute(
+            taskId: $task->getId(),
+            userId: $other->getId(),
+            accountId: $accountId,
+        );
+    }
+
+    public function testThrowsWhenDeletingTaskOfAnotherAccount(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $otherAccountId = $this->bed->createAccountFor($owner->getId(), 'Other account');
+        $task = $this->bed->createActiveTask($otherAccountId, $owner->getId(), 'Foreign task');
+
+        $this->expectException(TaskNotFoundException::class);
+
+        $this->bed->get(TaskDeleteUseCase::class)->execute(
+            taskId: $task->getId(),
+            userId: $owner->getId(),
+            accountId: $accountId,
+        );
     }
 
     public function testDeleteRequestsRecalculationOfAffectedGroups(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($owner->getId(), 'Grouped task');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $owner->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Grouped task');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $owner->getId(), 'Release 1.0');
 
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $task->getId(),
             userId: $owner->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->relayOutbox();
 
         $this->assertDispatched(
             TaskGroupRecalculationByGroupIdsRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->taskGroupIds === [$group->getId()],
+            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->accountId === $accountId
+                && $event->taskGroupIds === [$group->getId()],
         );
     }
 
     public function testDeleteWithoutGroupsRequestsNoRecalculation(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($owner->getId(), 'Standalone task');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Standalone task');
 
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $task->getId(),
             userId: $owner->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->relayOutbox();
@@ -104,12 +146,14 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
     public function testDeleteDetachesTaskFromItsGroups(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($owner->getId(), 'Grouped task');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $owner->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Grouped task');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $owner->getId(), 'Release 1.0');
 
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $task->getId(),
             userId: $owner->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->clear();
@@ -121,16 +165,18 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
     public function testDeleteDetachesTaskFromItsAssets(): void
     {
         $owner = $this->bed->seedDefaultUser();
-        $task = $this->bed->createActiveTask($owner->getId(), 'Task with asset');
-        $asset = $this->bed->createAssetForTask($task->getId(), $owner->getId(), 'Laptop');
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Task with asset');
+        $asset = $this->bed->createAsset($accountId, $owner->getId(), 'Laptop', [$task->getId()]);
 
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $task->getId(),
             userId: $owner->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->clear();
-        $view = $this->bed->assetRepository()->findView($asset->id);
+        $view = $this->bed->assetRepository()->findView($asset->id, $accountId);
         $this->assertNotNull($view);
         $this->assertSame([], $view->taskIds);
     }
@@ -138,15 +184,19 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
     public function testDeleteClearsChildrenParentAndRemovesTaskUsers(): void
     {
         $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
         $participant = $this->bed->createUser(email: 'participant-cleanup@example.com');
+        $this->bed->addAccountMember($accountId, $participant->getId());
         $task = $this->bed->createTask(
-            ownerId: $owner->getId(),
-            name: 'Parent task',
+            $accountId,
+            $owner->getId(),
+            'Parent task',
             users: [TaskUserModel::create($participant->getId(), TaskUserStatusEnum::Active)],
         );
         $child = $this->bed->createTask(
-            ownerId: $owner->getId(),
-            name: 'Child task',
+            $accountId,
+            $owner->getId(),
+            'Child task',
             parentId: $task->getId(),
         );
         $taskId = $task->getId();
@@ -154,11 +204,12 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
         $this->bed->get(TaskDeleteUseCase::class)->execute(
             taskId: $taskId,
             userId: $owner->getId(),
+            accountId: $accountId,
         );
 
         $this->bed->clear();
 
-        $remainingChild = $this->bed->findTaskById($child->getId());
+        $remainingChild = $this->bed->findTaskById($child->getId(), $accountId);
         self::assertNotNull($remainingChild);
         self::assertNull($remainingChild->parentId);
 
@@ -176,5 +227,43 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
             ['taskId' => DoctrineUuidUtils::bindingType()],
         );
         self::assertSame(0, self::intValue($taskUsers));
+    }
+
+    private function rawTaskRowCount(string $taskId): int
+    {
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $count = $connection->fetchOne(
+            strtr(
+                'SELECT COUNT(*) FROM {table} WHERE {id} = :id',
+                [
+                    '{table}' => TaskEntity::TABLE,
+                    '{id}' => TaskEntity::COLUMN_ID,
+                ],
+            ),
+            ['id' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
+
+        return self::intValue($count);
+    }
+
+    private function rawDeletedAt(string $taskId): mixed
+    {
+        $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        return $connection->fetchOne(
+            strtr(
+                'SELECT {deleted_at} FROM {table} WHERE {id} = :id',
+                [
+                    '{table}' => TaskEntity::TABLE,
+                    '{deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
+                    '{id}' => TaskEntity::COLUMN_ID,
+                ],
+            ),
+            ['id' => DoctrineUuidUtils::toDatabaseValue($taskId, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
     }
 }

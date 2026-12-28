@@ -15,8 +15,8 @@ final readonly class AssetListQueryUseCase
     ) {
     }
 
-    public function execute(string $userId, PaginationModel $pagination): AssetPageModel
+    public function execute(string $userId, string $accountId, PaginationModel $pagination): AssetPageModel
     {
-        return $this->assetRepository->listViewPageByOwnerId($userId, $pagination);
+        return $this->assetRepository->listViewPageByOwnerId($accountId, $userId, $pagination);
     }
 }

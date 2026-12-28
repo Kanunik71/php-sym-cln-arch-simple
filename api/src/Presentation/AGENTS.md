@@ -12,8 +12,8 @@ Application — [`Application/AGENTS.md`](../Application/AGENTS.md), wire-кон
 `Http/` — HTTP-край приложения: `ApiExceptionSubscriber` превращает исключение
 в конверт ошибки и статус. `Console/ConsoleRunSubscriber` — CLI-край: пишет одно
 структурированное событие завершения прогона в канал `command`. Общий код —
-только `Controller/BaseController`: идентичность (`getCurrentUserId`), разбор
-тела (`requestPayload`). Второй общий класс означал бы, что логика уезжает из
+только `Controller/BaseController`: идентичность (`getCurrentUserId`,
+`getCurrentAccountId`), разбор тела (`requestPayload`). Второй общий класс означал бы, что логика уезжает из
 Presentation; framework-edge subscriber'ы (`Http/`, `Console/`) — не shared-хелперы.
 Первый уровень — **сущность**, роль задаёт суффикс: в тонком слое «какой ресурс»
 важнее «какая роль» (в `Application` первый уровень — роль, в `Infrastructure` —
@@ -29,7 +29,8 @@ job), технические `Application/Service/**` для job-шагов,
 (`HttpFoundation`, `Route`, `IsGranted`, `HttpKernel\Event\*`, `KernelEvents`,
 `Console\*`, `Uid\Uuid`, `DependencyInjection\Attribute\Autowire` для сервиса
 `app.logger.command` — best-effort обёртки канала `command`), `Psr\Log\LoggerInterface`. Нельзя:
-`Port/`, `Policy/`, `Cache/`, `TransactionManagerInterface`, Doctrine,
+`Port/` (исключение — `Port/Security/AccountAwareUserInterface` для чтения
+выбранного аккаунта в `getCurrentAccountId()`), `Policy/`, `Cache/`, `TransactionManagerInterface`, Doctrine,
 `Infrastructure/**`, `Application/Utils/Collection/**` (это внутренность
 use case'ов). Проверки — `ArchitectureTest`
 (`testControllerEntersThroughUseCase`, `testPresentationDoesNotDependOnInfrastructure`).
@@ -37,8 +38,9 @@ use case'ов). Проверки — `ArchitectureTest`
 Идентичность приходит через контракт Symfony: `BaseController::getCurrentUserId()`
 берёт `UserInterface::getUserIdentifier()`, чей инвариант «identifier — id
 агрегата, а не email» держит `SecurityUser` (пин —
-`tests/Infrastructure/Security/SecurityUserTest.php`). Поэтому `SecurityUser`
-контроллерам не нужен.
+`tests/Infrastructure/Security/SecurityUserTest.php`). `getCurrentAccountId()`
+читает `AccountAwareUserInterface::getAccountId(): ?string`; `SecurityUser`
+реализует этот Application-порт. `Infrastructure` контроллерам не нужен.
 
 ## Controller
 
@@ -47,7 +49,8 @@ use case'ов). Проверки — `ArchitectureTest`
 - **body** — `requestPayload($request)`, он же отсекает не-объект; ❌ `json_decode`
   руками. **query** — `*Model::fromArray($request->query->all())`; ❌
   `$request->query->get('page')`. **путь** — параметр метода, **контекст**
-  (`userId`, `currentUserId`) — именованный аргумент `execute`, пустая
+  (`userId`, `currentUserId`, для account-scoped операций — `accountId` из
+  `getCurrentAccountId()`) — именованный аргумент `execute`, пустая
   request-Model «ради одного id» не заводится:
   ✅ `$useCase->execute(FooCreateModel::fromArray($this->requestPayload($request)), id: $id, userId: $actor);`
 - **Выход** — `$this->json($viewModel)`, create → 201, `void` → 204 (❌ 200 с
@@ -65,10 +68,13 @@ use case'ов). Проверки — `ArchitectureTest`
 |-----|---------|
 | путь, имя | `/api/{resource}` (множественное, kebab); вложенный — `/api/{parent}/{parentId}/{child}`; `name: '{resource}_'` на классе + действие на методе ⇒ `{resource}_{action}` (`task_assets_attach`) |
 | методы, параметры | `methods` явно; `GET`/`DELETE` без body; UUID — `requirements: ['id' => '[0-9a-fA-F-]{36}']`, параметр из префикса — на классе |
-| доступ | `#[IsGranted('ROLE_USER')]` на классе ресурса; на методе — только если метод отличается от класса. Без атрибута — публичные контракты: `Auth` и скачивание по подписанному URL |
+| доступ | `#[IsGranted('ROLE_USER')]` на классе ресурса; account-scoped ресурсы — дополнительно `#[IsGranted('ROLE_ACCOUNT')]`; на методе — если метод отличается от класса. Без аккаунта доступны только публичный auth (`register`/`login`/`refresh`/`logout`), подписанные download/PUT upload, `GET/POST /api/accounts` и `POST /api/auth/switch-account`. Без атрибута — публичные контракты: `Auth` и скачивание по подписанному URL |
 
-Права не проверяются в теле метода: `getCurrentUserId()` — идентичность, решение
-о доступе — Policy use case.
+Права не проверяются в теле метода: `getCurrentUserId()` — идентичность,
+`getCurrentAccountId()` — выбранный аккаунт токена, решение о доступе к
+ресурсу — Policy use case (scope по `accountId`). Accountless-токен на
+account-scoped маршруте получает `403 ACCOUNT_REQUIRED` от
+`ApiExceptionSubscriber` (по ролям токена при `AccessDenied`), а не от use case.
 
 ## Console
 
@@ -110,6 +116,7 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 | `Unauthenticated` | `InvalidCredentialsException`, `InvalidRefreshTokenException` | 401 |
 | `InternalError` | нарушение инварианта после записи/чтения (`*NotFoundException::afterGet`) | 500 |
 | path-id, не разбираемый как UUID | `Symfony\Uid` при обработке `{id}` | 422 |
+| `AccessDenied` у токена без `ROLE_ACCOUNT` | account-scoped маршрут с accountless-токеном (`ApiExceptionSubscriber` явно собирает `ErrorResponseModel` с `codeId = ACCOUNT_REQUIRED`) | 403 |
 | дошло до ядра | `HttpExceptionInterface`, `AccessDeniedException`, прочее `InvalidArgumentException`/`LogicException` | из исключения / 403 / 500 (в prod текст маскируется) |
 
 - Роль — свойство **характера отказа**, а не имени класса: фабрики
@@ -129,7 +136,8 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 - Контроллер не строит конверт ошибки и не выбирает статус: рендер — в
   `Http/ApiExceptionSubscriber`. `catch` допустим для нормализации типа
   исключения (как `BaseController::parse`); ❌ собирать конверт в контроллере
-  вручную, ❌ `catch (Throwable)`.
+  вручную, ❌ `catch (Throwable)`. Исключение — проверка ролей токена в
+  `ApiExceptionSubscriber` для `403 ACCOUNT_REQUIRED`.
 - **401 от security рендерит не подписчик исключений**, а
   `Infrastructure/Security/JwtAuthenticationFailureSubscriber`: он подписан на
   события Lexik (`on_jwt_not_found`, `on_jwt_expired`, `on_authentication_failure`)
@@ -144,8 +152,8 @@ keyset и `BatchUtils::stream` — в use case (❌ `while` с батчами в
 1. Контроллер — только `*UseCase`, один `execute` на метод; Console — `*UseCase` или технический `*Service`.
 2. Вход: `requestPayload` / `*Model::fromArray($request->query->all())` / именованный контекст.
 3. Выход: `$this->json($viewModel)` | 201 | 204 | StreamedResponse из готового Model; response Model не правится.
-4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface`.
-5. Маршрут: `/api/{resource}`, `{resource}_{action}`, явные `methods`, UUID в `requirements`, `IsGranted` на классе.
-6. Команда: `app:{domain}:{action}`, `configure()` + `InputAssertUtils`, `SUCCESS`/`FAILURE`, без обходов; лог — канал `command`, `INFO` только при работе, без сырых аргументов.
+4. Нет репозиториев, Policy, Cache, транзакций, Doctrine, `Infrastructure/**` — идентичность только через `UserInterface` (+ `AccountAwareUserInterface` для `getCurrentAccountId()`).
+5. Маршрут: `/api/{resource}`, `{resource}_{action}`, явные `methods`, UUID в `requirements`, `IsGranted` на классе; account-scoped — `ROLE_ACCOUNT`.
+6. Команда: `app:{domain}:{action}`, `configure()` + `InputAssertUtils`, `SUCCESS`/`FAILURE`, без обходов; лог — канал `command`, `INFO` только при работе, без сырых аргументов; `--account-id` у пересчёта групп обязателен.
 7. Ошибки: контроллер не строит конверт и не выбирает статус; статус — из `FailureRoleEnum`, `codeId` — из исключения.
 8. Каждый контракт ошибки покрыт интеграционным тестом (status + `codeId`).

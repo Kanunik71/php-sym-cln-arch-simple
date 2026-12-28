@@ -27,9 +27,9 @@ final readonly class AssetAttachToTaskUseCase
     ) {
     }
 
-    public function execute(string $userId, string $taskId, string $assetId): void
+    public function execute(string $userId, string $accountId, string $taskId, string $assetId): void
     {
-        $this->taskRepository->findById($taskId)
+        $this->taskRepository->findById($taskId, $accountId)
             ?? throw TaskNotFoundException::forResource($taskId);
 
         if (!$this->taskAccessPolicy->canAccess(
@@ -39,7 +39,7 @@ final readonly class AssetAttachToTaskUseCase
             throw UnauthorizedTaskAccessException::create();
         }
 
-        $asset = $this->assetRepository->findById($assetId)
+        $asset = $this->assetRepository->findById($assetId, $accountId)
             ?? throw AssetNotFoundException::forResource($assetId);
         if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
             throw UnauthorizedAssetAccessException::create();

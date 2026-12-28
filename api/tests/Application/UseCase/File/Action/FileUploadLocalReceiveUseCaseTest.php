@@ -7,7 +7,6 @@ namespace App\Tests\Application\UseCase\File\Action;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\File\Action\FileUploadInitModel;
 use App\Application\Port\File\FileStorageInterface;
-use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\UseCase\File\Action\FileUploadInitUseCase;
 use App\Application\UseCase\File\Action\FileUploadLocalReceiveUseCase;
 use App\Tests\DatabaseTestCase;
@@ -18,10 +17,12 @@ final class FileUploadLocalReceiveUseCaseTest extends DatabaseTestCase
     public function testReceivesBytesIntoSignedStagingKey(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
         $params = $this->queryParams($ticket->url);
 
@@ -34,16 +35,18 @@ final class FileUploadLocalReceiveUseCaseTest extends DatabaseTestCase
 
         $storage = $this->bed->get(FileStorageInterface::class);
         self::assertTrue($storage->exists($ticket->key));
-        self::assertNotNull($this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId));
+        self::assertNotNull($this->bed->fileUploadRepository()->findById($ticket->uploadId));
     }
 
     public function testRejectsInvalidSignature(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->expectException(UnauthorizedFileAccessException::class);

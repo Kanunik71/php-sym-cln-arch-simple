@@ -57,6 +57,7 @@ final class AssetModelTest extends TestCase
         $this->assertSame('Desktop', $updated->name);
         $this->assertSame(200.5, $updated->price->toFloat());
         $this->assertSame($asset->id, $updated->id);
+        $this->assertSame($asset->accountId, $updated->accountId);
         $this->assertSame('Laptop', $asset->name);
     }
 
@@ -66,6 +67,7 @@ final class AssetModelTest extends TestCase
 
         return new AssetModel(
             id: UidUtils::generateString(),
+            accountId: UidUtils::generateString(),
             name: $name,
             price: new MoneyVo($price),
             type: AssetTypeEnum::Physical,

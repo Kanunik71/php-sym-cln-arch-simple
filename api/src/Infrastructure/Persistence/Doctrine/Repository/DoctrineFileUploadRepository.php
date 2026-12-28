@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\File\FileUploadStatusEnum;
+use App\Application\Model\File\FileUploadCleanupItemModel;
 use App\Application\Model\File\FileUploadModel;
 use App\Application\Port\File\FileUploadLockInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
@@ -51,51 +52,6 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
         $ids = ArrayUtils::uniqueSorted($ids);
 
         return $this->uploadMapper->toModelMap($this->uploadEntityFetcher->lockForUpdateByIds($ids));
-    }
-
-    public function deleteByOwnerIdBatch(string $ownerId, int $limit): array
-    {
-        $connection = $this->entityManager->getConnection();
-        $platform = $connection->getDatabasePlatform();
-
-        $sql = strtr(
-            <<<'SQL'
-                WITH batch AS (
-                    SELECT {id}
-                    FROM {table}
-                    WHERE {owner_id} = :ownerId
-                    ORDER BY {expires_at}, {id}
-                    LIMIT :limit
-                    FOR UPDATE SKIP LOCKED
-                )
-                DELETE FROM {table}
-                WHERE {id} IN (SELECT {id} FROM batch)
-                RETURNING {id}, {status}, {staging_key}
-                SQL,
-            [
-                '{id}' => FileUploadEntity::COLUMN_ID,
-                '{table}' => FileUploadEntity::TABLE,
-                '{owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
-                '{expires_at}' => FileUploadEntity::COLUMN_EXPIRES_AT,
-                '{status}' => FileUploadEntity::COLUMN_STATUS,
-                '{staging_key}' => FileUploadEntity::COLUMN_STAGING_KEY,
-            ],
-        );
-
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $connection->fetchAllAssociative(
-            $sql,
-            [
-                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
-                'limit' => $limit,
-            ],
-            [
-                'ownerId' => DoctrineUuidUtils::bindingType(),
-                'limit' => ParameterType::INTEGER,
-            ],
-        );
-
-        return $this->cleanupItemMapper->toModels($rows, $platform);
     }
 
     public function deleteExpiredBatch(
@@ -157,6 +113,70 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
                 'limit' => ParameterType::INTEGER,
             ],
         );
+
+        return $this->cleanupItemMapper->toModels($rows, $platform);
+    }
+
+    public function deleteByAccountId(string $accountId): array
+    {
+        return $this->deleteBy(
+            '{account_id} = :accountId',
+            ['accountId' => $accountId],
+            ['accountId' => DoctrineUuidUtils::bindingType()],
+        );
+    }
+
+    public function deleteByOwnerIdAndAccount(string $ownerId, string $accountId): array
+    {
+        return $this->deleteBy(
+            '{owner_id} = :ownerId AND {account_id} = :accountId',
+            ['ownerId' => $ownerId, 'accountId' => $accountId],
+            ['ownerId' => DoctrineUuidUtils::bindingType(), 'accountId' => DoctrineUuidUtils::bindingType()],
+        );
+    }
+
+    public function deleteByOwnerId(string $ownerId): array
+    {
+        return $this->deleteBy(
+            '{owner_id} = :ownerId',
+            ['ownerId' => $ownerId],
+            ['ownerId' => DoctrineUuidUtils::bindingType()],
+        );
+    }
+
+    /**
+     * @param array<string, string>        $uuidParams
+     * @param array<string, ParameterType> $types
+     *
+     * @return list<FileUploadCleanupItemModel>
+     */
+    private function deleteBy(string $where, array $uuidParams, array $types): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $bound = [];
+        $boundTypes = [];
+
+        foreach ($uuidParams as $name => $value) {
+            $bound[$name] = DoctrineUuidUtils::toDatabaseValue($value, $platform);
+            $boundTypes[$name] = $types[$name];
+        }
+
+        $sql = strtr(
+            'DELETE FROM {table} WHERE '.$where.' RETURNING {id}, {status}, {staging_key}',
+            [
+                '{table}' => FileUploadEntity::TABLE,
+                '{id}' => FileUploadEntity::COLUMN_ID,
+                '{status}' => FileUploadEntity::COLUMN_STATUS,
+                '{staging_key}' => FileUploadEntity::COLUMN_STAGING_KEY,
+                '{account_id}' => FileUploadEntity::COLUMN_ACCOUNT_ID,
+                '{owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
+            ],
+        );
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $connection->fetchAllAssociative($sql, $bound, $boundTypes);
 
         return $this->cleanupItemMapper->toModels($rows, $platform);
     }

@@ -17,10 +17,11 @@ final class TaskGroupSummarizeKeysetTest extends DatabaseTestCase
     public function testWalksEveryGroupWithoutDuplicates(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
 
         $expectedIds = [];
         for ($i = 0; $i < 25; ++$i) {
-            $group = $this->bed->createTaskGroup(ownerId: $user->getId(), name: 'Group '.$i);
+            $group = $this->bed->createTaskGroup($accountId, $user->getId(), 'Group '.$i);
             $expectedIds[] = $group->getId();
         }
 
@@ -31,7 +32,7 @@ final class TaskGroupSummarizeKeysetTest extends DatabaseTestCase
             10,
         );
 
-        $summary = $useCase->execute();
+        $summary = $useCase->execute($accountId);
 
         $summaryIds = array_map(static fn ($item): string => $item->id, $summary);
 
@@ -50,10 +51,11 @@ final class TaskGroupSummarizeKeysetTest extends DatabaseTestCase
     public function testReturnsGroupsNewestFirst(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
 
-        $first = $this->bed->createTaskGroup(ownerId: $user->getId(), name: 'First');
-        $second = $this->bed->createTaskGroup(ownerId: $user->getId(), name: 'Second');
-        $third = $this->bed->createTaskGroup(ownerId: $user->getId(), name: 'Third');
+        $first = $this->bed->createTaskGroup($accountId, $user->getId(), 'First');
+        $second = $this->bed->createTaskGroup($accountId, $user->getId(), 'Second');
+        $third = $this->bed->createTaskGroup($accountId, $user->getId(), 'Third');
 
         $useCase = new TaskGroupSummarizeQueryUseCase(
             $this->bed->taskGroupRepository(),
@@ -61,7 +63,7 @@ final class TaskGroupSummarizeKeysetTest extends DatabaseTestCase
             2,
         );
 
-        $summary = $useCase->execute();
+        $summary = $useCase->execute($accountId);
 
         $ids = array_map(static fn ($item): string => $item->id, $summary);
 
@@ -75,20 +77,21 @@ final class TaskGroupSummarizeKeysetTest extends DatabaseTestCase
     public function testCursorContinuesWherePreviousBatchEnded(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
 
         $ids = [];
         for ($i = 0; $i < 12; ++$i) {
-            $ids[] = $this->bed->createTaskGroup(ownerId: $user->getId(), name: 'Group '.$i)->getId();
+            $ids[] = $this->bed->createTaskGroup($accountId, $user->getId(), 'Group '.$i)->getId();
         }
 
         $repository = $this->bed->taskGroupRepository();
 
-        $first = $repository->listBatchBefore('ffffffff-ffff-ffff-ffff-ffffffffffff', 5);
+        $first = $repository->listBatchBefore('ffffffff-ffff-ffff-ffff-ffffffffffff', $accountId, 5);
         $this->assertCount(5, $first);
 
         $cursor = $first[count($first) - 1]->getId();
 
-        $second = $repository->listBatchBefore($cursor, 5);
+        $second = $repository->listBatchBefore($cursor, $accountId, 5);
         $this->assertCount(5, $second);
 
         // the boundary row itself is not returned twice

@@ -33,6 +33,7 @@ final readonly class TaskMapper
 
         return new TaskModel(
             id: UidUtils::toString($entity->getId()),
+            accountId: UidUtils::toString($entity->getAccountId()),
             ownerId: UidUtils::toString($entity->getOwnerId()),
             name: $entity->getName(),
             parentId: $parentId !== null ? UidUtils::toString($parentId) : null,
@@ -144,6 +145,7 @@ final readonly class TaskMapper
     ): TaskEntity {
         $entity ??= new TaskEntity();
         $entity->setId(Uuid::fromString($task->id));
+        $entity->setAccountId(Uuid::fromString($task->accountId));
         $entity->setOwner(
             $this->entityReference->getReference(UserEntity::class, Uuid::fromString($task->ownerId)),
         );

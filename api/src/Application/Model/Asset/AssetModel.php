@@ -11,9 +11,7 @@ use App\Application\ValueObject\Common\MoneyVo;
 use DateTimeImmutable;
 
 /**
- * Persistence model — mirrors assets table columns.
- *
- * Fields with an invariant are Value Objects (MoneyVo); the rest are scalars.
+ * Persistence model - mirrors assets table columns.
  */
 final readonly class AssetModel implements IdentifiableInterface
 {
@@ -25,6 +23,7 @@ final readonly class AssetModel implements IdentifiableInterface
 
     public function __construct(
         public string $id,
+        public string $accountId,
         string $name,
         MoneyVo $price,
         public AssetTypeEnum $type,
@@ -45,6 +44,7 @@ final readonly class AssetModel implements IdentifiableInterface
     {
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             name: $name,
             price: $price,
             type: $this->type,

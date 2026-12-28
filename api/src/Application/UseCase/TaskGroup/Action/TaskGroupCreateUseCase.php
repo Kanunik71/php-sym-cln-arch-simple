@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\TaskGroup\Action;
 
+use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Exception\Task\TaskNotFoundException;
@@ -27,6 +28,7 @@ final readonly class TaskGroupCreateUseCase
         private TaskGroupRepositoryInterface $taskGroupRepository,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxWriterInterface $outbox,
+        private TaskGroupSummaryCache $summaryCache,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -34,18 +36,26 @@ final readonly class TaskGroupCreateUseCase
     /**
      * `$taskId` is the task addressed by the route (`POST /api/tasks/{taskId}/task-groups`):
      * its absence is a missing request resource (404), not a broken payload.
-     * Without it the group is composed from `taskIds` of the payload (400 on an unknown id).
+     * Without it the group is composed from `taskIds` of the payload (422 on an unknown/foreign id).
      */
-    public function execute(TaskGroupCreateModel $model, string $userId, ?string $taskId = null): TaskGroupViewModel
-    {
+    public function execute(
+        TaskGroupCreateModel $model,
+        string $userId,
+        string $accountId,
+        ?string $taskId = null,
+    ): TaskGroupViewModel {
         $taskIds = $taskId === null ? $model->taskIds : [$taskId];
-        $taskGroup = TaskGroupModel::create(name: $model->name, ownerId: $userId);
+        $taskGroup = TaskGroupModel::create(
+            accountId: $accountId,
+            name: $model->name,
+            ownerId: $userId,
+        );
 
         $savedTaskGroup = $this->transactionManager->run(
-            function () use ($taskGroup, $taskIds, $taskId, $userId): TaskGroupModel {
+            function () use ($taskGroup, $taskIds, $taskId, $userId, $accountId): TaskGroupModel {
                 // --- LOCK ---
-                $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds);
-                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds);
+                $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds, $accountId);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds, $accountId);
 
                 // --- CHECK ---
                 foreach ($taskIds as $id) {
@@ -65,13 +75,18 @@ final readonly class TaskGroupCreateUseCase
                 if ($taskIds !== []) {
                     $this->outbox->addMessage(
                         OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-                        new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: [$saved->id]),
+                        new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                            accountId: $accountId,
+                            taskGroupIds: [$saved->id],
+                        ),
                     );
                 }
 
                 return $saved;
             },
         );
+
+        $this->summaryCache->invalidate($accountId);
 
         return TaskGroupViewModelMapper::fromModel($savedTaskGroup);
     }

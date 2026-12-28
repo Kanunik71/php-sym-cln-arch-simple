@@ -9,6 +9,7 @@ use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\UseCase\Outbox\Action\OutboxRelayUseCase;
 use App\Presentation\Console\Outbox\RelayOutboxConsole;
+use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -23,7 +24,7 @@ final class RelayOutboxConsoleTest extends DatabaseTestCase
         $outbox = $this->bed->get(OutboxWriterInterface::class);
         $this->bed->run(fn () => $outbox->addMessage(
             OutboxTypeEnum::UserUpdated,
-            new UserUpdatedEvent(userId: $user->getId()),
+            new UserUpdatedEvent(userId: $user->getId(), accountId: UidUtils::nil()),
         ));
 
         $handler = new TestHandler();

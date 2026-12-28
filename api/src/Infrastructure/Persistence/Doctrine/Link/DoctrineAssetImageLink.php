@@ -86,8 +86,14 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
                 WITH batch AS (
                     SELECT af.{asset_id}, af.{file_id}
                     FROM {asset_file} af
-                    WHERE NOT EXISTS (SELECT 1 FROM {assets} a WHERE a.{asset_pk} = af.{asset_id})
-                       OR NOT EXISTS (SELECT 1 FROM {files} f WHERE f.{file_pk} = af.{file_id})
+                    WHERE NOT EXISTS (
+                            SELECT 1 FROM {assets} a
+                            WHERE a.{asset_pk} = af.{asset_id} AND a.{asset_deleted_at} IS NULL
+                        )
+                       OR NOT EXISTS (
+                            SELECT 1 FROM {files} f
+                            WHERE f.{file_pk} = af.{file_id} AND f.{file_deleted_at} IS NULL
+                        )
                     ORDER BY af.{asset_id}, af.{file_id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -104,8 +110,10 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
                 '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
                 '{assets}' => AssetEntity::TABLE,
                 '{asset_pk}' => AssetEntity::COLUMN_ID,
+                '{asset_deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
                 '{files}' => FileEntity::TABLE,
                 '{file_pk}' => FileEntity::COLUMN_ID,
+                '{file_deleted_at}' => FileEntity::COLUMN_DELETED_AT,
             ],
         );
 

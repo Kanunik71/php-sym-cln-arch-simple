@@ -26,7 +26,7 @@ final readonly class FileUploadInitUseCase
     ) {
     }
 
-    public function execute(FileUploadInitModel $model, string $userId): FileUploadTicketModel
+    public function execute(FileUploadInitModel $model, string $userId, string $accountId): FileUploadTicketModel
     {
         $uploadError = $this->uploadFilePolicy->validate($model->mimeType, $model->sizeBytes);
         if ($uploadError !== null) {
@@ -36,6 +36,7 @@ final readonly class FileUploadInitUseCase
         $expiresAt = DateUtils::addSeconds(new DateTimeImmutable(), $this->uploadUrlTtlSeconds);
         $upload = $this->transactionManager->run(fn (): FileUploadModel => $this->uploadRepository->save(
             FileUploadModel::createPending(
+                accountId: $accountId,
                 ownerId: $userId,
                 originalName: $model->originalName,
                 mimeType: $model->mimeType,

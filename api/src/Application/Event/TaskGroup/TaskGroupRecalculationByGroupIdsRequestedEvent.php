@@ -10,22 +10,18 @@ use InvalidArgumentException;
 
 final readonly class TaskGroupRecalculationByGroupIdsRequestedEvent
 {
-    /**
-     * @var list<string>
-     */
+    /** @var list<string> */
     public array $taskGroupIds;
 
-    /**
-     * @param list<string> $taskGroupIds
-     */
-    public function __construct(array $taskGroupIds)
-    {
+    /** @param list<string> $taskGroupIds */
+    public function __construct(
+        public string $accountId,
+        array $taskGroupIds,
+    ) {
         $this->taskGroupIds = ArrayUtils::uniqueSorted($taskGroupIds);
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
+    /** @param array<string, mixed> $data */
     public static function fromArray(array $data): static
     {
         $taskGroupIds = $data['taskGroupIds'] ?? null;
@@ -35,6 +31,7 @@ final readonly class TaskGroupRecalculationByGroupIdsRequestedEvent
         }
 
         return new self(
+            accountId: InputAssertUtils::requiredUuid($data['accountId'] ?? null, 'accountId'),
             taskGroupIds: array_map(
                 static fn (mixed $taskGroupId): string => InputAssertUtils::requiredString($taskGroupId, 'taskGroupIds[]'),
                 $taskGroupIds,
@@ -42,12 +39,11 @@ final readonly class TaskGroupRecalculationByGroupIdsRequestedEvent
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         return [
+            'accountId' => $this->accountId,
             'taskGroupIds' => $this->taskGroupIds,
         ];
     }

@@ -14,13 +14,8 @@ final readonly class NotificationPreferenceLifecycleService
     ) {
     }
 
-    public function createDefaults(string $ownerId): void
+    public function createDefaults(string $ownerId, string $accountId): void
     {
-        $this->preferenceRepository->save(NotificationPreferencesModel::default($ownerId));
-    }
-
-    public function deleteByOwnerId(string $ownerId): void
-    {
-        $this->preferenceRepository->deleteByOwnerId($ownerId);
+        $this->preferenceRepository->save(NotificationPreferencesModel::default($ownerId, $accountId));
     }
 }

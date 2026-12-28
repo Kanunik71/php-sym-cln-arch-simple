@@ -13,19 +13,25 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
+#[ORM\UniqueConstraint(name: 'UNIQ_FILE_UPLOADS_STAGING_KEY', columns: [self::COLUMN_STAGING_KEY])]
 #[ORM\Index(name: 'IDX_FILE_UPLOADS_OWNER', columns: [self::COLUMN_OWNER_ID])]
+#[ORM\Index(name: 'IDX_FILE_UPLOADS_ACCOUNT_ID', columns: [self::COLUMN_ACCOUNT_ID])]
+#[ORM\Index(name: 'IDX_FILE_UPLOADS_EXPIRES', columns: [self::COLUMN_EXPIRES_AT, self::COLUMN_ID], options: ['where' => '(('.self::COLUMN_STATUS.')::text = ANY ((ARRAY[\''.FileUploadStatusEnum::Pending->value.'\'::character varying, \''.FileUploadStatusEnum::Failed->value.'\'::character varying])::text[]))'])]
+#[ORM\Index(name: 'IDX_FILE_UPLOADS_UPDATED', columns: [self::COLUMN_UPDATED_AT, self::COLUMN_ID], options: ['where' => '(('.self::COLUMN_STATUS.')::text = ANY ((ARRAY[\''.FileUploadStatusEnum::Confirming->value.'\'::character varying, \''.FileUploadStatusEnum::Completed->value.'\'::character varying])::text[]))'])]
 class FileUploadEntity
 {
     public const TABLE = 'file_uploads';
 
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
+    public const FIELD_ACCOUNT_ID = 'accountId';
     public const FIELD_OWNER_ID = 'ownerId';
     public const FIELD_STATUS = 'status';
     public const FIELD_EXPIRES_AT = 'expiresAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
 
     public const COLUMN_ID = 'id';
+    public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_OWNER_ID = 'owner_id';
     public const COLUMN_ORIGINAL_NAME = 'original_name';
     public const COLUMN_MIME_TYPE = 'mime_type';
@@ -39,6 +45,9 @@ class FileUploadEntity
     #[ORM\Id]
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;
+
+    #[ORM\Column(name: self::COLUMN_ACCOUNT_ID, type: 'uuid')]
+    private Uuid $accountId;
 
     #[ORM\ManyToOne(targetEntity: UserEntity::class)]
     #[ORM\JoinColumn(name: self::COLUMN_OWNER_ID, referencedColumnName: 'id', nullable: false)]
@@ -89,6 +98,18 @@ class FileUploadEntity
     public function setId(Uuid $id): self
     {
         $this->id = $id;
+
+        return $this;
+    }
+
+    public function getAccountId(): Uuid
+    {
+        return $this->accountId;
+    }
+
+    public function setAccountId(Uuid $accountId): self
+    {
+        $this->accountId = $accountId;
 
         return $this;
     }

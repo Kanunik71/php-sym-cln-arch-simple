@@ -25,8 +25,9 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
     public function testDeletesAsset(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $user->getId(), 'Laptop', 999.99);
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $user->getId(), 'Laptop', 999.99);
         $assetId = $asset->id;
 
         $deleteAsset = $this->bed->get(AssetDeleteUseCase::class);
@@ -34,10 +35,11 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
         $deleteAsset->execute(
             userId: $user->getId(),
             assetId: $assetId,
+            accountId: $accountId,
         );
 
         $this->bed->clear();
-        $this->assertNull($this->bed->findAssetById($assetId));
+        $this->assertNull($this->bed->findAssetById($assetId, $accountId));
 
         $connection = $this->bed->get(EntityManagerInterface::class)->getConnection();
         $platform = $connection->getDatabasePlatform();
@@ -53,14 +55,30 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
             ['assetId' => DoctrineUuidUtils::bindingType()],
         );
         $this->assertSame(0, self::intValue($taskLinks));
+
+        $deletedAt = $connection->fetchOne(
+            strtr(
+                'SELECT {deleted_at} FROM {table} WHERE {id} = :id',
+                [
+                    '{deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
+                    '{table}' => AssetEntity::TABLE,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ),
+            ['id' => DoctrineUuidUtils::toDatabaseValue($assetId, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
+        self::assertNotNull($deletedAt, 'Asset must be soft-deleted, keeping the row for retention.');
     }
 
-    public function testPurgesImageStorageAfterTheDatabaseCommit(): void
+    public function testSoftDeletesImageAndKeepsStorageUntilRetention(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             taskIds: [$task->getId()],
             imageFileIds: [$file->id],
@@ -73,22 +91,24 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
         $this->bed->get(AssetDeleteUseCase::class)->execute(
             userId: $user->getId(),
             assetId: $asset->id,
+            accountId: $accountId,
         );
 
         $this->bed->clear();
-        $this->assertNull($this->bed->findAssetById($asset->id));
-        self::assertTrue($storage->exists($storageKey), 'Purge is a durable intent, delivered by the relay.');
+        $this->assertNull($this->bed->findAssetById($asset->id, $accountId));
+        self::assertTrue($storage->exists($storageKey), 'Purge is deferred until retention cleanup.');
 
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
         $this->bed->relayOutbox();
-        self::assertFalse($storage->exists($storageKey));
-        self::assertNull($this->bed->findFileById($file->id));
+        self::assertNull($this->bed->findFileById($file->id), 'Unreferenced file is soft-deleted.');
+        self::assertTrue($storage->exists($storageKey), 'Object stays in storage until retention purge.');
     }
 
     public function testKeepsSharedImageUntilLastAssetDeleted(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $file = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $createAsset = $this->bed->get(AssetCreateUseCase::class);
         $first = $createAsset->execute(
             new AssetCreateModel(
@@ -98,6 +118,7 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
                 imageFileIds: [$file->id],
             ),
             userId: $user->getId(),
+            accountId: $accountId,
         );
         $second = $createAsset->execute(
             new AssetCreateModel(
@@ -107,17 +128,18 @@ final class AssetDeleteUseCaseTest extends DatabaseTestCase
                 imageFileIds: [$file->id],
             ),
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $deleteAsset = $this->bed->get(AssetDeleteUseCase::class);
-        $deleteAsset->execute(userId: $user->getId(), assetId: $first->id);
+        $deleteAsset->execute(userId: $user->getId(), assetId: $first->id, accountId: $accountId);
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();
         self::assertNotNull($this->bed->findFileById($file->id));
         self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($second->id));
 
-        $deleteAsset->execute(userId: $user->getId(), assetId: $second->id);
+        $deleteAsset->execute(userId: $user->getId(), assetId: $second->id, accountId: $accountId);
         $this->bed->get(FileDeleteUnreferencedUseCase::class)->execute($file->id);
 
         $this->bed->clear();

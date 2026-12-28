@@ -20,6 +20,7 @@ final readonly class TaskCreatedMessageHandler
     {
         $this->logger->info('Task created asynchronously.', [
             'taskId' => $event->taskId,
+            'accountId' => $event->accountId,
             'name' => $event->name,
             'estimateTime' => $event->estimateTime,
             'parentId' => $event->parentId,

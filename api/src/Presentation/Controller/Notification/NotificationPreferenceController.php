@@ -15,6 +15,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/users/me/notification-preferences', name: 'notification_preferences_')]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class NotificationPreferenceController extends BaseController
 {
     public function __construct(
@@ -28,6 +29,7 @@ final class NotificationPreferenceController extends BaseController
     {
         $preferences = $this->getNotificationPreferences->execute(
             currentUserId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($preferences);
@@ -39,6 +41,7 @@ final class NotificationPreferenceController extends BaseController
         $preferences = $this->updateNotificationPreferences->execute(
             model: $this->parse(fn () => UpdateNotificationPreferencesModel::fromArray($this->requestPayload($request))),
             currentUserId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($preferences);

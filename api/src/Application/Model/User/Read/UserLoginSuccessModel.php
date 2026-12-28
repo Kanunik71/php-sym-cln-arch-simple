@@ -12,6 +12,7 @@ final readonly class UserLoginSuccessModel implements ArrayableModelInterface
     public function __construct(
         public string $token,
         public string $refreshToken,
+        public ?string $accountId = null,
         public string $tokenType = 'Bearer',
         public int $expiresIn = 900,
     ) {
@@ -23,6 +24,7 @@ final readonly class UserLoginSuccessModel implements ArrayableModelInterface
         return new self(
             token: InputAssertUtils::requiredString($data['token'] ?? null, 'token'),
             refreshToken: InputAssertUtils::requiredString($data['refreshToken'] ?? null, 'refreshToken'),
+            accountId: InputAssertUtils::optionalUuid($data['accountId'] ?? null, 'accountId'),
             tokenType: InputAssertUtils::optionalString($data['tokenType'] ?? null, 'tokenType') ?? 'Bearer',
             expiresIn: isset($data['expiresIn'])
                 ? InputAssertUtils::requiredInt($data['expiresIn'], 'expiresIn')
@@ -36,6 +38,7 @@ final readonly class UserLoginSuccessModel implements ArrayableModelInterface
         return [
             'token' => $this->token,
             'refreshToken' => $this->refreshToken,
+            'accountId' => $this->accountId,
             'tokenType' => $this->tokenType,
             'expiresIn' => $this->expiresIn,
         ];

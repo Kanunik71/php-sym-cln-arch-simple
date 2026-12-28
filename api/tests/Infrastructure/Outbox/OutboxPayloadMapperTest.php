@@ -19,19 +19,32 @@ use stdClass;
 
 final class OutboxPayloadMapperTest extends TestCase
 {
+    private const ACCOUNT_ID = '01900000-0000-7000-8000-000000000001';
+
     public function testRoundTripsAllContractTypesWithStableContractLiterals(): void
     {
         $mapper = new OutboxPayloadMapper();
         $cases = [
             [
                 OutboxTypeEnum::TaskCreated,
-                new TaskCreatedEvent(taskId: 'task-1', name: 'Write tests', estimateTime: 30, parentId: 'parent-1'),
-                '{"taskId":"task-1","name":"Write tests","estimateTime":30,"parentId":"parent-1"}',
+                new TaskCreatedEvent(
+                    taskId: 'task-1',
+                    accountId: self::ACCOUNT_ID,
+                    name: 'Write tests',
+                    estimateTime: 30,
+                    parentId: 'parent-1',
+                ),
+                '{"taskId":"task-1","accountId":"'.self::ACCOUNT_ID.'","name":"Write tests","estimateTime":30,"parentId":"parent-1"}',
             ],
             [
                 OutboxTypeEnum::TaskCreated,
-                new TaskCreatedEvent(taskId: 'task-2', name: 'Root task', estimateTime: null),
-                '{"taskId":"task-2","name":"Root task","estimateTime":null,"parentId":null}',
+                new TaskCreatedEvent(
+                    taskId: 'task-2',
+                    accountId: self::ACCOUNT_ID,
+                    name: 'Root task',
+                    estimateTime: null,
+                ),
+                '{"taskId":"task-2","accountId":"'.self::ACCOUNT_ID.'","name":"Root task","estimateTime":null,"parentId":null}',
             ],
             [
                 OutboxTypeEnum::FileDetached,
@@ -40,23 +53,31 @@ final class OutboxPayloadMapperTest extends TestCase
             ],
             [
                 OutboxTypeEnum::TaskGroupRecalculationByTaskRequested,
-                new TaskGroupRecalculationByTaskRequestedEvent(taskId: 'task-3'),
-                '{"taskId":"task-3"}',
+                new TaskGroupRecalculationByTaskRequestedEvent(accountId: self::ACCOUNT_ID, taskId: 'task-3'),
+                '{"accountId":"'.self::ACCOUNT_ID.'","taskId":"task-3"}',
             ],
             [
                 OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-                new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: ['group-2', 'group-1']),
-                '{"taskGroupIds":["group-1","group-2"]}',
+                new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                    accountId: self::ACCOUNT_ID,
+                    taskGroupIds: ['group-2', 'group-1'],
+                ),
+                '{"accountId":"'.self::ACCOUNT_ID.'","taskGroupIds":["group-1","group-2"]}',
             ],
             [
                 OutboxTypeEnum::UserRegistered,
                 new UserRegisteredEvent(userId: 'user-1'),
-                '{"userId":"user-1"}',
+                '{"userId":"user-1","accountId":null}',
+            ],
+            [
+                OutboxTypeEnum::UserRegistered,
+                new UserRegisteredEvent(userId: 'user-1', accountId: self::ACCOUNT_ID),
+                '{"userId":"user-1","accountId":"'.self::ACCOUNT_ID.'"}',
             ],
             [
                 OutboxTypeEnum::UserUpdated,
-                new UserUpdatedEvent(userId: 'user-2'),
-                '{"userId":"user-2"}',
+                new UserUpdatedEvent(userId: 'user-2', accountId: self::ACCOUNT_ID),
+                '{"userId":"user-2","accountId":"'.self::ACCOUNT_ID.'"}',
             ],
             [
                 OutboxTypeEnum::StoragePurge,
@@ -74,6 +95,16 @@ final class OutboxPayloadMapperTest extends TestCase
         }
     }
 
+    public function testFileDetachedPayloadHasNoAccountId(): void
+    {
+        $mapper = new OutboxPayloadMapper();
+
+        $payload = $mapper->encode(OutboxTypeEnum::FileDetached, new FileDetachedEvent(fileId: 'file-1'));
+
+        self::assertSame('{"fileId":"file-1"}', $payload);
+        self::assertStringNotContainsString('accountId', $payload);
+    }
+
     public function testEncodesPayloadFieldsExplicitly(): void
     {
         $mapper = new OutboxPayloadMapper();
@@ -82,6 +113,7 @@ final class OutboxPayloadMapperTest extends TestCase
             OutboxTypeEnum::TaskCreated,
             new TaskCreatedEvent(
                 taskId: 'task-1',
+                accountId: self::ACCOUNT_ID,
                 name: 'Write tests',
                 estimateTime: 30,
                 parentId: 'parent-1',
@@ -89,7 +121,7 @@ final class OutboxPayloadMapperTest extends TestCase
         );
 
         self::assertSame(
-            '{"taskId":"task-1","name":"Write tests","estimateTime":30,"parentId":"parent-1"}',
+            '{"taskId":"task-1","accountId":"'.self::ACCOUNT_ID.'","name":"Write tests","estimateTime":30,"parentId":"parent-1"}',
             $payload,
         );
     }
@@ -99,7 +131,10 @@ final class OutboxPayloadMapperTest extends TestCase
         $mapper = new OutboxPayloadMapper();
 
         $this->expectException(LogicException::class);
-        $mapper->encode(OutboxTypeEnum::UserUpdated, new TaskCreatedEvent('task-1', 'Task', null));
+        $mapper->encode(
+            OutboxTypeEnum::UserUpdated,
+            new TaskCreatedEvent('task-1', self::ACCOUNT_ID, 'Task', null),
+        );
     }
 
     public function testRejectsStoragePurgePayloadForAnotherType(): void
@@ -141,8 +176,27 @@ final class OutboxPayloadMapperTest extends TestCase
         $this->expectException(LogicException::class);
         $mapper->decode(
             OutboxTypeEnum::TaskCreated,
-            '{"taskId":"task-1","name":"n","estimateTime":"30"}',
+            '{"taskId":"task-1","accountId":"'.self::ACCOUNT_ID.'","name":"n","estimateTime":"30"}',
         );
+    }
+
+    public function testRejectsTaskCreatedPayloadWithoutAccountId(): void
+    {
+        $mapper = new OutboxPayloadMapper();
+
+        $this->expectException(LogicException::class);
+        $mapper->decode(
+            OutboxTypeEnum::TaskCreated,
+            '{"taskId":"task-1","name":"n","estimateTime":30}',
+        );
+    }
+
+    public function testRejectsUserUpdatedPayloadWithoutAccountId(): void
+    {
+        $mapper = new OutboxPayloadMapper();
+
+        $this->expectException(LogicException::class);
+        $mapper->decode(OutboxTypeEnum::UserUpdated, '{"userId":"user-1"}');
     }
 
     public function testRejectsPayloadWithInvalidList(): void
@@ -152,7 +206,7 @@ final class OutboxPayloadMapperTest extends TestCase
         $this->expectException(LogicException::class);
         $mapper->decode(
             OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-            '{"taskGroupIds":{"0":"group-1"}}',
+            '{"accountId":"'.self::ACCOUNT_ID.'","taskGroupIds":{"0":"group-1"}}',
         );
     }
 }

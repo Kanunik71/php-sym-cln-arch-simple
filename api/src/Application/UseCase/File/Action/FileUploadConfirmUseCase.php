@@ -23,8 +23,8 @@ use DateTimeImmutable;
 
 /**
  * Confirms an uploaded staging object: verifies its facts, moves it from
- * tmp/{id} to files/{id}, creates the Temporary file row and marks the upload
- * session Completed (idempotent repeated calls return the same file).
+ * tmp/{id} to files/{id}, creates the Temporary account-scoped file row and marks
+ * the upload session Completed (idempotent repeated calls return the same file).
  */
 final readonly class FileUploadConfirmUseCase
 {
@@ -39,13 +39,13 @@ final readonly class FileUploadConfirmUseCase
     ) {
     }
 
-    public function execute(string $uploadId, string $userId): FileViewModel
+    public function execute(string $uploadId, string $userId, string $accountId): FileViewModel
     {
         $now = new DateTimeImmutable();
 
         /** @var FileUploadModel|FileViewModel|null $claimed */
         $claimed = $this->transactionManager->run(
-            fn (): FileUploadModel|FileViewModel|null => $this->claim($uploadId, $userId, $now),
+            fn (): FileUploadModel|FileViewModel|null => $this->claim($uploadId, $userId, $accountId, $now),
         );
 
         if ($claimed instanceof FileViewModel) {
@@ -54,7 +54,7 @@ final readonly class FileUploadConfirmUseCase
 
         if ($claimed === null) {
             $file = $this->fileRepository->findById($uploadId);
-            if ($file !== null && $file->ownerId === $userId) {
+            if ($file !== null && $file->ownerId === $userId && $file->accountId === $accountId) {
                 return FileViewModelMapper::fromModel($file);
             }
 
@@ -63,7 +63,7 @@ final readonly class FileUploadConfirmUseCase
 
         try {
             $this->verifyAndMove($claimed);
-            $file = $this->complete($claimed, $userId);
+            $file = $this->complete($claimed, $userId, $accountId);
         } catch (ValidationException $exception) {
             $this->markFailed($claimed->id);
 
@@ -73,11 +73,19 @@ final readonly class FileUploadConfirmUseCase
         return FileViewModelMapper::fromModel($file);
     }
 
-    private function claim(string $uploadId, string $userId, DateTimeImmutable $now): FileUploadModel|FileViewModel|null
-    {
+    private function claim(
+        string $uploadId,
+        string $userId,
+        string $accountId,
+        DateTimeImmutable $now,
+    ): FileUploadModel|FileViewModel|null {
         $upload = $this->uploadLock->lockForUpdateByIds([$uploadId])[$uploadId] ?? null;
         if ($upload === null) {
             return null;
+        }
+
+        if ($upload->accountId !== $accountId) {
+            throw FileNotFoundException::forResource($uploadId);
         }
 
         if ($upload->ownerId !== $userId) {
@@ -86,7 +94,7 @@ final readonly class FileUploadConfirmUseCase
 
         if ($upload->status === FileUploadStatusEnum::Completed) {
             $file = $this->fileRepository->findById($uploadId);
-            if ($file === null || $file->ownerId !== $userId) {
+            if ($file === null || $file->ownerId !== $userId || $file->accountId !== $accountId) {
                 throw FileNotFoundException::forResource($uploadId);
             }
 
@@ -132,19 +140,27 @@ final readonly class FileUploadConfirmUseCase
         $this->fileStorage->move($upload->stagingKey, FileModel::storageKey($upload->id));
     }
 
-    private function complete(FileUploadModel $upload, string $userId): FileModel
+    private function complete(FileUploadModel $upload, string $userId, string $accountId): FileModel
     {
-        return $this->transactionManager->run(function () use ($upload, $userId): FileModel {
+        return $this->transactionManager->run(function () use ($upload, $userId, $accountId): FileModel {
             $locked = $this->uploadLock->lockForUpdateByIds([$upload->id])[$upload->id]
                 ?? throw new ValidationException('Upload session disappeared.');
+
+            if ($locked->accountId !== $accountId) {
+                throw FileNotFoundException::forResource($upload->id);
+            }
 
             if ($locked->ownerId !== $userId) {
                 throw UnauthorizedFileAccessException::forUser($upload->id, $userId);
             }
 
             if ($locked->status === FileUploadStatusEnum::Completed) {
-                return $this->fileRepository->findById($upload->id)
-                    ?? throw FileNotFoundException::forResource($upload->id);
+                $file = $this->fileRepository->findById($upload->id);
+                if ($file === null || $file->ownerId !== $userId || $file->accountId !== $accountId) {
+                    throw FileNotFoundException::forResource($upload->id);
+                }
+
+                return $file;
             }
 
             if ($locked->status !== FileUploadStatusEnum::Confirming) {
@@ -156,6 +172,7 @@ final readonly class FileUploadConfirmUseCase
                 originalName: $locked->originalName,
                 mimeType: $locked->mimeType,
                 sizeBytes: $locked->sizeBytes,
+                accountId: $locked->accountId,
                 id: $locked->id,
             ));
             $this->uploadRepository->save($locked->withStatus(FileUploadStatusEnum::Completed));

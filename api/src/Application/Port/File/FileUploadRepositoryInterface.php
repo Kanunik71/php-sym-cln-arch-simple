@@ -28,9 +28,23 @@ interface FileUploadRepositoryInterface
     ): array;
 
     /**
-     * Deletes one batch of upload sessions owned by the user.
+     * Hard-deletes all upload sessions of an account.
      *
      * @return list<FileUploadCleanupItemModel>
      */
-    public function deleteByOwnerIdBatch(string $ownerId, int $limit): array;
+    public function deleteByAccountId(string $accountId): array;
+
+    /**
+     * Hard-deletes upload sessions of a user in an account.
+     *
+     * @return list<FileUploadCleanupItemModel>
+     */
+    public function deleteByOwnerIdAndAccount(string $ownerId, string $accountId): array;
+
+    /**
+     * Hard-deletes all upload sessions of a user.
+     *
+     * @return list<FileUploadCleanupItemModel>
+     */
+    public function deleteByOwnerId(string $ownerId): array;
 }

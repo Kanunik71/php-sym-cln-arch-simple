@@ -33,16 +33,18 @@ final class UserLifecycleServiceTest extends DatabaseTestCase
     public function testDispatchesUpdatedEvent(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
         $service = $this->bed->get(UserLifecycleService::class);
 
-        $this->bed->run(function () use ($service, $user): void {
-            $service->afterUserPersisted($user, created: false);
+        $this->bed->run(function () use ($service, $user, $accountId): void {
+            $service->afterUserPersisted($user, created: false, accountId: $accountId);
         });
         $this->bed->relayOutbox();
 
         $this->assertDispatched(
             UserUpdatedEvent::class,
-            predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId(),
+            predicate: static fn (UserUpdatedEvent $event): bool => $event->userId === $user->getId()
+                && $event->accountId === $accountId,
         );
     }
 }

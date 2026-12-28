@@ -6,6 +6,8 @@ namespace App\Infrastructure\Persistence\Doctrine\Entity;
 
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Model\Task\TaskModel;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableInterface;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableTrait;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -15,11 +17,16 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-class TaskEntity
+#[ORM\Index(name: 'IDX_TASK_ACCOUNT_ID_ID', columns: [self::COLUMN_ACCOUNT_ID, self::COLUMN_ID])]
+#[ORM\Index(name: 'IDX_TASKS_DELETED_AT', columns: [self::COLUMN_DELETED_AT], options: ['where' => '('.self::COLUMN_DELETED_AT.' IS NOT NULL)'])]
+class TaskEntity implements SoftDeletableInterface
 {
+    use SoftDeletableTrait;
+
     public const TABLE = 'tasks';
 
     public const COLUMN_ID = 'id';
+    public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_OWNER_ID = 'owner_id';
     public const COLUMN_NAME = 'name';
     public const COLUMN_PARENT_ID = 'parent_id';
@@ -30,9 +37,11 @@ class TaskEntity
     public const COLUMN_CANCEL_REASON = 'cancel_reason';
     public const COLUMN_FINISHED_DATE = 'finished_date';
     public const COLUMN_CANCELLATION_DATE = 'cancellation_date';
+    public const COLUMN_DELETED_AT = 'deleted_at';
 
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
+    public const FIELD_ACCOUNT_ID = 'accountId';
     public const FIELD_OWNER = 'owner';
     public const FIELD_OWNER_ID = 'ownerId';
     public const FIELD_NAME = 'name';
@@ -42,10 +51,14 @@ class TaskEntity
     public const FIELD_CREATED_AT = 'createdAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
     public const FIELD_TASK_USERS = 'taskUsers';
+    public const FIELD_DELETED_AT = 'deletedAt';
 
     #[ORM\Id]
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;
+
+    #[ORM\Column(name: self::COLUMN_ACCOUNT_ID, type: 'uuid')]
+    private Uuid $accountId;
 
     #[ORM\ManyToOne(targetEntity: UserEntity::class)]
     #[ORM\JoinColumn(name: self::COLUMN_OWNER_ID, referencedColumnName: 'id', nullable: false)]
@@ -125,6 +138,18 @@ class TaskEntity
         $this->id = $id;
 
         return $this;
+    }
+
+    public function setAccountId(Uuid $accountId): self
+    {
+        $this->accountId = $accountId;
+
+        return $this;
+    }
+
+    public function getAccountId(): Uuid
+    {
+        return $this->accountId;
     }
 
     public function getOwner(): UserEntity

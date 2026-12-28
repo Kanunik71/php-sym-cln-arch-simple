@@ -7,7 +7,6 @@ namespace App\Tests\Application\UseCase\File\Action;
 use App\Application\Model\File\Action\FileUploadInitModel;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
-use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\UseCase\File\Action\FileCleanupUploadsUseCase;
 use App\Application\UseCase\File\Action\FileUploadInitUseCase;
 use App\Tests\DatabaseTestCase;
@@ -18,10 +17,12 @@ final class FileCleanupUploadsUseCaseTest extends DatabaseTestCase
     public function testDeletesExpiredSessionAndPurgesStagingObject(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
         $storage = $this->bed->get(FileStorageInterface::class);
         $storage->write($ticket->key, $bytes);
@@ -30,7 +31,7 @@ final class FileCleanupUploadsUseCaseTest extends DatabaseTestCase
         $deleted = $this->bed->get(FileCleanupUploadsUseCase::class)->execute();
 
         self::assertSame(1, $deleted);
-        self::assertNull($this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId));
+        self::assertNull($this->bed->fileUploadRepository()->findById($ticket->uploadId));
         self::assertTrue($storage->exists($ticket->key));
 
         $this->bed->relayOutbox();
@@ -42,16 +43,18 @@ final class FileCleanupUploadsUseCaseTest extends DatabaseTestCase
     public function testKeepsActiveSession(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $deleted = $this->bed->get(FileCleanupUploadsUseCase::class)->execute();
 
         self::assertSame(0, $deleted);
-        self::assertNotNull($this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId));
+        self::assertNotNull($this->bed->fileUploadRepository()->findById($ticket->uploadId));
         self::assertSame(0, $this->bed->outboxRowsCount());
     }
 }

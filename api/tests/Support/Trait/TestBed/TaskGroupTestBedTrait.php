@@ -20,6 +20,7 @@ trait TaskGroupTestBedTrait
     }
 
     public function createTaskGroup(
+        string $accountId,
         string $ownerId,
         string $name = 'Task group',
         TaskGroupStatusEnum $status = TaskGroupStatusEnum::Initial,
@@ -28,6 +29,7 @@ trait TaskGroupTestBedTrait
     ): TaskGroupModel {
         return $this->run(fn (): TaskGroupModel => $this->taskGroups->save(new TaskGroupModel(
             id: $id ?? UidUtils::generateString(),
+            accountId: $accountId,
             ownerId: $ownerId,
             name: $name,
             status: $status,
@@ -36,13 +38,16 @@ trait TaskGroupTestBedTrait
     }
 
     public function createTaskGroupForTask(
+        string $accountId,
         string $taskId,
         string $ownerId,
         string $name = 'Task group',
     ): TaskGroupModel {
-        $task = $this->tasks->findById($taskId) ?? throw new LogicException(sprintf('Task "%s" not found.', $taskId));
+        $task = $this->tasks->findById($taskId, $accountId)
+            ?? throw new LogicException(sprintf('Task "%s" not found.', $taskId));
 
         $taskGroup = $this->createTaskGroup(
+            accountId: $accountId,
             ownerId: $ownerId,
             name: $name,
             status: TaskGroupRecalculationUseCase::statusFromMembership(1, $task->status->keepsAssetInProgress()),
@@ -64,8 +69,8 @@ trait TaskGroupTestBedTrait
         return $taskGroup;
     }
 
-    public function findTaskGroupById(string $id): ?TaskGroupModel
+    public function findTaskGroupById(string $id, string $accountId): ?TaskGroupModel
     {
-        return $this->taskGroups->findById($id);
+        return $this->taskGroups->findById($id, $accountId);
     }
 }

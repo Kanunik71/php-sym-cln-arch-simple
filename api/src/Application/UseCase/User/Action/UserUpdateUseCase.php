@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
+use App\Application\Exception\File\FileAlreadyAttachedException;
+use App\Application\Exception\File\FileNotFoundException;
+use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Exception\ValidationException;
 use App\Application\Mapper\User\UserViewModelMapper;
+use App\Application\Model\File\FileModel;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
+use App\Application\Port\File\FileLockInterface;
+use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
@@ -21,6 +27,7 @@ use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
+use App\Shared\Utils\UidUtils;
 
 final readonly class UserUpdateUseCase
 {
@@ -34,6 +41,8 @@ final readonly class UserUpdateUseCase
         private UserLifecycleService $userLifecycleService,
         private RefreshTokenService $refreshTokenService,
         private FileAssignmentService $fileAssignmentService,
+        private FileRepositoryInterface $fileRepository,
+        private FileLockInterface $fileLock,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -41,13 +50,18 @@ final readonly class UserUpdateUseCase
     /**
      * PUT replaces the whole profile: every field of the model is the new actual value.
      */
-    public function execute(UserUpdateModel $model, string $userId, string $currentUserId): UserViewModel
-    {
+    public function execute(
+        UserUpdateModel $model,
+        string $userId,
+        string $currentUserId,
+        string $accountId,
+    ): UserViewModel {
+        $userId = UidUtils::canonicalString($userId);
+        $currentUserId = UidUtils::canonicalString($currentUserId);
         if (!$this->userAccessPolicy->isSelf($userId, $currentUserId)) {
             throw UnauthorizedUserAccessException::create();
         }
 
-        // PREPARE: no locks, checks on immutable facts.
         $user = $this->userRepository->findById($userId)
             ?? throw UserNotFoundException::forResource($userId);
 
@@ -63,7 +77,6 @@ final readonly class UserUpdateUseCase
             $passwordHash = $this->passwordHasher->hash($model->password ?? '');
         }
 
-        // Email is immutable after registration: copied from the loaded row.
         $profile = $user->withProfile(
             fname: $model->fname,
             lname: $model->lname,
@@ -74,31 +87,57 @@ final readonly class UserUpdateUseCase
             phone: $model->phone,
         );
 
-        $fileChanges = $this->fileAssignmentService->diffAndAssert($user->getFileIds(), $model->getFileIds(), $userId);
+        $newAvatarId = $model->avatarFileId;
+        $oldAvatarIds = $user->avatarFileId !== null ? [$user->avatarFileId] : [];
 
-        // TRANSACTION: writes only.
         $updatedUser = $this->transactionManager->run(
-            function () use ($profile, $userId, $changePassword, $fileChanges): UserModel {
-                // --- LOCK ---
-                // Re-check under the row lock: a concurrent delete (soft delete
-                // is an UPDATE on the same row) must not be overwritten.
+            function () use ($profile, $userId, $changePassword, $newAvatarId, $oldAvatarIds, $accountId): UserModel {
                 $this->userLock->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
 
-                // --- MUTATE ---
+                if ($newAvatarId !== null) {
+                    $locked = $this->fileLock->lockForUpdateByIds([$newAvatarId]);
+                    $file = $locked[$newAvatarId] ?? throw FileNotFoundException::forPayload($newAvatarId);
+
+                    if ($file->ownerId !== $userId) {
+                        throw UnauthorizedFileAccessException::forPayload($newAvatarId, $userId);
+                    }
+
+                    if (!$file->isGlobal() && $file->accountId !== $accountId) {
+                        throw FileNotFoundException::forPayload($newAvatarId);
+                    }
+
+                    if ($this->fileRepository->isAttachedToAsset($newAvatarId)) {
+                        throw FileAlreadyAttachedException::create();
+                    }
+
+                    $this->promoteGlobalPermanent($file);
+                }
+
                 $saved = $this->userRepository->update($profile);
 
                 if ($changePassword) {
                     $this->refreshTokenService->revokeAllForUser($userId);
                 }
 
-                $this->fileAssignmentService->apply($fileChanges);
-                $this->userLifecycleService->afterUserPersisted($saved, created: false);
+                $removedAvatarIds = array_values(array_diff($oldAvatarIds, $newAvatarId !== null ? [$newAvatarId] : []));
+                $this->fileAssignmentService->detach($removedAvatarIds);
+
+                $this->userLifecycleService->afterUserPersisted($saved, created: false, accountId: $accountId);
 
                 return $saved;
             },
         );
 
         return UserViewModelMapper::fromModel($updatedUser, $this->fileDownloadUrlProvider);
+    }
+
+    private function promoteGlobalPermanent(FileModel $file): void
+    {
+        if (!$file->isTemporary() && $file->isGlobal()) {
+            return;
+        }
+
+        $this->fileRepository->update($file->asGlobalPermanent());
     }
 }

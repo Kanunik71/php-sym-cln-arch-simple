@@ -17,9 +17,9 @@ final readonly class NotificationQueryUseCase
     }
 
     /** @return list<NotificationPreferenceViewModel> */
-    public function execute(string $currentUserId): array
+    public function execute(string $currentUserId, string $accountId): array
     {
-        $preferences = $this->preferenceRepository->findByOwnerId($currentUserId)
+        $preferences = $this->preferenceRepository->findByOwnerId($currentUserId, $accountId)
             ?? throw NotificationPreferencesNotFoundException::afterGet($currentUserId);
 
         return NotificationPreferenceViewModelMapper::fromModelList($preferences->resolved());

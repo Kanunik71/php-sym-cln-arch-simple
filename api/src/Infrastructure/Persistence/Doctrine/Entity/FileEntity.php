@@ -6,6 +6,8 @@ namespace App\Infrastructure\Persistence\Doctrine\Entity;
 
 use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Model\File\FileModel;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableInterface;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeletableTrait;
 use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -13,28 +15,41 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-class FileEntity
+#[ORM\Index(name: 'IDX_FILES_ACCOUNT_ID_ID', columns: [self::COLUMN_ACCOUNT_ID, self::COLUMN_ID])]
+#[ORM\Index(name: 'IDX_FILES_OWNER_ID_ID', columns: [self::COLUMN_OWNER_ID, self::COLUMN_ID])]
+#[ORM\Index(name: 'IDX_FILES_TMP_CLEANUP', columns: [self::COLUMN_UPDATED_AT, self::COLUMN_ID], options: ['where' => '(('.self::COLUMN_STATUS.')::text = \''.FileStatusEnum::Temporary->value.'\'::text)'])]
+#[ORM\Index(name: 'IDX_FILES_DELETED_AT', columns: [self::COLUMN_DELETED_AT], options: ['where' => '('.self::COLUMN_DELETED_AT.' IS NOT NULL)'])]
+class FileEntity implements SoftDeletableInterface
 {
+    use SoftDeletableTrait;
+
     public const TABLE = 'files';
 
     /** Doctrine property names for DQL (not SQL column names). */
     public const FIELD_ID = 'id';
+    public const FIELD_ACCOUNT_ID = 'accountId';
     public const FIELD_OWNER = 'owner';
     public const FIELD_OWNER_ID = 'ownerId';
     public const FIELD_STATUS = 'status';
     public const FIELD_CREATED_AT = 'createdAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
+    public const FIELD_DELETED_AT = 'deletedAt';
 
     public const COLUMN_ID = 'id';
+    public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_OWNER_ID = 'owner_id';
     public const COLUMN_STATUS = 'status';
     public const COLUMN_STORAGE_KEY = 'storage_key';
     public const COLUMN_CREATED_AT = 'created_at';
     public const COLUMN_UPDATED_AT = 'updated_at';
+    public const COLUMN_DELETED_AT = 'deleted_at';
 
     #[ORM\Id]
     #[ORM\Column(name: self::COLUMN_ID, type: 'uuid', unique: true)]
     private Uuid $id;
+
+    #[ORM\Column(name: self::COLUMN_ACCOUNT_ID, type: 'uuid', nullable: true)]
+    private ?Uuid $accountId = null;
 
     #[ORM\ManyToOne(targetEntity: UserEntity::class)]
     #[ORM\JoinColumn(name: self::COLUMN_OWNER_ID, referencedColumnName: 'id', nullable: false)]
@@ -81,6 +96,18 @@ class FileEntity
     public function setId(Uuid $id): self
     {
         $this->id = $id;
+
+        return $this;
+    }
+
+    public function getAccountId(): ?Uuid
+    {
+        return $this->accountId;
+    }
+
+    public function setAccountId(?Uuid $accountId): self
+    {
+        $this->accountId = $accountId;
 
         return $this;
     }

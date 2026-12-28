@@ -4,18 +4,28 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Asset;
 
+use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
+use App\Application\Model\Account\AccountMemberModel;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Asset\Read\AssetPageModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Task\TaskUserModel;
+use App\Application\Model\User\Action\UserLoginModel;
+use App\Application\Model\User\Action\UserRegisterModel;
+use App\Application\Model\User\Read\UserLoginSuccessModel;
+use App\Application\Model\User\UserModel;
+use App\Application\ValueObject\Account\AccountNameVo;
+use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
+use App\Tests\Support\TestBed;
+use DateTimeImmutable;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Presentation: HTTP status + error codeId. Use-case — Application Command/Query + TestBed. */
@@ -23,9 +33,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 {
     public function testListAssetsReturnsOk(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->client->request(
             'GET',
@@ -42,7 +52,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testListRejectsInvalidPerPage(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->client->request('GET', '/api/assets?perPage=0', server: $this->demoAuthorizedServer());
 
@@ -52,9 +62,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testGetAssetReturnsOk(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->client->request(
             'GET',
@@ -67,7 +77,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testGetUnknownAssetReturnsNotFound(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->client->request(
             'GET',
@@ -77,6 +87,38 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
         $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
         $this->assertSame(ErrorCodeEnum::AssetNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testGetAssetFromAnotherAccountReturnsNotFound(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $asset = $this->bed->createAsset(accountId: $otherAccountId, ownerId: $this->demoUser->getId(), name: 'Foreign');
+        self::assertNotSame($accountId, $otherAccountId);
+
+        $this->client->request(
+            'GET',
+            '/api/assets/'.$asset->id,
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::AssetNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
+    public function testListReturnsOnlyCurrentAccountAssets(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $this->bed->createAsset(accountId: $accountId, ownerId: $this->demoUser->getId(), name: 'Current');
+        $this->bed->createAsset(accountId: $otherAccountId, ownerId: $this->demoUser->getId(), name: 'Foreign');
+
+        $this->client->request('GET', '/api/assets', server: $this->demoAuthorizedServer());
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $page = $this->decodeModel($this->client, AssetPageModel::class);
+        $this->assertSame(1, $page->total);
+        $this->assertSame('Current', $page->items[0]->name);
     }
 
     public function testAssetsRequireAuthentication(): void
@@ -90,8 +132,8 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testCreateAssetReturnsCreated(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
 
         $this->requestJson(
             $this->client,
@@ -111,9 +153,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testUpdateAssetReturnsOk(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->requestJson(
             $this->client,
@@ -128,7 +170,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testCreateAssetWithUnknownTaskReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->requestJson(
             $this->client,
@@ -147,9 +189,32 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testCreateAssetWithTaskFromAnotherAccountReturnsUnprocessableEntity(): void
+    {
+        $this->authenticateWithAccount();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $this->demoUser->getId(), 'Foreign task');
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: new MoneyVo(999.99),
+                type: AssetTypeEnum::Physical,
+                taskIds: [$foreignTask->getId()],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testCreateAssetWithUnknownImageFileReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->requestJson(
             $this->client,
@@ -168,9 +233,31 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testCreateAssetWithGlobalAvatarFileReturnsNotFound(): void
+    {
+        $this->authenticateWithAccount();
+        $globalFile = $this->bed->uploadGlobalTmpImage($this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/assets',
+            (new AssetCreateModel(
+                name: 'Laptop',
+                price: new MoneyVo(999.99),
+                type: AssetTypeEnum::Physical,
+                imageFileIds: [$globalFile->id],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testUpdateUnknownAssetReturnsNotFound(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->requestJson(
             $this->client,
@@ -186,9 +273,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testUpdateAssetWithUnknownImageFileReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->requestJson(
             $this->client,
@@ -208,9 +295,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testCreateAssetWithForeignImageFileReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
-        $otherUser = $this->createUser(email: 'other@example.com');
-        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+        $accountId = $this->authenticateWithAccount();
+        $otherUser = $this->createMemberUser($accountId, 'other@example.com');
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -231,11 +318,11 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testUpdateAssetWithForeignImageFileReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
-        $otherUser = $this->createUser(email: 'other@example.com');
-        $foreignFile = $this->bed->uploadTmpImage($otherUser->getId());
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $otherUser = $this->createMemberUser($accountId, 'other@example.com');
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -253,13 +340,37 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::UnauthorizedFileAccess, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testUpdateAssetWithFileFromAnotherAccountReturnsNotFound(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $this->demoUser->getId(), name: 'Laptop');
+        $foreignFile = $this->bed->uploadTmpImage($otherAccountId, $this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/assets/'.$asset->id,
+            (new AssetUpdateModel(
+                name: 'Desktop',
+                price: new MoneyVo(1299.99),
+                imageFileIds: [$foreignFile->id],
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testCreateAssetWithForeignTaskReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
-        $otherUser = $this->createUser(email: 'other@example.com');
+        $accountId = $this->authenticateWithAccount();
+        $otherUser = $this->createMemberUser($accountId, 'other@example.com');
         $foreignTask = $this->bed->createTask(
-            ownerId: $otherUser->getId(),
-            name: 'Foreign task',
+            $accountId,
+            $otherUser->getId(),
+            'Foreign task',
             users: [TaskUserModel::create($otherUser->getId(), TaskUserStatusEnum::Active)],
         );
 
@@ -282,9 +393,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testDeleteAssetReturnsNoContent(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->client->request(
             'DELETE',
@@ -293,11 +404,20 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request(
+            'GET',
+            '/api/assets/'.$asset->id,
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::AssetNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testCreateAssetWithTooManyTaskIdsReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->requestJson(
             $this->client,
@@ -320,7 +440,7 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testCreateAssetWithTooManyImageFileIdsReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
+        $this->authenticateWithAccount();
 
         $this->requestJson(
             $this->client,
@@ -343,8 +463,8 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testCreateAssetWithDuplicateImageFileIdsWithinLimitReturnsCreated(): void
     {
-        $this->createAuthenticatedClient();
-        $file = $this->bed->uploadTmpImage($this->demoUser->getId());
+        $accountId = $this->authenticateWithAccount();
+        $file = $this->bed->uploadTmpImage($accountId, $this->demoUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -373,9 +493,9 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testUpdateAssetWithTooManyImageFileIdsReturnsUnprocessableEntity(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
 
         $this->requestJson(
             $this->client,
@@ -398,10 +518,10 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
 
     public function testUpdateAssetWithDuplicateImageFileIdsWithinLimitReturnsOk(): void
     {
-        $this->createAuthenticatedClient();
-        $task = $this->bed->createActiveTask($this->demoUser->getId(), 'Build feature');
-        $asset = $this->bed->createAssetForTask($task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
-        $file = $this->bed->uploadTmpImage($this->demoUser->getId());
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $asset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Laptop', 999.99);
+        $file = $this->bed->uploadTmpImage($accountId, $this->demoUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -419,6 +539,68 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->client->request('GET', '/api/assets/'.$asset->id, server: $this->demoAuthorizedServer());
         $detail = $this->decodeModel($this->client, AssetDetailModel::class);
         self::assertCount(1, $detail->images);
+    }
+
+    private function authenticateWithAccount(
+        string $email = TestBed::DEMO_EMAIL,
+        string $accountName = 'Account',
+    ): string {
+        $this->client = $this->createClientAndResetDatabase();
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/auth/register',
+            (new UserRegisterModel(
+                email: new EmailVo($email),
+                password: TestBed::DEMO_PASSWORD,
+                fname: 'Demo',
+                lname: 'User',
+                accountName: new AccountNameVo($accountName),
+            ))->toArray(),
+        );
+        self::assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/auth/login',
+            (new UserLoginModel(
+                email: new EmailVo($email),
+                password: TestBed::DEMO_PASSWORD,
+            ))->toArray(),
+        );
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $login = $this->decodeModel($this->client, UserLoginSuccessModel::class);
+        self::assertNotNull($login->accountId);
+        $this->token = $login->token;
+
+        $user = $this->bed->userRepository()->findByEmail(new EmailVo($email));
+        self::assertNotNull($user);
+        $this->demoUser = $user;
+
+        return $login->accountId;
+    }
+
+    private function createMemberUser(string $accountId, string $email): UserModel
+    {
+        $now = new DateTimeImmutable();
+        $user = new UserModel(
+            id: UidUtils::generateString(),
+            fname: 'Other',
+            lname: 'User',
+            email: new EmailVo($email),
+            passwordHash: 'hash',
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $saved = $this->bed->run(fn () => $this->bed->userRepository()->save($user));
+        $accounts = $this->bed->accountRepository();
+        $this->bed->run(fn () => $accounts->addMember(
+            AccountMemberModel::create($accountId, $saved->getId(), AccountRoleEnum::Member),
+        ));
+
+        return $saved;
     }
 
     /** @return list<string> */

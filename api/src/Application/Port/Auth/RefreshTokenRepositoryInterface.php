@@ -21,10 +21,13 @@ interface RefreshTokenRepositoryInterface
 
     public function deleteAllForUser(string $userId): void;
 
+    public function deleteAllForAccount(string $accountId): void;
+
+    public function deleteAllForUserAndAccount(string $userId, string $accountId): void;
+
     /**
      * Atomically deletes one batch of refresh tokens whose `expiresAt` or
-     * `revokedAt` is before the threshold. Rows locked by a concurrent
-     * rotation are skipped and picked up by a later run.
+     * `revokedAt` is before the threshold.
      *
      * @return int number of deleted rows
      */

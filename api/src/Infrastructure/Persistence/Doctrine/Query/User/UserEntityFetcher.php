@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Query\User;
 
+use App\Infrastructure\Persistence\Doctrine\Entity\AccountUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
@@ -32,6 +33,18 @@ final readonly class UserEntityFetcher
     {
         /** @var UserEntity|null $entity */
         $entity = $this->baseQuery()
+            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
+            ->setParameter('id', Uuid::fromString($id), 'uuid')
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $entity;
+    }
+
+    public function findByIdInAccount(string $id, string $accountId): ?UserEntity
+    {
+        /** @var UserEntity|null $entity */
+        $entity = $this->accountQuery($accountId)
             ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
             ->getQuery()
@@ -71,47 +84,11 @@ final readonly class UserEntityFetcher
     }
 
     /**
-     * Maintenance lookup: soft-deleted row by id, bypassing the active-user filter.
-     */
-    public function findDeletedById(string $id): ?UserEntity
-    {
-        /** @var UserEntity|null $entity */
-        $entity = $this->unfilteredBaseQuery()
-            ->where(self::ALIAS.'.'.UserEntity::FIELD_ID.' = :id')
-            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_DELETED_AT.' IS NOT NULL')
-            ->setParameter('id', Uuid::fromString($id), 'uuid')
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $entity;
-    }
-
-    /**
-     * Maintenance keyset walk over soft-deleted users, ordered by id ascending.
-     *
-     * @return list<UserEntity>
-     */
-    public function listDeletedBatch(string $cursor, int $limit): array
-    {
-        /** @var list<UserEntity> $entities */
-        $entities = $this->unfilteredBaseQuery()
-            ->where(self::ALIAS.'.'.UserEntity::FIELD_DELETED_AT.' IS NOT NULL')
-            ->andWhere(self::ALIAS.'.'.UserEntity::FIELD_ID.' > :cursor')
-            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
-            ->orderBy(self::ALIAS.'.'.UserEntity::FIELD_ID, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-
-        return $entities;
-    }
-
-    /**
      * @param list<string> $ids
      *
      * @return list<UserEntity>
      */
-    public function listByIds(array $ids): array
+    private function listByIds(array $ids): array
     {
         if ($ids === []) {
             return [];
@@ -179,9 +156,25 @@ final readonly class UserEntityFetcher
         return $this->baseQuery();
     }
 
+    public function createAccountListQueryBuilder(string $accountId): QueryBuilder
+    {
+        return $this->accountQuery($accountId);
+    }
+
     public function rootAlias(): string
     {
         return self::ALIAS;
+    }
+
+    private function accountQuery(string $accountId): QueryBuilder
+    {
+        return $this->baseQuery()
+            ->andWhere(
+                'EXISTS (SELECT 1 FROM '.AccountUserEntity::class.' au'
+                .' WHERE au.'.AccountUserEntity::FIELD_USER_ID.' = '.self::ALIAS.'.'.UserEntity::FIELD_ID
+                .' AND au.'.AccountUserEntity::FIELD_ACCOUNT_ID.' = :accountId)',
+            )
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid');
     }
 
     private function baseQuery(): QueryBuilder

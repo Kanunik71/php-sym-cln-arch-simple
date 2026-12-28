@@ -15,6 +15,7 @@ use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Policy\Task\ChangeTaskStatusPolicy;
 use App\Application\Policy\Task\TaskAccessPolicy;
+use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -30,13 +31,18 @@ final readonly class TaskChangeStatusUseCase
         private TaskRepositoryInterface $taskRepository,
         private TaskLockInterface $taskLock,
         private UserLockInterface $userLock,
+        private AccountRepositoryInterface $accountRepository,
         private TaskLifecycleService $taskLifecycleService,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
 
-    public function execute(TaskChangeStatusModel $model, string $taskId, string $userId): TaskViewModel
-    {
+    public function execute(
+        TaskChangeStatusModel $model,
+        string $taskId,
+        string $userId,
+        string $accountId,
+    ): TaskViewModel {
         $status = $this->changeTaskStatusPolicy->resolveTargetStatus($model);
         if ($status === null) {
             throw new ValidationException('Invalid status. Allowed values: Active, Canceled, Finished.');
@@ -45,14 +51,20 @@ final readonly class TaskChangeStatusUseCase
         $assignUserId = $status === TaskStatusEnum::Active ? $model->assignUserId : null;
         $assignUserId = $assignUserId !== null && $assignUserId !== '' ? $assignUserId : null;
 
+        if ($assignUserId !== null
+            && $this->accountRepository->findActiveMembership($assignUserId, $accountId) === null
+        ) {
+            throw UserNotFoundException::forPayload($assignUserId);
+        }
+
         $savedTask = $this->transactionManager->run(
-            function () use ($model, $status, $assignUserId, $taskId, $userId): TaskModel {
+            function () use ($model, $status, $assignUserId, $taskId, $userId, $accountId): TaskModel {
                 if ($assignUserId !== null) {
                     $this->userLock->lockForKeyShareByIds([$assignUserId])[$assignUserId]
                         ?? throw UserNotFoundException::forPayload($assignUserId);
                 }
 
-                $task = $this->taskLock->lockForUpdateByIds([$taskId])[$taskId]
+                $task = $this->taskLock->lockForUpdateByIds([$taskId], $accountId)[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 $users = $this->taskRepository->listUsers($task->id);
@@ -70,7 +82,7 @@ final readonly class TaskChangeStatusUseCase
             },
         );
 
-        return $this->taskRepository->findView($savedTask->id)
+        return $this->taskRepository->findView($savedTask->id, $accountId)
             ?? throw TaskNotFoundException::afterGet($savedTask->id);
     }
 

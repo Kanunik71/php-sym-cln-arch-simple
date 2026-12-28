@@ -97,6 +97,28 @@ final readonly class DoctrineRefreshTokenRepository implements RefreshTokenRepos
             ->execute();
     }
 
+    public function deleteAllForAccount(string $accountId): void
+    {
+        $this->entityManager->createQueryBuilder()
+            ->delete(RefreshTokenEntity::class, 'rt')
+            ->where('rt.'.RefreshTokenEntity::FIELD_ACCOUNT_ID.' = :accountId')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
+            ->getQuery()
+            ->execute();
+    }
+
+    public function deleteAllForUserAndAccount(string $userId, string $accountId): void
+    {
+        $this->entityManager->createQueryBuilder()
+            ->delete(RefreshTokenEntity::class, 'rt')
+            ->where('rt.'.RefreshTokenEntity::FIELD_USER_ID.' = :userId')
+            ->andWhere('rt.'.RefreshTokenEntity::FIELD_ACCOUNT_ID.' = :accountId')
+            ->setParameter('userId', Uuid::fromString($userId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
+            ->getQuery()
+            ->execute();
+    }
+
     public function deleteExpiredBatchBefore(DateTimeImmutable $threshold, int $limit): int
     {
         $connection = $this->entityManager->getConnection();

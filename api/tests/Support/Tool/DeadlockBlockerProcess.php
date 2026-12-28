@@ -25,6 +25,10 @@ final class DeadlockBlockerProcess
 
     private string $stderr = '';
 
+    private string $stdoutFile;
+
+    private string $stderrFile;
+
     public function __construct(Connection $connection, private readonly string $holdId, private readonly string $waitId)
     {
         $params = $connection->getParams();
@@ -46,23 +50,33 @@ final class DeadlockBlockerProcess
             JSON_THROW_ON_ERROR,
         );
 
+        $stdoutFile = tempnam(sys_get_temp_dir(), 'deadlock_blocker_stdout_');
+        $stderrFile = tempnam(sys_get_temp_dir(), 'deadlock_blocker_stderr_');
+
+        if ($stdoutFile === false || $stderrFile === false) {
+            throw new RuntimeException('Failed to create deadlock blocker output files.');
+        }
+
+        $this->stdoutFile = $stdoutFile;
+        $this->stderrFile = $stderrFile;
+
         $descriptors = [
             0 => ['pipe', 'r'],
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
+            1 => ['file', $this->stdoutFile, 'w'],
+            2 => ['file', $this->stderrFile, 'w'],
         ];
 
         $pipes = [];
         $process = proc_open([PHP_BINARY, __DIR__.'/deadlock_blocker.php', $payload], $descriptors, $pipes);
 
         if (!is_resource($process)) {
+            $this->removeOutputFiles();
+
             throw new RuntimeException('Failed to start the deadlock blocker process.');
         }
 
         $this->process = $process;
         $this->pipes = $pipes;
-        stream_set_blocking($this->pipes[1], false);
-        stream_set_blocking($this->pipes[2], false);
     }
 
     public function waitFor(string $line): void
@@ -79,13 +93,21 @@ final class DeadlockBlockerProcess
             usleep(10_000);
         }
 
+        $this->drainOutput();
+
         throw new RuntimeException(sprintf('Deadlock blocker did not report "%s". stdout: "%s", stderr: "%s".', $line, trim($this->stdout), trim($this->stderr)));
     }
 
     public function sendGo(): void
     {
-        fwrite($this->pipes[0], "GO\n");
-        fflush($this->pipes[0]);
+        $stdin = $this->pipes[0] ?? null;
+
+        if (!is_resource($stdin)) {
+            throw new RuntimeException('Deadlock blocker stdin pipe is not available.');
+        }
+
+        fwrite($stdin, "GO\n");
+        fflush($stdin);
     }
 
     public function close(): void
@@ -97,31 +119,37 @@ final class DeadlockBlockerProcess
         }
         $this->pipes = [];
 
-        if ($this->process === null) {
-            return;
+        if ($this->process !== null) {
+            $status = proc_get_status($this->process);
+            if ($status['running']) {
+                proc_terminate($this->process);
+            }
+            proc_close($this->process);
+            $this->process = null;
         }
 
-        $status = proc_get_status($this->process);
-        if ($status['running']) {
-            proc_terminate($this->process);
-        }
-        proc_close($this->process);
-        $this->process = null;
+        $this->removeOutputFiles();
     }
 
     private function drainOutput(): void
     {
-        if ($this->pipes === []) {
-            return;
-        }
-
-        $out = stream_get_contents($this->pipes[1]);
+        $out = @file_get_contents($this->stdoutFile);
         if (is_string($out)) {
-            $this->stdout .= $out;
+            $this->stdout = $out;
         }
-        $err = stream_get_contents($this->pipes[2]);
+        $err = @file_get_contents($this->stderrFile);
         if (is_string($err)) {
-            $this->stderr .= $err;
+            $this->stderr = $err;
+        }
+    }
+
+    private function removeOutputFiles(): void
+    {
+        if (is_file($this->stdoutFile)) {
+            @unlink($this->stdoutFile);
+        }
+        if (is_file($this->stderrFile)) {
+            @unlink($this->stderrFile);
         }
     }
 }

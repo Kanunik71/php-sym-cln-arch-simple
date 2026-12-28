@@ -21,11 +21,11 @@ final readonly class TaskDeleteUseCase
     ) {
     }
 
-    public function execute(string $taskId, string $userId): void
+    public function execute(string $taskId, string $userId, string $accountId): void
     {
         $this->transactionManager->run(
-            function () use ($taskId, $userId): void {
-                $task = $this->taskLock->lockForUpdateByIds([$taskId])[$taskId]
+            function () use ($taskId, $userId, $accountId): void {
+                $task = $this->taskLock->lockForUpdateByIds([$taskId], $accountId)[$taskId]
                     ?? throw TaskNotFoundException::forResource($taskId);
 
                 if (!$this->taskAccessPolicy->isOwner($task->ownerId, $userId)) {

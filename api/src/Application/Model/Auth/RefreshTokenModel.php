@@ -9,13 +9,14 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * Persistence model — mirrors refresh_tokens columns (scalars only).
+ * Persistence model - mirrors refresh_tokens columns (scalars only).
  */
 final readonly class RefreshTokenModel
 {
     public function __construct(
         public string $id,
         public string $userId,
+        public ?string $accountId,
         public string $tokenHash,
         public string $familyId,
         public DateTimeImmutable $createdAt,
@@ -29,6 +30,7 @@ final readonly class RefreshTokenModel
 
     public static function create(
         string $userId,
+        ?string $accountId,
         string $tokenHash,
         string $familyId,
         DateTimeImmutable $expiresAt,
@@ -36,6 +38,7 @@ final readonly class RefreshTokenModel
         return new self(
             id: UidUtils::generateString(),
             userId: $userId,
+            accountId: $accountId,
             tokenHash: $tokenHash,
             familyId: $familyId,
             createdAt: new DateTimeImmutable(),

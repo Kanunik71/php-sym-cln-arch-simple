@@ -11,7 +11,7 @@ use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 
 /**
- * Persistence model — mirrors task_groups table columns (scalars only).
+ * Persistence model - mirrors task_groups table columns (scalars only).
  */
 final readonly class TaskGroupModel implements IdentifiableInterface
 {
@@ -22,6 +22,7 @@ final readonly class TaskGroupModel implements IdentifiableInterface
 
     public function __construct(
         public string $id,
+        public string $accountId,
         public string $ownerId,
         string $name,
         public TaskGroupStatusEnum $status,
@@ -30,10 +31,15 @@ final readonly class TaskGroupModel implements IdentifiableInterface
         $this->name = StringAssertUtils::notBlankMaxLength($name, self::NAME_MAX_LENGTH, 'TaskGroup name');
     }
 
-    public static function create(string $name, string $ownerId, ?TaskGroupStatusEnum $status = null): self
-    {
+    public static function create(
+        string $accountId,
+        string $name,
+        string $ownerId,
+        ?TaskGroupStatusEnum $status = null,
+    ): self {
         return new self(
             id: UidUtils::generateString(),
+            accountId: $accountId,
             ownerId: $ownerId,
             name: $name,
             status: $status ?? TaskGroupStatusEnum::Initial,
@@ -45,6 +51,7 @@ final readonly class TaskGroupModel implements IdentifiableInterface
     {
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             ownerId: $this->ownerId,
             name: $this->name,
             status: $status,

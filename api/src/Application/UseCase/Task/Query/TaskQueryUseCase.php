@@ -18,14 +18,16 @@ final readonly class TaskQueryUseCase
     ) {
     }
 
-    public function execute(string $taskId, string $userId): TaskViewModel
+    public function execute(string $taskId, string $userId, string $accountId): TaskViewModel
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+        $task = $this->taskRepository->findById($taskId, $accountId)
+            ?? throw TaskNotFoundException::forResource($taskId);
 
         if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
             throw UnauthorizedTaskAccessException::create();
         }
 
-        return $this->taskRepository->findView($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+        return $this->taskRepository->findView($taskId, $accountId)
+            ?? throw TaskNotFoundException::forResource($taskId);
     }
 }

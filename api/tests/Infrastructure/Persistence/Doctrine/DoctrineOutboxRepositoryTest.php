@@ -9,7 +9,6 @@ use App\Application\Event\File\FileDetachedEvent;
 use App\Application\Event\File\StoragePurgeEvent;
 use App\Application\Event\User\UserUpdatedEvent;
 use App\Application\Model\Outbox\OutboxMessageModel;
-use App\Application\Port\Outbox\OutboxRelayRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\OutboxMessageEntity;
 use App\Shared\Utils\UidUtils;
@@ -26,9 +25,9 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testClaimLeasesRowAndIncrementsAttempts(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
+        $relay = $this->bed->outboxRelayRepository();
         $userId = UidUtils::nil();
-        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: $userId)));
+        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: $userId, accountId: UidUtils::nil())));
 
         $now = new DateTimeImmutable();
         $leaseUntil = $now->add(new DateInterval('PT60S'));
@@ -40,7 +39,7 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
         self::assertCount(1, $claim->intents);
         $intent = $claim->intents[0];
         self::assertSame(OutboxTypeEnum::UserUpdated, $intent->type);
-        self::assertSame('{"userId":"'.$userId.'"}', $intent->payload);
+        self::assertSame('{"userId":"'.$userId.'","accountId":"'.UidUtils::nil().'"}', $intent->payload);
         self::assertSame(1, $intent->attempts);
 
         $row = $this->bed->outboxRow($intent->id);
@@ -62,8 +61,8 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testClaimReturnsRawPayloadWithoutDecoding(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
-        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil())));
+        $relay = $this->bed->outboxRelayRepository();
+        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil())));
 
         $this->executeSql("UPDATE {table} SET {payload} = '{broken'", [
             '{table}' => OutboxMessageEntity::TABLE,
@@ -81,10 +80,10 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testMarkExhaustedDeadSkipsActivelyLeasedRows(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
+        $relay = $this->bed->outboxRelayRepository();
         $this->bed->run(function () use ($writer): void {
             for ($i = 0; $i < 3; ++$i) {
-                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
             }
         });
 
@@ -125,8 +124,8 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testMarkUnsupportedDeadSkipsSupportedAndLeasedRows(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
-        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil())));
+        $relay = $this->bed->outboxRelayRepository();
+        $this->bed->run(fn () => $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil())));
         $supportedId = $this->bed->outboxIds()[0];
         $unsupportedId = $this->bed->insertRawOutboxIntent('unknown.type', '{}');
         $leasedId = $this->bed->insertRawOutboxIntent('unknown.leased', '{}');
@@ -152,10 +151,10 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testOutcomeMarksAreScopedByClaimTokenAndClearClaim(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
+        $relay = $this->bed->outboxRelayRepository();
         $this->bed->run(function () use ($writer): void {
             for ($i = 0; $i < 3; ++$i) {
-                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
             }
         });
 
@@ -208,10 +207,10 @@ final class DoctrineOutboxRepositoryTest extends DatabaseTestCase
     public function testDeleteFinishedBeforeRespectsLimitAndBothRetentions(): void
     {
         $writer = $this->bed->get(OutboxWriterInterface::class);
-        $relay = $this->bed->get(OutboxRelayRepositoryInterface::class);
+        $relay = $this->bed->outboxRelayRepository();
         $this->bed->run(function () use ($writer): void {
             for ($i = 0; $i < 5; ++$i) {
-                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil()));
+                $writer->addMessage(OutboxTypeEnum::UserUpdated, new UserUpdatedEvent(userId: UidUtils::nil(), accountId: UidUtils::nil()));
             }
         });
 

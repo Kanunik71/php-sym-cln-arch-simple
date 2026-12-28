@@ -6,5 +6,5 @@ namespace App\Application\Port\Security;
 
 interface TokenProviderInterface
 {
-    public function generateToken(string $userId, string $email): string;
+    public function generateToken(string $userId, string $email, ?string $accountId): string;
 }

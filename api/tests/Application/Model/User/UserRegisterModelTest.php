@@ -6,6 +6,7 @@ namespace App\Tests\Application\Model\User;
 
 use App\Application\Exception\ValidationException;
 use App\Application\Model\User\Action\UserRegisterModel;
+use App\Application\ValueObject\Account\AccountNameVo;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
 use InvalidArgumentException;
@@ -13,6 +14,65 @@ use PHPUnit\Framework\TestCase;
 
 final class UserRegisterModelTest extends TestCase
 {
+    public function testAccountNameIsOptional(): void
+    {
+        $absent = UserRegisterModel::fromArray([
+            'email' => 'john@example.com',
+            'password' => 'secret123',
+        ]);
+        $null = UserRegisterModel::fromArray([
+            'email' => 'john@example.com',
+            'password' => 'secret123',
+            'accountName' => null,
+        ]);
+
+        self::assertNull($absent->accountName);
+        self::assertNull($null->accountName);
+        self::assertNull($absent->toArray()['accountName']);
+        self::assertNull($null->toArray()['accountName']);
+    }
+
+    public function testParsesAccountNameIntoValueObject(): void
+    {
+        $model = UserRegisterModel::fromArray([
+            'email' => 'john@example.com',
+            'password' => 'secret123',
+            'accountName' => '  Demo  ',
+        ]);
+
+        self::assertInstanceOf(AccountNameVo::class, $model->accountName);
+        self::assertSame('Demo', $model->accountName->toString());
+        self::assertSame('Demo', $model->toArray()['accountName']);
+    }
+
+    public function testRejectsBlankOrTooLongAccountName(): void
+    {
+        foreach (['   ', str_repeat('a', AccountNameVo::MAX_LENGTH + 1)] as $accountName) {
+            try {
+                UserRegisterModel::fromArray([
+                    'email' => 'john@example.com',
+                    'password' => 'secret123',
+                    'accountName' => $accountName,
+                ]);
+                self::fail('Expected ValidationException.');
+            } catch (ValidationException $exception) {
+                self::assertStringContainsString('Account name', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testRejectsNonStringAccountName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Field "accountName" must be a string.');
+
+        UserRegisterModel::fromArray([
+            'email' => 'john@example.com',
+            'password' => 'secret123',
+            'accountName' => 123,
+        ]);
+    }
+
     public function testParsesEmailIntoValueObject(): void
     {
         $model = UserRegisterModel::fromArray([

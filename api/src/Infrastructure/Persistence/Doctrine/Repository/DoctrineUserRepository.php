@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Enum\User\UserSortFieldEnum;
-use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\Model\Common\SortModel;
 use App\Application\Model\User\Read\UserPaginatedModel;
@@ -20,9 +19,9 @@ use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationAppli
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserListCriteriaApplier;
 use App\Infrastructure\Persistence\Doctrine\Query\User\UserSortFieldDoctrineMap;
-use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class DoctrineUserRepository implements UserRepositoryInterface, UserLockInterface
 {
@@ -47,18 +46,19 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface, 
 
     public function update(UserModel $user): UserModel
     {
-        $entity = $this->userEntityFetcher->findById($user->id)
-            ?? throw UserNotFoundException::forResource($user->id);
-
-        $entity = $this->userMapper->toEntity($user, $entity);
-        $this->entityManager->persist($entity);
-
-        return $this->userMapper->toModel($entity);
+        return $this->save($user);
     }
 
     public function findById(string $id): ?UserModel
     {
         $entity = $this->userEntityFetcher->findById($id);
+
+        return $entity !== null ? $this->userMapper->toModel($entity) : null;
+    }
+
+    public function findByIdInAccount(string $id, string $accountId): ?UserModel
+    {
+        $entity = $this->userEntityFetcher->findByIdInAccount($id, $accountId);
 
         return $entity !== null ? $this->userMapper->toModel($entity) : null;
     }
@@ -75,11 +75,6 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface, 
         return $this->userEntityFetcher->existsByEmail($email->toString());
     }
 
-    public function listByIds(array $ids): array
-    {
-        return $this->userMapper->toModelArray($this->userEntityFetcher->listByIds($ids));
-    }
-
     public function lockForUpdateByIds(array $ids): array
     {
         return $this->userMapper->toModelMap($this->userEntityFetcher->lockForUpdateByIds($ids));
@@ -94,16 +89,17 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface, 
      * @param list<UserFilterCriterionModel> $criteria
      */
     public function search(
+        string $accountId,
         array $criteria,
         PaginationModel $pagination,
         SortModel $sort,
     ): UserPaginatedModel {
         $alias = $this->userEntityFetcher->rootAlias();
-        $qb = $this->userEntityFetcher->createListQueryBuilder();
+        $qb = $this->userEntityFetcher->createAccountListQueryBuilder($accountId);
 
         $this->userListCriteriaApplier->apply($qb, $criteria, $alias);
 
-        $countQb = $this->userEntityFetcher->createListQueryBuilder()
+        $countQb = $this->userEntityFetcher->createAccountListQueryBuilder($accountId)
             ->select('COUNT('.$alias.'.'.UserEntity::FIELD_ID.')');
         $this->userListCriteriaApplier->apply($countQb, $criteria, $alias);
         $total = (int) $countQb->getQuery()->getSingleScalarResult();
@@ -138,22 +134,27 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface, 
         $this->entityManager->persist($entity);
     }
 
-    public function listDeletedIdsBatch(string $cursor, int $limit): array
+    public function updateLastAccountId(string $userId, ?string $lastAccountId): void
     {
-        return array_map(
-            static fn (UserEntity $entity): string => UidUtils::toString($entity->getId()),
-            $this->userEntityFetcher->listDeletedBatch($cursor, $limit),
-        );
-    }
-
-    public function deletePermanently(string $id): void
-    {
-        $entity = $this->userEntityFetcher->findDeletedById($id);
+        $entity = $this->userEntityFetcher->findById($userId);
 
         if ($entity === null) {
             return;
         }
 
-        $this->entityManager->remove($entity);
+        $entity->setLastAccountId($lastAccountId !== null ? Uuid::fromString($lastAccountId) : null);
+        $this->entityManager->persist($entity);
+    }
+
+    public function clearLastAccountIdByAccountId(string $accountId): void
+    {
+        $this->entityManager->createQueryBuilder()
+            ->update(UserEntity::class, 'u')
+            ->set('u.'.UserEntity::FIELD_LAST_ACCOUNT_ID, ':none')
+            ->where('u.'.UserEntity::FIELD_LAST_ACCOUNT_ID.' = :accountId')
+            ->setParameter('none', null)
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
+            ->getQuery()
+            ->execute();
     }
 }

@@ -8,6 +8,7 @@ use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
+use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
@@ -18,12 +19,16 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Loads AssetEntity with the associations the caller needs (no lazy follow-up for Mapper).
  *
- * - Light (`findById` / `listByOwnerId`): root only — ownerId is a scalar column.
+ * - Light (`findById`): root only — accountId/ownerId are scalar columns.
  * - View (`findViewById` / `listViewPageByOwnerId` / `listViewByTaskId`): tasks + assetFiles.
  * - Detail (`findDetailById`): same as view (task.parentId is scalar on Task).
+ *
+ * Soft-deleted assets are hidden from all regular queries.
  */
 final readonly class AssetEntityFetcher
 {
+    use SoftDeleteQueryTrait;
+
     private const ALIAS = 'a';
 
     private const ALIAS_TASK = 't';
@@ -38,12 +43,14 @@ final readonly class AssetEntityFetcher
     ) {
     }
 
-    public function findById(string $id): ?AssetEntity
+    public function findById(string $id, string $accountId): ?AssetEntity
     {
         /** @var AssetEntity|null $entity */
         $entity = $this->baseQuery()
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
 
@@ -107,19 +114,21 @@ final readonly class AssetEntityFetcher
 
         /** @var list<AssetEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
             ->getQuery()
             ->getResult();
 
         return $entities;
     }
 
-    public function findViewById(string $id): ?AssetEntity
+    public function findViewById(string $id, string $accountId): ?AssetEntity
     {
         /** @var list<AssetEntity> $entities */
         $entities = $this->viewQuery()
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :id')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('id', Uuid::fromString($id), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->getQuery()
             ->getResult();
 
@@ -128,18 +137,20 @@ final readonly class AssetEntityFetcher
         return $unique[0] ?? null;
     }
 
-    public function findDetailById(string $id): ?AssetEntity
+    public function findDetailById(string $id, string $accountId): ?AssetEntity
     {
-        return $this->findViewById($id);
+        return $this->findViewById($id, $accountId);
     }
 
     /** @return list<AssetEntity> */
-    public function listByOwnerId(string $ownerId): array
+    public function listByOwnerId(string $accountId, string $ownerId): array
     {
         /** @var list<AssetEntity> $entities */
         $entities = $this->baseQuery()
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_CREATED_AT, 'DESC')
             ->addOrderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'DESC')
             ->getQuery()
@@ -148,34 +159,14 @@ final readonly class AssetEntityFetcher
         return $entities;
     }
 
-    /**
-     * Keyset batch of assets owned by the user, ordered by id ascending.
-     *
-     * @return list<AssetEntity>
-     */
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array
+    public function countByOwnerId(string $accountId, string $ownerId): int
     {
-        /** @var list<AssetEntity> $entities */
-        $entities = $this->baseQuery()
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
-            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ID.' > :cursor')
-            ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
-            ->setParameter('cursor', Uuid::fromString($cursor), 'uuid')
-            ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-
-        return $entities;
-    }
-
-    public function countByOwnerId(string $ownerId): int
-    {
-        $count = $this->entityManager->createQueryBuilder()
+        $count = $this->baseQuery()
             ->select('COUNT('.self::ALIAS.'.'.AssetEntity::FIELD_ID.')')
-            ->from(AssetEntity::class, self::ALIAS)
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->getQuery()
             ->getSingleScalarResult();
 
@@ -187,11 +178,13 @@ final readonly class AssetEntityFetcher
      *
      * @return list<AssetEntity>
      */
-    public function listViewPageByOwnerId(string $ownerId, PaginationModel $pagination): array
+    public function listViewPageByOwnerId(string $accountId, string $ownerId, PaginationModel $pagination): array
     {
         $qb = $this->baseQuery()
-            ->where(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('ownerId', Uuid::fromString($ownerId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_CREATED_AT, 'DESC')
             ->addOrderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'DESC');
 
@@ -209,11 +202,11 @@ final readonly class AssetEntityFetcher
             $page,
         );
 
-        return $this->listViewsByIdsInOrder($ids);
+        return $this->listViewsByIdsInOrder($ids, $accountId);
     }
 
     /** @return list<AssetEntity> */
-    public function listViewByTaskId(string $taskId): array
+    public function listViewByTaskId(string $taskId, string $accountId): array
     {
         /** @var list<AssetEntity> $entities */
         $entities = $this->viewQuery()
@@ -223,7 +216,9 @@ final readonly class AssetEntityFetcher
                 'WITH',
                 self::ALIAS_FILTER_TASK.'.'.TaskEntity::FIELD_ID.' = :taskId',
             )
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
             ->setParameter('taskId', Uuid::fromString($taskId), 'uuid')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->orderBy(self::ALIAS.'.'.AssetEntity::FIELD_CREATED_AT, 'DESC')
             ->addOrderBy(self::ALIAS.'.'.AssetEntity::FIELD_ID, 'DESC')
             ->getQuery()
@@ -233,6 +228,15 @@ final readonly class AssetEntityFetcher
     }
 
     private function baseQuery(): QueryBuilder
+    {
+        return $this->applyNotDeleted(
+            $this->unfilteredBaseQuery(),
+            self::ALIAS,
+            AssetEntity::FIELD_DELETED_AT,
+        );
+    }
+
+    private function unfilteredBaseQuery(): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()
             ->select(self::ALIAS)
@@ -252,7 +256,7 @@ final readonly class AssetEntityFetcher
      *
      * @return list<AssetEntity>
      */
-    private function listViewsByIdsInOrder(array $ids): array
+    private function listViewsByIdsInOrder(array $ids, string $accountId): array
     {
         $qb = $this->viewQuery();
         $orX = $qb->expr()->orX();
@@ -265,7 +269,9 @@ final readonly class AssetEntityFetcher
 
         /** @var list<AssetEntity> $entities */
         $entities = $qb
-            ->where($orX)
+            ->andWhere($orX)
+            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
+            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
             ->getQuery()
             ->getResult();
 

@@ -18,6 +18,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/tasks/{taskId}/assets', name: 'task_assets_', requirements: ['taskId' => '[0-9a-fA-F-]{36}'])]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class TaskAssetController extends BaseController
 {
     public function __construct(
@@ -33,6 +34,7 @@ final class TaskAssetController extends BaseController
     {
         $assets = $this->listTaskAssets->execute(
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             taskId: $taskId,
         );
 
@@ -45,6 +47,7 @@ final class TaskAssetController extends BaseController
         $asset = $this->createAsset->execute(
             $this->parse(fn () => AssetCreateModel::fromArray($this->requestPayload($request))),
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             taskId: $taskId,
         );
 
@@ -56,6 +59,7 @@ final class TaskAssetController extends BaseController
     {
         $this->attachAsset->execute(
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             taskId: $taskId,
             assetId: $id,
         );
@@ -68,6 +72,7 @@ final class TaskAssetController extends BaseController
     {
         $this->detachAsset->execute(
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             taskId: $taskId,
             assetId: $id,
         );

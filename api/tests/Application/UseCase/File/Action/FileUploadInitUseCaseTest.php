@@ -6,7 +6,6 @@ namespace App\Tests\Application\UseCase\File\Action;
 
 use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\Action\FileUploadInitModel;
-use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\UseCase\File\Action\FileUploadInitUseCase;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
@@ -16,6 +15,7 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
     public function testInitCreatesPendingSessionAndReturnsTicket(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
 
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
@@ -24,7 +24,8 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
                 sizeBytes: strlen($bytes),
                 mimeType: 'image/jpeg',
             ),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
 
         self::assertSame('tmp/'.$ticket->uploadId, $ticket->key);
@@ -34,10 +35,11 @@ final class FileUploadInitUseCaseTest extends DatabaseTestCase
         self::assertNull($ticket->fileField);
         self::assertStringContainsString('/api/files/uploads/'.$ticket->uploadId, $ticket->url);
 
-        $upload = $this->bed->get(FileUploadRepositoryInterface::class)->findById($ticket->uploadId);
+        $upload = $this->bed->fileUploadRepository()->findById($ticket->uploadId);
         self::assertNotNull($upload);
         self::assertSame(FileUploadStatusEnum::Pending, $upload->status);
         self::assertSame($user->getId(), $upload->ownerId);
+        self::assertSame($accountId, $upload->accountId);
         self::assertSame($ticket->key, $upload->stagingKey);
     }
 }

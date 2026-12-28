@@ -27,7 +27,8 @@ parameters:
     app.db.retry_lock_wait_max_attempts: 2
     app.batch_jitter_ms: 100
     app.outbox.cleanup_batch_size: 1000
-    app.user_deletion.batch_size: 500
+    app.retention.deleted_days: '%env(int:DELETED_RETENTION_DAYS)%'
+    app.retention.batch_size: 500
     app.orphans.cleanup_batch_size: 500
     scheduler_orphan_cleanup_cron_default: '0 * * * *'
     app.scheduler.orphan_cleanup_cron: '%env(default:scheduler_orphan_cleanup_cron_default:SCHEDULER_ORPHAN_CLEANUP_CRON)%'
@@ -37,8 +38,8 @@ parameters:
     app.scheduler.file_upload_cleanup_cron: '%env(default:scheduler_file_upload_cleanup_cron_default:SCHEDULER_FILE_UPLOAD_CLEANUP_CRON)%'
     scheduler_refresh_token_cleanup_cron_default: '30 3 * * *'
     app.scheduler.refresh_token_cleanup_cron: '%env(default:scheduler_refresh_token_cleanup_cron_default:SCHEDULER_REFRESH_TOKEN_CLEANUP_CRON)%'
-    scheduler_user_cleanup_cron_default: '* * * * *'
-    app.scheduler.user_cleanup_cron: '%env(default:scheduler_user_cleanup_cron_default:SCHEDULER_USER_CLEANUP_CRON)%'
+    scheduler_deleted_cleanup_cron_default: '0 * * * *'
+    app.scheduler.deleted_cleanup_cron: '%env(default:scheduler_deleted_cleanup_cron_default:SCHEDULER_DELETED_CLEANUP_CRON)%'
     app.mailer_from_default: 'noreply@example.com'
     app.mailer_from: '%env(default:app.mailer_from_default:MAILER_FROM)%'
     app.log_mail_to_default: 'dev@example.com'
@@ -53,6 +54,9 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+
+    App\Application\Port\Account\AccountRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineAccountRepository
 
     App\Application\Port\User\UserRepositoryInterface:
         alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineUserRepository
@@ -241,14 +245,13 @@ services:
             $batchJitterMs: '%app.batch_jitter_ms%'
             $cleanupBatchSize: '%app.outbox.cleanup_batch_size%'
 
-    App\Application\UseCase\User\Action\UserDeletionCleanupUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
+    App\Application\Port\Retention\RetentionRepositoryInterface:
+        alias: App\Infrastructure\Persistence\Doctrine\Repository\DoctrineRetentionRepository
 
-    App\Application\UseCase\File\Action\FileUploadDeleteOwnedByUserUseCase:
+    App\Application\UseCase\Retention\Action\DeletedCleanupUseCase:
         arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
+            $retentionDays: '%app.retention.deleted_days%'
+            $batchSize: '%app.retention.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Application\UseCase\Integrity\Action\OrphanCleanupUseCase:
@@ -274,31 +277,6 @@ services:
     App\Application\UseCase\User\Action\UserCleanupOrphansUseCase:
         arguments:
             $batchSize: '%app.orphans.cleanup_batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
-    App\Application\UseCase\Task\Action\TaskDeleteOwnedByUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
-    App\Application\UseCase\Task\Action\TaskUnassignUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
-    App\Application\UseCase\Asset\Action\AssetDeleteOwnedByUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
-    App\Application\UseCase\File\Action\FileDeleteOwnedByUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
-            $batchJitterMs: '%app.batch_jitter_ms%'
-
-    App\Application\UseCase\TaskGroup\Action\TaskGroupDeleteOwnedByUserUseCase:
-        arguments:
-            $batchSize: '%app.user_deletion.batch_size%'
             $batchJitterMs: '%app.batch_jitter_ms%'
 
     App\Application\Port\TaskGroup\TaskGroupMutexInterface:

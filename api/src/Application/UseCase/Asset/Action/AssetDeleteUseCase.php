@@ -21,9 +21,10 @@ final readonly class AssetDeleteUseCase
     ) {
     }
 
-    public function execute(string $userId, string $assetId): void
+    public function execute(string $userId, string $assetId, string $accountId): void
     {
-        $asset = $this->assetRepository->findById($assetId) ?? throw AssetNotFoundException::forResource($assetId);
+        $asset = $this->assetRepository->findById($assetId, $accountId)
+            ?? throw AssetNotFoundException::forResource($assetId);
 
         if (!$this->assetAccessPolicy->canAccess($asset->ownerId, $userId)) {
             throw UnauthorizedAssetAccessException::create();

@@ -13,6 +13,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: self::TABLE)]
 #[ORM\UniqueConstraint(name: 'UNIQ_REFRESH_TOKEN_HASH', columns: ['token_hash'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_USER', columns: ['user_id'])]
+#[ORM\Index(name: 'IDX_REFRESH_TOKEN_ACCOUNT', columns: [self::COLUMN_ACCOUNT_ID])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_FAMILY', columns: ['family_id'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_EXPIRES', columns: ['expires_at'])]
 #[ORM\Index(name: 'IDX_REFRESH_TOKEN_REVOKED_AT', columns: [self::COLUMN_REVOKED_AT])]
@@ -24,6 +25,7 @@ class RefreshTokenEntity
     public const FIELD_ID = 'id';
     public const FIELD_USER = 'user';
     public const FIELD_USER_ID = 'userId';
+    public const FIELD_ACCOUNT_ID = 'accountId';
     public const FIELD_TOKEN_HASH = 'tokenHash';
     public const FIELD_FAMILY_ID = 'familyId';
     public const FIELD_CREATED_AT = 'createdAt';
@@ -32,6 +34,7 @@ class RefreshTokenEntity
 
     public const COLUMN_ID = 'id';
     public const COLUMN_USER_ID = 'user_id';
+    public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_TOKEN_HASH = 'token_hash';
     public const COLUMN_FAMILY_ID = 'family_id';
     public const COLUMN_CREATED_AT = 'created_at';
@@ -58,6 +61,9 @@ class RefreshTokenEntity
         updatable: false,
     )]
     private Uuid $userId;
+
+    #[ORM\Column(name: self::COLUMN_ACCOUNT_ID, type: 'uuid', nullable: true)]
+    private ?Uuid $accountId = null;
 
     #[ORM\Column(name: self::COLUMN_TOKEN_HASH, length: 64, unique: true)]
     private string $tokenHash = '';
@@ -108,6 +114,18 @@ class RefreshTokenEntity
     public function getUserId(): Uuid
     {
         return $this->userId;
+    }
+
+    public function getAccountId(): ?Uuid
+    {
+        return $this->accountId;
+    }
+
+    public function setAccountId(?Uuid $accountId): self
+    {
+        $this->accountId = $accountId;
+
+        return $this;
     }
 
     public function getTokenHash(): string

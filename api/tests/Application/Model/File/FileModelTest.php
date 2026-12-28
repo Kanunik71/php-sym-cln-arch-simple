@@ -32,13 +32,35 @@ final class FileModelTest extends TestCase
             originalName: 'avatar.jpg',
             mimeType: 'image/jpeg',
             sizeBytes: 1024,
+            accountId: 'account-1',
         );
 
         $promoted = $file->promotedToPermanent();
 
         $this->assertSame(FileStatusEnum::Permanent, $promoted->status);
         $this->assertSame($file->storageKey, $promoted->storageKey);
+        $this->assertSame('account-1', $promoted->accountId);
         $this->assertSame(FileStatusEnum::Temporary, $file->status);
+        $this->assertFalse($promoted->isGlobal());
+    }
+
+    public function testAsGlobalPermanentMakesFileGlobalAndPermanent(): void
+    {
+        $file = FileModel::createTemporary(
+            ownerId: 'user-1',
+            originalName: 'avatar.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: 1024,
+            accountId: 'account-1',
+        );
+
+        $global = $file->asGlobalPermanent();
+
+        $this->assertSame(FileStatusEnum::Permanent, $global->status);
+        $this->assertNull($global->accountId);
+        $this->assertTrue($global->isGlobal());
+        $this->assertSame($file->storageKey, $global->storageKey);
+        $this->assertFalse($file->isGlobal());
     }
 
     public function testCreateTemporaryRejectsNonPositiveSize(): void

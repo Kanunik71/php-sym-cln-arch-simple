@@ -21,14 +21,15 @@ final readonly class AssetListTaskQueryUseCase
     }
 
     /** @return list<AssetViewModel> */
-    public function execute(string $userId, string $taskId): array
+    public function execute(string $userId, string $accountId, string $taskId): array
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+        $task = $this->taskRepository->findById($taskId, $accountId)
+            ?? throw TaskNotFoundException::forResource($taskId);
 
         if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
             throw UnauthorizedTaskAccessException::create();
         }
 
-        return $this->assetRepository->listViewsByTaskId($taskId);
+        return $this->assetRepository->listViewsByTaskId($taskId, $accountId);
     }
 }

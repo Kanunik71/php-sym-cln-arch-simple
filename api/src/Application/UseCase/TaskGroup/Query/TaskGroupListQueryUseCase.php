@@ -22,15 +22,15 @@ final readonly class TaskGroupListQueryUseCase
     }
 
     /** @return list<TaskGroupViewModel> */
-    public function execute(string $userId, string $taskId): array
+    public function execute(string $userId, string $taskId, string $accountId): array
     {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+        $task = $this->taskRepository->findById($taskId, $accountId) ?? throw TaskNotFoundException::forResource($taskId);
 
         if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
             throw UnauthorizedTaskAccessException::create();
         }
 
-        $taskGroups = $this->taskGroupRepository->listByTaskId($taskId);
+        $taskGroups = $this->taskGroupRepository->listByTaskId($taskId, $accountId);
 
         return TaskGroupViewModelMapper::fromModelList($taskGroups);
     }

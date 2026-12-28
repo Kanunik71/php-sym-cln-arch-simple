@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Presentation\Controller;
 
+use App\Application\Exception\Account\AccountContextRequiredException;
 use App\Application\Exception\MalformedRequestException;
+use App\Application\Port\Security\AccountAwareUserInterface;
 use App\Application\Utils\Wire\InputAssertUtils;
 use InvalidArgumentException;
 use LogicException;
@@ -23,6 +25,23 @@ abstract class BaseController extends AbstractController
         }
 
         return $user->getUserIdentifier();
+    }
+
+    protected function getCurrentAccountId(): string
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof UserInterface || !$user instanceof AccountAwareUserInterface) {
+            throw new LogicException('Authenticated user is missing.');
+        }
+
+        $accountId = $user->getAccountId();
+
+        if ($accountId === null || $accountId === '') {
+            throw AccountContextRequiredException::create();
+        }
+
+        return $accountId;
     }
 
     /**

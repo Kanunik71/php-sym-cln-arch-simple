@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
 use App\Application\Port\Integrity\OrphanCleanupRepositoryInterface;
-use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
-use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\AccountEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\AccountUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileUploadEntity;
-use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
-use App\Infrastructure\Persistence\Doctrine\Entity\TaskGroupEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserNotificationPreferencesEntity;
@@ -18,8 +16,8 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Read-only cross-entity lookup of owner ids absent from the users table.
- * Repairs live in the owning domain use cases.
+ * Read-only cross-entity lookup of parent ids referenced by technical rows
+ * but absent from their parent tables. Repairs live in the owning use cases.
  */
 final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRepositoryInterface
 {
@@ -28,64 +26,98 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
     ) {
     }
 
-    public function listMissingOwnerIdsBatch(string $cursor, int $limit): array
+    public function listMissingUserIdsBatch(string $cursor, int $limit): array
     {
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
         $sql = strtr(
             <<<'SQL'
-                SELECT o.owner_id
+                SELECT o.id
                 FROM (
-                    SELECT t.{task_owner_id} AS owner_id
-                    FROM {tasks} t
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = t.{task_owner_id})
+                    SELECT tu.{task_users_user_id} AS id
+                    FROM {task_users} tu
+                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = tu.{task_users_user_id})
                     UNION
-                    SELECT a.{asset_owner_id} AS owner_id
-                    FROM {assets} a
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = a.{asset_owner_id})
-                    UNION
-                    SELECT f.{file_owner_id} AS owner_id
-                    FROM {files} f
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = f.{file_owner_id})
-                    UNION
-                    SELECT g.{task_group_owner_id} AS owner_id
-                    FROM {task_groups} g
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = g.{task_group_owner_id})
-                    UNION
-                    SELECT fu.{file_upload_owner_id} AS owner_id
+                    SELECT fu.{file_upload_owner_id} AS id
                     FROM {file_uploads} fu
                     WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = fu.{file_upload_owner_id})
                     UNION
-                    SELECT p.{preference_user_id} AS owner_id
+                    SELECT p.{preference_user_id} AS id
                     FROM {preferences} p
                     WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = p.{preference_user_id})
                     UNION
-                    SELECT tu.{task_users_user_id} AS owner_id
-                    FROM {task_users} tu
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = tu.{task_users_user_id})
+                    SELECT au.{account_user_user_id} AS id
+                    FROM {account_users} au
+                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = au.{account_user_user_id})
                 ) o
-                WHERE o.owner_id > :cursor
-                ORDER BY o.owner_id ASC
+                WHERE o.id > :cursor
+                ORDER BY o.id ASC
                 LIMIT :limit
                 SQL,
             [
-                '{task_owner_id}' => TaskEntity::COLUMN_OWNER_ID,
-                '{asset_owner_id}' => AssetEntity::COLUMN_OWNER_ID,
-                '{file_owner_id}' => FileEntity::COLUMN_OWNER_ID,
-                '{task_group_owner_id}' => TaskGroupEntity::COLUMN_OWNER_ID,
+                '{task_users_user_id}' => TaskUserEntity::COLUMN_USER_ID,
                 '{file_upload_owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
                 '{preference_user_id}' => UserNotificationPreferencesEntity::COLUMN_USER_ID,
-                '{task_users_user_id}' => TaskUserEntity::COLUMN_USER_ID,
+                '{account_user_user_id}' => AccountUserEntity::COLUMN_USER_ID,
                 '{user_id}' => UserEntity::COLUMN_ID,
-                '{tasks}' => TaskEntity::TABLE,
-                '{assets}' => AssetEntity::TABLE,
-                '{files}' => FileEntity::TABLE,
-                '{task_groups}' => TaskGroupEntity::TABLE,
+                '{task_users}' => TaskUserEntity::TABLE,
                 '{file_uploads}' => FileUploadEntity::TABLE,
                 '{preferences}' => UserNotificationPreferencesEntity::TABLE,
-                '{task_users}' => TaskUserEntity::TABLE,
+                '{account_users}' => AccountUserEntity::TABLE,
                 '{users}' => UserEntity::TABLE,
+            ],
+        );
+
+        $ids = $connection->fetchFirstColumn(
+            $sql,
+            [
+                'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
+                'limit' => $limit,
+            ],
+            [
+                'cursor' => DoctrineUuidUtils::bindingType(),
+                'limit' => ParameterType::INTEGER,
+            ],
+        );
+
+        return DoctrineUuidUtils::binaryToStringArray($ids, $platform);
+    }
+
+    public function listMissingAccountIdsBatch(string $cursor, int $limit): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $sql = strtr(
+            <<<'SQL'
+                SELECT o.id
+                FROM (
+                    SELECT fu.{file_upload_account_id} AS id
+                    FROM {file_uploads} fu
+                    WHERE NOT EXISTS (SELECT 1 FROM {accounts} a WHERE a.{account_id} = fu.{file_upload_account_id})
+                    UNION
+                    SELECT p.{preference_account_id} AS id
+                    FROM {preferences} p
+                    WHERE NOT EXISTS (SELECT 1 FROM {accounts} a WHERE a.{account_id} = p.{preference_account_id})
+                    UNION
+                    SELECT au.{account_user_account_id} AS id
+                    FROM {account_users} au
+                    WHERE NOT EXISTS (SELECT 1 FROM {accounts} a WHERE a.{account_id} = au.{account_user_account_id})
+                ) o
+                WHERE o.id > :cursor
+                ORDER BY o.id ASC
+                LIMIT :limit
+                SQL,
+            [
+                '{file_upload_account_id}' => FileUploadEntity::COLUMN_ACCOUNT_ID,
+                '{preference_account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
+                '{account_user_account_id}' => AccountUserEntity::COLUMN_ACCOUNT_ID,
+                '{account_id}' => AccountEntity::COLUMN_ID,
+                '{file_uploads}' => FileUploadEntity::TABLE,
+                '{preferences}' => UserNotificationPreferencesEntity::TABLE,
+                '{account_users}' => AccountUserEntity::TABLE,
+                '{accounts}' => AccountEntity::TABLE,
             ],
         );
 

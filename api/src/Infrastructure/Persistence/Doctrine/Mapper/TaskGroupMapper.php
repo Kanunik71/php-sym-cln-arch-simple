@@ -22,6 +22,7 @@ final readonly class TaskGroupMapper
     {
         return new TaskGroupModel(
             id: UidUtils::toString($entity->getId()),
+            accountId: UidUtils::toString($entity->getAccountId()),
             ownerId: UidUtils::toString($entity->getOwnerId()),
             name: $entity->getName(),
             status: $entity->getStatus(),
@@ -65,6 +66,7 @@ final readonly class TaskGroupMapper
     ): TaskGroupEntity {
         $entity ??= new TaskGroupEntity();
         $entity->setId(Uuid::fromString($taskGroup->id));
+        $entity->setAccountId(Uuid::fromString($taskGroup->accountId));
 
         $entity
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($taskGroup->ownerId)))

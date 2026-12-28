@@ -7,8 +7,10 @@ namespace App\Application\Model\User\Action;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\User\UserLocationModel;
 use App\Application\Utils\Wire\InputAssertUtils;
+use App\Application\ValueObject\Account\AccountNameVo;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\PhoneVo;
+use InvalidArgumentException;
 
 final readonly class UserRegisterModel implements ArrayableModelInterface
 {
@@ -19,6 +21,7 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
         public ?string $lname = null,
         public ?UserLocationModel $location = null,
         public ?PhoneVo $phone = null,
+        public ?AccountNameVo $accountName = null,
     ) {
     }
 
@@ -26,6 +29,11 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
     public static function fromArray(array $data): static
     {
         $phone = InputAssertUtils::optionalString($data['phone'] ?? null, 'phone');
+        $accountNameRaw = $data['accountName'] ?? null;
+
+        if ($accountNameRaw !== null && !is_string($accountNameRaw)) {
+            throw new InvalidArgumentException('Field "accountName" must be a string.');
+        }
 
         return new self(
             email: new EmailVo(InputAssertUtils::requiredString($data['email'] ?? null, 'email')),
@@ -38,6 +46,7 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
                 UserLocationModel::fromArray(...),
             ),
             phone: $phone !== null ? new PhoneVo($phone) : null,
+            accountName: $accountNameRaw !== null ? new AccountNameVo($accountNameRaw) : null,
         );
     }
 
@@ -51,6 +60,7 @@ final readonly class UserRegisterModel implements ArrayableModelInterface
             'lname' => $this->lname,
             'location' => $this->location?->toArray(),
             'phone' => $this->phone?->toString(),
+            'accountName' => $this->accountName?->toString(),
         ];
     }
 }

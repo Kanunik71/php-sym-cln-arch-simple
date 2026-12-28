@@ -19,9 +19,11 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
     public function testListsImageIdsOrderedByPosition(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             imageFileIds: [$second->id, $first->id],
         );
@@ -35,18 +37,22 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
     public function testDeleteByAssetIdsReturningFileIdsDeletesOnlyGivenLinks(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $shared = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
-        $foreignFile = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $shared = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $user->getId());
         $first = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             imageFileIds: [$shared->id, $second->id],
         );
         $secondAsset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             imageFileIds: [$shared->id],
         );
         $foreign = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             imageFileIds: [$foreignFile->id],
         );
@@ -68,10 +74,12 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
     public function testReplaceRemovesDetachedLinksUpdatesPositionsAndIsIdempotent(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $first = $this->bed->uploadTmpImage($user->getId());
-        $second = $this->bed->uploadTmpImage($user->getId());
-        $third = $this->bed->uploadTmpImage($user->getId());
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $third = $this->bed->uploadTmpImage($accountId, $user->getId());
         $asset = $this->bed->createAsset(
+            accountId: $accountId,
             ownerId: $user->getId(),
             imageFileIds: [$first->id, $second->id],
         );

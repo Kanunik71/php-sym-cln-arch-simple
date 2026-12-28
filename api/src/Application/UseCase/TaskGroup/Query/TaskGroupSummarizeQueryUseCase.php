@@ -22,35 +22,42 @@ final readonly class TaskGroupSummarizeQueryUseCase
     }
 
     /**
-     * Summarises every task group, newest first.
+     * Summarises every task group of the account, newest first.
      *
-     * The summary is served from the cache: on a miss the whole table is
-     * walked with a keyset cursor, so the cost stays linear in the number of
-     * rows; the groups themselves are never materialised all at once — only
-     * one batch is held at a time.
+     * The summary is served from the cache: on a miss the whole table of the
+     * account is walked with a keyset cursor, so the cost stays linear in the
+     * number of rows; the groups themselves are never materialised all at once
+     * — only one batch is held at a time.
      *
      * @return list<TaskGroupSummaryModel>
      */
-    public function execute(): array
+    public function execute(string $accountId): array
     {
-        return $this->summaryCache->get(fn (): array => $this->summarize());
+        return $this->summaryCache->get(
+            $accountId,
+            fn (): array => $this->summarize($accountId),
+        );
     }
 
     /**
      * @return list<TaskGroupSummaryModel>
      */
-    private function summarize(): array
+    private function summarize(string $accountId): array
     {
         $summaries = [];
 
         BatchUtils::stream(
             fetch: fn (string $beforeId): array => $this->taskGroupRepository->listBatchBefore(
                 $beforeId,
+                $accountId,
                 $this->batchSize,
             ),
             cursorOf: static fn (array $batch): string => $batch[count($batch) - 1]->getId(),
-            handle: function (array $batch) use (&$summaries): void {
-                $countsByGroupId = $this->taskGroupRepository->listTaskStatusCountsByIds(CollectionUtils::ids($batch));
+            handle: function (array $batch) use (&$summaries, $accountId): void {
+                $countsByGroupId = $this->taskGroupRepository->listTaskStatusCountsByIds(
+                    CollectionUtils::ids($batch),
+                    $accountId,
+                );
 
                 foreach ($batch as $taskGroup) {
                     $counts = $countsByGroupId[$taskGroup->id] ?? TaskStatusCountsModel::empty();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\TaskGroup\Action;
 
+use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
 use App\Application\Exception\Task\TaskNotFoundException;
@@ -30,18 +31,23 @@ final readonly class TaskGroupAttachTaskUseCase
         private TaskGroupLockInterface $taskGroupLock,
         private TaskGroupTaskLinkInterface $taskGroupTaskLink,
         private OutboxWriterInterface $outbox,
+        private TaskGroupSummaryCache $summaryCache,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
 
-    public function execute(string $userId, string $taskId, string $taskGroupId): TaskGroupViewModel
-    {
+    public function execute(
+        string $userId,
+        string $taskId,
+        string $taskGroupId,
+        string $accountId,
+    ): TaskGroupViewModel {
         $taskGroup = $this->transactionManager->run(
-            function () use ($userId, $taskId, $taskGroupId): TaskGroupModel {
+            function () use ($userId, $taskId, $taskGroupId, $accountId): TaskGroupModel {
                 // --- LOCK ---
-                $tasksById = $this->taskLock->lockForKeyShareByIds([$taskId]);
-                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds([$taskId]);
-                $taskGroup = $this->taskGroupLock->lockForKeyShareByIds([$taskGroupId])[$taskGroupId]
+                $tasksById = $this->taskLock->lockForKeyShareByIds([$taskId], $accountId);
+                $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds([$taskId], $accountId);
+                $taskGroup = $this->taskGroupLock->lockForKeyShareByIds([$taskGroupId], $accountId)[$taskGroupId]
                     ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
                 // --- CHECK ---
@@ -63,12 +69,17 @@ final readonly class TaskGroupAttachTaskUseCase
                 $this->taskGroupTaskLink->attach($taskGroupId, $taskId);
                 $this->outbox->addMessage(
                     OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-                    new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: [$taskGroupId]),
+                    new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                        accountId: $accountId,
+                        taskGroupIds: [$taskGroupId],
+                    ),
                 );
 
                 return $taskGroup;
             },
         );
+
+        $this->summaryCache->invalidate($accountId);
 
         return TaskGroupViewModelMapper::fromModel($taskGroup);
     }

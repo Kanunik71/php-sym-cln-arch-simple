@@ -11,40 +11,34 @@ interface FileRepositoryInterface
 {
     public function save(FileModel $file): FileModel;
 
+    public function update(FileModel $file): FileModel;
+
+    /**
+     * Finds an active file by id regardless of its scope (account or global).
+     */
     public function findById(string $id): ?FileModel;
 
     /**
-     * @param list<string> $ids
-     *
-     * @return list<FileModel>
-     */
-    public function listByIds(array $ids): array;
-
-    /**
-     * Promotes the given files from Temporary to Permanent in one conditional
-     * UPDATE (no read/persist): idempotent, a missing or already permanent row
-     * is a no-op and never resurrects a deleted file.
+     * Promotes the given active files from Temporary to Permanent in one conditional UPDATE.
      *
      * @param list<string> $fileIds
      */
     public function promoteToPermanentByIds(array $fileIds): void;
 
     /**
-     * Atomically deletes one batch of expired Temporary files; rows that became
-     * Permanent or were deleted concurrently are re-checked by the DELETE predicate.
+     * Atomically deletes one batch of expired active Temporary files.
      *
      * @return list<string> storage keys of the deleted rows
      */
     public function deleteExpiredTemporaryBatch(DateTimeImmutable $updatedBefore, int $limit): array;
 
-    /**
-     * Whether any aggregate still references the file.
-     */
     public function isReferenced(string $fileId): bool;
 
+    public function isAttachedToAsset(string $fileId): bool;
+
     /**
-     * Deletes the given rows in one statement and returns the storage keys of
-     * the rows actually deleted.
+     * Hard-deletes the given rows in one statement and returns the storage keys
+     * of the rows actually deleted.
      *
      * @param list<string> $fileIds
      *
@@ -52,15 +46,8 @@ interface FileRepositoryInterface
      */
     public function deleteByIdsReturningStorageKeys(array $fileIds): array;
 
-    /** @return list<FileModel> */
-    public function listByOwnerId(string $ownerId): array;
-
     /**
-     * Keyset batch of ids of files owned by the user, ordered by id ascending.
-     *
-     * @return list<string>
+     * Soft-deletes an active file row.
      */
-    public function listOwnedIdsBatch(string $ownerId, string $cursor, int $limit): array;
-
     public function delete(FileModel $file): void;
 }

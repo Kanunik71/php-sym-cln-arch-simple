@@ -18,38 +18,18 @@ interface TaskRepositoryInterface
      */
     public function save(TaskModel $task, ?array $users = null): TaskModel;
 
-    public function findById(string $id): ?TaskModel;
+    public function findById(string $id, string $accountId): ?TaskModel;
 
-    public function findView(string $id): ?TaskViewModel;
+    public function findView(string $id, string $accountId): ?TaskViewModel;
 
     /**
      * @param list<string> $ids
      *
      * @return list<TaskModel>
      */
-    public function listByIds(array $ids): array;
+    public function listByIds(array $ids, string $accountId): array;
 
-    public function listViewPageByUserId(string $userId, PaginationModel $pagination): TaskPageModel;
-
-    /** @return list<TaskModel> */
-    public function listByUserId(string $userId): array;
-
-    /** @return list<TaskModel> */
-    public function listByOwnerId(string $ownerId): array;
-
-    /**
-     * Keyset batch of ids of tasks owned by the user, ordered by id ascending.
-     *
-     * @return list<string>
-     */
-    public function listOwnedTaskIdsBatch(string $ownerId, string $cursor, int $limit): array;
-
-    /**
-     * Keyset batch of ids of tasks where the user is a participant, ordered by id ascending.
-     *
-     * @return list<string>
-     */
-    public function listParticipantTaskIdsBatch(string $userId, string $cursor, int $limit): array;
+    public function listViewPageByUserId(string $accountId, string $userId, PaginationModel $pagination): TaskPageModel;
 
     /** @return list<TaskUserModel> */
     public function listUsers(string $taskId): array;
@@ -57,7 +37,7 @@ interface TaskRepositoryInterface
     /**
      * @param list<string> $taskIds
      *
-     * @return array<string, list<TaskUserModel>> map keyed by task id; an open task maps to an empty list
+     * @return array<string, list<TaskUserModel>>
      */
     public function listUsersByTaskIds(array $taskIds): array;
 
@@ -70,17 +50,13 @@ interface TaskRepositoryInterface
 
     public function delete(TaskModel $task): void;
 
-    /**
-     * Deletes all task_users rows of the task in one statement.
-     * Explicit replacement for the removed ownership cascade.
-     */
     public function deleteUsersByTaskId(string $taskId): void;
 
-    /**
-     * Clears parent_id of every direct child of the task in one statement.
-     * Explicit replacement for the removed ON DELETE SET NULL constraint.
-     */
     public function clearChildrenParentId(string $taskId): void;
+
+    public function deleteUsersByUserId(string $userId): void;
+
+    public function deleteUsersByUserIdAndAccountId(string $userId, string $accountId): void;
 
     /**
      * Deletes one batch of task_users rows whose task row is missing.

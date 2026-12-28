@@ -24,15 +24,20 @@ final readonly class TaskGroupQueryUseCase
     ) {
     }
 
-    public function execute(string $userId, string $taskId, string $taskGroupId): TaskGroupViewModel
-    {
-        $task = $this->taskRepository->findById($taskId) ?? throw TaskNotFoundException::forResource($taskId);
+    public function execute(
+        string $userId,
+        string $taskId,
+        string $taskGroupId,
+        string $accountId,
+    ): TaskGroupViewModel {
+        $task = $this->taskRepository->findById($taskId, $accountId) ?? throw TaskNotFoundException::forResource($taskId);
 
         if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($task->id), $userId)) {
             throw UnauthorizedTaskAccessException::create();
         }
 
-        $taskGroup = $this->taskGroupRepository->findById($taskGroupId) ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
+        $taskGroup = $this->taskGroupRepository->findById($taskGroupId, $accountId)
+            ?? throw TaskGroupNotFoundException::forResource($taskGroupId);
 
         if (!$this->taskGroupTaskLink->contains($taskGroupId, $taskId)) {
             throw TaskGroupNotFoundException::forResource($taskGroupId);

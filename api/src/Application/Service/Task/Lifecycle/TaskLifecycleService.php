@@ -35,6 +35,7 @@ final readonly class TaskLifecycleService
         if ($created) {
             $this->outbox->addMessage(OutboxTypeEnum::TaskCreated, new TaskCreatedEvent(
                 taskId: $task->id,
+                accountId: $task->accountId,
                 name: $task->name,
                 estimateTime: $task->estimateTime,
                 parentId: $task->parentId,
@@ -45,7 +46,10 @@ final readonly class TaskLifecycleService
 
         $this->outbox->addMessage(
             OutboxTypeEnum::TaskGroupRecalculationByTaskRequested,
-            new TaskGroupRecalculationByTaskRequestedEvent(taskId: $task->id),
+            new TaskGroupRecalculationByTaskRequestedEvent(
+                accountId: $task->accountId,
+                taskId: $task->id,
+            ),
         );
     }
 
@@ -68,7 +72,7 @@ final readonly class TaskLifecycleService
     public function delete(TaskModel $task): void
     {
         $affectedGroupIds = CollectionUtils::ids(
-            $this->taskGroupRepository->listByTaskId($task->id),
+            $this->taskGroupRepository->listByTaskId($task->id, $task->accountId),
         );
 
         $this->taskRepository->clearChildrenParentId($task->id);
@@ -85,7 +89,10 @@ final readonly class TaskLifecycleService
         if ($affectedGroupIds !== []) {
             $this->outbox->addMessage(
                 OutboxTypeEnum::TaskGroupRecalculationByGroupIdsRequested,
-                new TaskGroupRecalculationByGroupIdsRequestedEvent(taskGroupIds: $affectedGroupIds),
+                new TaskGroupRecalculationByGroupIdsRequestedEvent(
+                    accountId: $task->accountId,
+                    taskGroupIds: $affectedGroupIds,
+                ),
             );
         }
     }

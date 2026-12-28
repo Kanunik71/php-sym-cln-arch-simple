@@ -16,8 +16,8 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
     public function testGetTaskGroupReturnsOk(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createFinishedTask($this->demoUser->getId(), 'Build feature', 60);
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createFinishedTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature', 60);
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
 
         $this->client->request(
             'GET',
@@ -28,11 +28,29 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testGetTaskGroupWithTaskFromAnotherAccountReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $this->demoUser->getId(), 'Foreign feature');
+
+        $this->client->request(
+            'GET',
+            '/api/tasks/'.$foreignTask->getId().'/task-groups/'.$group->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testListTaskGroupsReturnsOk(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $this->bed->createTaskGroupForTask($task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
 
         $this->client->request(
             'GET',
@@ -55,7 +73,7 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
     public function testCreateTaskGroupReturnsCreated(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
 
         $this->requestJson(
             $this->client,
@@ -84,10 +102,28 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
+    public function testCreateTaskGroupForTaskFromAnotherAccountReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $this->demoUser->getId(), 'Foreign task');
+
+        $this->requestJson(
+            $this->client,
+            'POST',
+            '/api/tasks/'.$foreignTask->getId().'/task-groups',
+            (new TaskGroupCreateModel(name: 'Release 1.0'))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testCreateTaskGroupWithTooManyTaskIdsReturnsUnprocessableEntity(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
 
         $this->requestJson(
             $this->client,
@@ -107,9 +143,9 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
     public function testAttachTaskGroupReturnsOk(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $otherTask = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Other feature');
-        $group = $this->bed->createTaskGroupForTask($otherTask->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $otherTask = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Other feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $otherTask->getId(), $this->demoUser->getId(), 'Release 1.0');
 
         $this->client->request(
             'POST',
@@ -120,15 +156,34 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testAttachTaskFromAnotherAccountReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $this->demoUser->getId(), 'Foreign feature');
+
+        $this->client->request(
+            'POST',
+            '/api/tasks/'.$foreignTask->getId().'/task-groups/'.$group->getId().'/attach',
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testAttachTaskGroupReturnsForbiddenForNonOwner(): void
     {
         $this->createAuthenticatedClient(email: 'owner@example.com');
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $otherTask = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Other feature');
-        $group = $this->bed->createTaskGroupForTask($otherTask->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $otherTask = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Other feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $otherTask->getId(), $this->demoUser->getId(), 'Release 1.0');
 
-        $this->createUser(email: 'other@example.com');
-        $otherToken = $this->loginAs('other@example.com');
+        $other = $this->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($this->demoAccountId(), $other->getId());
+        $otherToken = $this->loginAs('other@example.com', accountId: $this->demoAccountId());
 
         $this->client->request(
             'POST',
@@ -146,11 +201,12 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
     public function testDeleteTaskGroupReturnsForbiddenForNonOwner(): void
     {
         $this->createAuthenticatedClient(email: 'owner@example.com');
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
 
-        $this->createUser(email: 'other@example.com');
-        $otherToken = $this->loginAs('other@example.com');
+        $other = $this->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($this->demoAccountId(), $other->getId());
+        $otherToken = $this->loginAs('other@example.com', accountId: $this->demoAccountId());
 
         $this->client->request(
             'DELETE',
@@ -165,14 +221,33 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         );
     }
 
+    public function testDeleteTaskGroupFromAnotherAccountReturnsNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $this->demoUser->getId(), 'Foreign feature');
+        $foreignGroup = $this->bed->createTaskGroupForTask($otherAccountId, $foreignTask->getId(), $this->demoUser->getId(), 'Foreign group');
+
+        $this->client->request(
+            'DELETE',
+            '/api/tasks/'.$task->getId().'/task-groups/'.$foreignGroup->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskGroupNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testRemoveTaskFromTaskGroupReturnsForbiddenForNonOwner(): void
     {
         $this->createAuthenticatedClient(email: 'owner@example.com');
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
 
-        $this->createUser(email: 'other@example.com');
-        $otherToken = $this->loginAs('other@example.com');
+        $other = $this->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($this->demoAccountId(), $other->getId());
+        $otherToken = $this->loginAs('other@example.com', accountId: $this->demoAccountId());
 
         $this->client->request(
             'DELETE',
@@ -190,8 +265,8 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
     public function testDeleteTaskGroupReturnsNoContent(): void
     {
         $this->createAuthenticatedClient();
-        $task = $this->bed->createTask(ownerId: $this->demoUser->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $this->demoUser->getId(), 'Release 1.0');
+        $task = $this->bed->createTask($this->demoAccountId(), $this->demoUser->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($this->demoAccountId(), $task->getId(), $this->demoUser->getId(), 'Release 1.0');
 
         $this->client->request(
             'DELETE',
@@ -200,6 +275,14 @@ final class TaskTaskGroupControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request(
+            'GET',
+            '/api/tasks/'.$task->getId().'/task-groups/'.$group->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::TaskGroupNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     /** @return list<string> */

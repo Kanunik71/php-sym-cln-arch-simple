@@ -12,9 +12,6 @@ use DateTimeImmutable;
 
 /**
  * Persistence model of a pending upload session (file_uploads table).
- *
- * The session id becomes the file id after confirmation: staging object lives
- * at tmp/{id}, the confirmed file at files/{id}.
  */
 final readonly class FileUploadModel
 {
@@ -26,6 +23,7 @@ final readonly class FileUploadModel
 
     public function __construct(
         public string $id,
+        public string $accountId,
         public string $ownerId,
         string $originalName,
         string $mimeType,
@@ -58,6 +56,7 @@ final readonly class FileUploadModel
     }
 
     public static function createPending(
+        string $accountId,
         string $ownerId,
         string $originalName,
         string $mimeType,
@@ -69,6 +68,7 @@ final readonly class FileUploadModel
 
         return new self(
             id: $id,
+            accountId: $accountId,
             ownerId: $ownerId,
             originalName: $originalName,
             mimeType: $mimeType,
@@ -95,6 +95,7 @@ final readonly class FileUploadModel
     {
         return new self(
             id: $this->id,
+            accountId: $this->accountId,
             ownerId: $this->ownerId,
             originalName: $this->originalName,
             mimeType: $this->mimeType,

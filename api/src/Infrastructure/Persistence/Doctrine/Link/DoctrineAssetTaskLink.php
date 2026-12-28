@@ -134,8 +134,14 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
                 WITH batch AS (
                     SELECT at.{asset_id}, at.{task_id}
                     FROM {asset_task} at
-                    WHERE NOT EXISTS (SELECT 1 FROM {assets} a WHERE a.{asset_pk} = at.{asset_id})
-                       OR NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = at.{task_id})
+                    WHERE NOT EXISTS (
+                            SELECT 1 FROM {assets} a
+                            WHERE a.{asset_pk} = at.{asset_id} AND a.{asset_deleted_at} IS NULL
+                        )
+                       OR NOT EXISTS (
+                            SELECT 1 FROM {tasks} t
+                            WHERE t.{task_pk} = at.{task_id} AND t.{task_deleted_at} IS NULL
+                        )
                     ORDER BY at.{asset_id}, at.{task_id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -151,8 +157,10 @@ final readonly class DoctrineAssetTaskLink implements AssetTaskLinkInterface
                 '{task_id}' => AssetEntity::JOIN_COLUMN_TASK_ID,
                 '{assets}' => AssetEntity::TABLE,
                 '{asset_pk}' => AssetEntity::COLUMN_ID,
+                '{asset_deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
                 '{tasks}' => TaskEntity::TABLE,
                 '{task_pk}' => TaskEntity::COLUMN_ID,
+                '{task_deleted_at}' => TaskEntity::COLUMN_DELETED_AT,
             ],
         );
 

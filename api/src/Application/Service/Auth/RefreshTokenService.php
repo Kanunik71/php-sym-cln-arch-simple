@@ -23,36 +23,28 @@ final readonly class RefreshTokenService
     ) {
     }
 
-    public function create(string $userId): RefreshTokenCreatedModel
+    public function create(string $userId, ?string $accountId): RefreshTokenCreatedModel
     {
         return $this->createToken(
             userId: $userId,
+            accountId: $accountId,
             familyId: UidUtils::generateString(),
             now: new DateTimeImmutable(),
         );
     }
 
+    public function findByPlainToken(string $plainToken): ?RefreshTokenModel
+    {
+        return $this->repository->findByHash(self::hash($plainToken));
+    }
+
     /**
-     * @return RefreshTokenCreatedModel|null null when the presented token is unknown, expired, revoked or reused
+     * Rotates an already validated active stored token; returns null when the
+     * conditional revoke lost a race (family is revoked in that case).
      */
-    public function rotate(string $plainToken): ?RefreshTokenCreatedModel
+    public function issueRotated(RefreshTokenModel $stored): ?RefreshTokenCreatedModel
     {
         $now = new DateTimeImmutable();
-        $stored = $this->repository->findByHash(self::hash($plainToken));
-
-        if ($stored === null) {
-            return null;
-        }
-
-        if ($stored->isRevoked()) {
-            $this->repository->revokeFamily($stored->familyId, $now);
-
-            return null;
-        }
-
-        if (!$stored->isActive($now)) {
-            return null;
-        }
 
         if (!$this->repository->revokeIfActive($stored->id, $now)) {
             $this->repository->revokeFamily($stored->familyId, $now);
@@ -62,6 +54,7 @@ final readonly class RefreshTokenService
 
         return $this->createToken(
             userId: $stored->userId,
+            accountId: $stored->accountId,
             familyId: $stored->familyId,
             now: $now,
         );
@@ -78,6 +71,11 @@ final readonly class RefreshTokenService
         $this->repository->revokeFamily($stored->familyId, new DateTimeImmutable());
     }
 
+    public function revokeFamily(string $familyId): void
+    {
+        $this->repository->revokeFamily($familyId, new DateTimeImmutable());
+    }
+
     public function revokeAllForUser(string $userId): void
     {
         $this->repository->revokeAllForUser($userId, new DateTimeImmutable());
@@ -90,6 +88,7 @@ final readonly class RefreshTokenService
 
     private function createToken(
         string $userId,
+        ?string $accountId,
         string $familyId,
         DateTimeImmutable $now,
     ): RefreshTokenCreatedModel {
@@ -98,6 +97,7 @@ final readonly class RefreshTokenService
 
         $this->repository->save(RefreshTokenModel::create(
             userId: $userId,
+            accountId: $accountId,
             tokenHash: self::hash($plainToken),
             familyId: $familyId,
             expiresAt: $expiresAt,
@@ -105,6 +105,7 @@ final readonly class RefreshTokenService
 
         return new RefreshTokenCreatedModel(
             userId: $userId,
+            accountId: $accountId,
             token: $plainToken,
             expiresAt: $expiresAt,
         );

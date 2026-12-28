@@ -21,10 +21,12 @@ final class CleanupUploadsConsoleTest extends DatabaseTestCase
     public function testLogsSummaryOnlyWhenUploadSessionsWereDeleted(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $bytes = TestBed::minimalJpeg();
         $ticket = $this->bed->get(FileUploadInitUseCase::class)->execute(
             new FileUploadInitModel('photo.jpg', strlen($bytes), 'image/jpeg'),
-            $user->getId(),
+            userId: $user->getId(),
+            accountId: $accountId,
         );
         $this->bed->get(FileStorageInterface::class)->write($ticket->key, $bytes);
         $this->bed->expireUpload($ticket->uploadId);

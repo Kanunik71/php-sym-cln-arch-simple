@@ -11,17 +11,24 @@ interface NotificationPreferenceRepositoryInterface
 {
     public function save(NotificationPreferencesModel $preferences): NotificationPreferencesModel;
 
-    public function findByOwnerId(string $ownerId): ?NotificationPreferencesModel;
+    public function findByOwnerId(string $ownerId, string $accountId): ?NotificationPreferencesModel;
 
     /**
-     * Atomically merges catalog defaults (missing keys only) and the submitted
-     * updates into the stored snapshot in one UPDATE; returns null when the
-     * user has no preferences row.
+     * Atomically merges catalog defaults and updates into the (owner, account) snapshot.
      *
      * @param list<NotificationPreferenceModel> $defaults
      * @param list<NotificationPreferenceModel> $updates
      */
-    public function merge(string $ownerId, array $defaults, array $updates): ?NotificationPreferencesModel;
+    public function merge(
+        string $ownerId,
+        string $accountId,
+        array $defaults,
+        array $updates,
+    ): ?NotificationPreferencesModel;
 
-    public function deleteByOwnerId(string $ownerId): void;
+    public function deleteByOwnerIdAndAccountId(string $ownerId, string $accountId): void;
+
+    public function deleteAllForAccount(string $accountId): void;
+
+    public function deleteAllForUser(string $ownerId): void;
 }

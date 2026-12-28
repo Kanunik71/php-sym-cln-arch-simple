@@ -42,22 +42,30 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
         return $this->mapper->toModel($entity);
     }
 
-    public function findByOwnerId(string $ownerId): ?NotificationPreferencesModel
+    public function findByOwnerId(string $ownerId, string $accountId): ?NotificationPreferencesModel
     {
-        $entity = $this->entityFetcher->findByOwnerId($ownerId);
+        $entity = $this->entityFetcher->findByOwnerId($ownerId, $accountId);
 
         return $entity !== null ? $this->mapper->toModel($entity) : null;
     }
 
-    /** @param list<NotificationPreferenceModel> $defaults */
-    public function merge(string $ownerId, array $defaults, array $updates): ?NotificationPreferencesModel
-    {
+    /**
+     * @param list<NotificationPreferenceModel> $defaults
+     * @param list<NotificationPreferenceModel> $updates
+     */
+    public function merge(
+        string $ownerId,
+        string $accountId,
+        array $defaults,
+        array $updates,
+    ): ?NotificationPreferencesModel {
         $sql = strtr(
             <<<'SQL'
                 UPDATE {table}
                 SET {preferences} = (CAST(:defaults AS jsonb) || {preferences}) || CAST(:updates AS jsonb),
                     {updated_at} = :now
                 WHERE {user_id} = :ownerId
+                  AND {account_id} = :accountId
                 RETURNING {id}
                 SQL,
             [
@@ -65,6 +73,7 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
                 '{preferences}' => UserNotificationPreferencesEntity::COLUMN_PREFERENCES,
                 '{updated_at}' => UserNotificationPreferencesEntity::COLUMN_UPDATED_AT,
                 '{user_id}' => UserNotificationPreferencesEntity::COLUMN_USER_ID,
+                '{account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
                 '{id}' => UserNotificationPreferencesEntity::COLUMN_ID,
             ],
         );
@@ -79,12 +88,14 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
                 'updates' => $this->mapper->toStorageJson($updates),
                 'now' => new DateTimeImmutable(),
                 'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                'accountId' => DoctrineUuidUtils::toDatabaseValue($accountId, $platform),
             ],
             [
                 'defaults' => ParameterType::STRING,
                 'updates' => ParameterType::STRING,
                 'now' => Types::DATETIME_IMMUTABLE,
                 'ownerId' => DoctrineUuidUtils::bindingType(),
+                'accountId' => DoctrineUuidUtils::bindingType(),
             ],
         );
 
@@ -98,12 +109,70 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
 
         $this->identityMap->forget(UserNotificationPreferencesEntity::class, $id);
 
-        $entity = $this->entityFetcher->findByOwnerId($ownerId);
+        $entity = $this->entityFetcher->findByOwnerId($ownerId, $accountId);
 
         return $entity !== null ? $this->mapper->toModel($entity) : null;
     }
 
-    public function deleteByOwnerId(string $ownerId): void
+    public function deleteByOwnerIdAndAccountId(string $ownerId, string $accountId): void
+    {
+        $sql = strtr(
+            <<<'SQL'
+                DELETE FROM {table}
+                WHERE {user_id} = :ownerId
+                  AND {account_id} = :accountId
+                RETURNING {id}
+                SQL,
+            [
+                '{table}' => UserNotificationPreferencesEntity::TABLE,
+                '{user_id}' => UserNotificationPreferencesEntity::COLUMN_USER_ID,
+                '{account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
+                '{id}' => UserNotificationPreferencesEntity::COLUMN_ID,
+            ],
+        );
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $ids = $connection->fetchFirstColumn(
+            $sql,
+            [
+                'ownerId' => DoctrineUuidUtils::toDatabaseValue($ownerId, $platform),
+                'accountId' => DoctrineUuidUtils::toDatabaseValue($accountId, $platform),
+            ],
+            [
+                'ownerId' => DoctrineUuidUtils::bindingType(),
+                'accountId' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
+
+        $this->forgetDeleted($ids);
+    }
+
+    public function deleteAllForAccount(string $accountId): void
+    {
+        $sql = strtr(
+            'DELETE FROM {table} WHERE {account_id} = :accountId RETURNING {id}',
+            [
+                '{table}' => UserNotificationPreferencesEntity::TABLE,
+                '{account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
+                '{id}' => UserNotificationPreferencesEntity::COLUMN_ID,
+            ],
+        );
+
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+
+        $ids = $connection->fetchFirstColumn(
+            $sql,
+            ['accountId' => DoctrineUuidUtils::toDatabaseValue($accountId, $platform)],
+            ['accountId' => DoctrineUuidUtils::bindingType()],
+        );
+
+        $this->forgetDeleted($ids);
+    }
+
+    public function deleteAllForUser(string $ownerId): void
     {
         $sql = strtr(
             'DELETE FROM {table} WHERE {user_id} = :ownerId RETURNING {id}',
@@ -123,6 +192,14 @@ final readonly class DoctrineNotificationPreferenceRepository implements Notific
             ['ownerId' => DoctrineUuidUtils::bindingType()],
         );
 
+        $this->forgetDeleted($ids);
+    }
+
+    /**
+     * @param list<mixed> $ids
+     */
+    private function forgetDeleted(array $ids): void
+    {
         foreach ($ids as $id) {
             if (!is_string($id)) {
                 throw new LogicException('Notification preferences id must be a UUID string.');

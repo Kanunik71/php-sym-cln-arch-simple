@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Trait\TestBed;
 
+use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
+use App\Application\Model\Account\AccountMemberModel;
+use App\Application\Model\Account\AccountModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Port\Task\TaskRepositoryInterface;
@@ -19,10 +22,33 @@ trait TaskTestBedTrait
         return $this->tasks;
     }
 
+    public function createAccountFor(string $ownerId, string $name = 'Account'): string
+    {
+        $account = $this->run(
+            fn (): AccountModel => $this->accounts->save(AccountModel::create($name, $ownerId)),
+        );
+        $this->addAccountMember($account->id, $ownerId, AccountRoleEnum::Owner);
+
+        return $account->id;
+    }
+
+    public function addAccountMember(
+        string $accountId,
+        string $userId,
+        AccountRoleEnum $role = AccountRoleEnum::Member,
+    ): void {
+        $this->run(
+            fn (): AccountMemberModel => $this->accounts->addMember(
+                AccountMemberModel::create($accountId, $userId, $role),
+            ),
+        );
+    }
+
     /**
      * @param list<TaskUserModel> $users
      */
     public function createTask(
+        string $accountId,
         string $ownerId,
         string $name = 'Task',
         TaskStatusEnum $status = TaskStatusEnum::Initial,
@@ -40,6 +66,7 @@ trait TaskTestBedTrait
         return $this->run(fn (): TaskModel => $this->tasks->save(
             new TaskModel(
                 id: $id ?? UidUtils::generateString(),
+                accountId: $accountId,
                 ownerId: $ownerId,
                 name: $name,
                 parentId: $parentId,
@@ -56,6 +83,7 @@ trait TaskTestBedTrait
     }
 
     public function createActiveTask(
+        string $accountId,
         string $userId,
         string $name = 'Task',
         int $estimateTime = 60,
@@ -63,6 +91,7 @@ trait TaskTestBedTrait
         ?string $ownerId = null,
     ): TaskModel {
         return $this->createTask(
+            accountId: $accountId,
             ownerId: $ownerId ?? $userId,
             name: $name,
             status: TaskStatusEnum::Active,
@@ -73,6 +102,7 @@ trait TaskTestBedTrait
     }
 
     public function createFinishedTask(
+        string $accountId,
         string $userId,
         string $name = 'Task',
         int $estimateTime = 60,
@@ -81,6 +111,7 @@ trait TaskTestBedTrait
         ?string $ownerId = null,
     ): TaskModel {
         return $this->createTask(
+            accountId: $accountId,
             ownerId: $ownerId ?? $userId,
             name: $name,
             status: TaskStatusEnum::Finished,
@@ -93,6 +124,7 @@ trait TaskTestBedTrait
     }
 
     public function createCanceledTask(
+        string $accountId,
         string $userId,
         string $cancelReason,
         string $name = 'Task',
@@ -101,6 +133,7 @@ trait TaskTestBedTrait
         ?string $ownerId = null,
     ): TaskModel {
         return $this->createTask(
+            accountId: $accountId,
             ownerId: $ownerId ?? $userId,
             name: $name,
             status: TaskStatusEnum::Canceled,
@@ -112,8 +145,8 @@ trait TaskTestBedTrait
         );
     }
 
-    public function findTaskById(string $id): ?TaskModel
+    public function findTaskById(string $id, string $accountId): ?TaskModel
     {
-        return $this->tasks->findById($id);
+        return $this->tasks->findById($id, $accountId);
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Application\Service\Auth;
 
 use App\Application\Model\Auth\RefreshTokenModel;
-use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
@@ -18,13 +17,35 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'refresh@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $created = $this->bed->run(fn () => $service->create($user->id));
+        $created = $this->bed->run(fn () => $service->create($user->id, null));
         $this->assertStringStartsWith('rt_', $created->token);
+        $this->assertNull($created->accountId);
 
-        $rotated = $this->bed->run(fn () => $service->rotate($created->token));
+        $stored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($created->token));
+        self::assertNotNull($stored);
+
+        $rotated = $this->bed->run(fn () => $service->issueRotated($stored));
         $this->assertNotNull($rotated);
         $this->assertNotSame($created->token, $rotated->token);
         $this->assertSame($user->id, $rotated->userId);
+        $this->assertNull($rotated->accountId);
+    }
+
+    public function testPreservesAccountIdAcrossRotation(): void
+    {
+        $user = $this->bed->createUser(email: 'account-refresh@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
+        $service = $this->bed->get(RefreshTokenService::class);
+
+        $created = $this->bed->run(fn () => $service->create($user->id, $accountId));
+        $this->assertSame($accountId, $created->accountId);
+
+        $stored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($created->token));
+        self::assertNotNull($stored);
+
+        $rotated = $this->bed->run(fn () => $service->issueRotated($stored));
+        $this->assertNotNull($rotated);
+        $this->assertSame($accountId, $rotated->accountId);
     }
 
     public function testRotatedTokenCannotBeReusedAndRevokesFamily(): void
@@ -32,35 +53,43 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'reuse@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $created = $this->bed->run(fn () => $service->create($user->id));
-        $rotated = $this->bed->run(fn () => $service->rotate($created->token));
+        $created = $this->bed->run(fn () => $service->create($user->id, null));
+        $stored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($created->token));
+        self::assertNotNull($stored);
+
+        $rotated = $this->bed->run(fn () => $service->issueRotated($stored));
         $this->assertNotNull($rotated);
 
         $this->assertNull(
-            $this->bed->run(fn () => $service->rotate($created->token)),
+            $this->bed->run(fn () => $service->issueRotated($stored)),
             'Reused token must be rejected.',
         );
+
+        $rotatedStored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($rotated->token));
+        self::assertNotNull($rotatedStored);
         $this->assertNull(
-            $this->bed->run(fn () => $service->rotate($rotated->token)),
+            $this->bed->run(fn () => $service->issueRotated($rotatedStored)),
             'Family must be revoked after reuse.',
         );
     }
 
-    public function testExpiredTokenIsRejected(): void
+    public function testExpiredTokenIsNotActive(): void
     {
         $user = $this->bed->createUser(email: 'expired@example.com');
-        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
-        $service = $this->bed->get(RefreshTokenService::class);
+        $repository = $this->bed->refreshTokenRepository();
 
         $plainToken = 'rt_expired-token';
         $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
             userId: $user->id,
+            accountId: null,
             tokenHash: RefreshTokenService::hash($plainToken),
             familyId: UidUtils::generateString(),
             expiresAt: new DateTimeImmutable('-1 minute'),
         )));
 
-        $this->assertNull($this->bed->run(fn () => $service->rotate($plainToken)));
+        $stored = $repository->findByHash(RefreshTokenService::hash($plainToken));
+        self::assertNotNull($stored);
+        self::assertFalse($stored->isActive(new DateTimeImmutable()));
     }
 
     public function testRevokeInvalidatesFamily(): void
@@ -68,10 +97,13 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'logout@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $created = $this->bed->run(fn () => $service->create($user->id));
+        $created = $this->bed->run(fn () => $service->create($user->id, null));
         $this->bed->run(fn () => $service->revoke($created->token));
+        $this->bed->clear();
 
-        $this->assertNull($this->bed->run(fn () => $service->rotate($created->token)));
+        $stored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($created->token));
+        self::assertNotNull($stored);
+        self::assertTrue($stored->isRevoked());
     }
 
     public function testRevokeAllForUser(): void
@@ -79,12 +111,15 @@ final class RefreshTokenServiceTest extends DatabaseTestCase
         $user = $this->bed->createUser(email: 'password-change@example.com');
         $service = $this->bed->get(RefreshTokenService::class);
 
-        $first = $this->bed->run(fn () => $service->create($user->id));
-        $second = $this->bed->run(fn () => $service->create($user->id));
+        $first = $this->bed->run(fn () => $service->create($user->id, null));
+        $second = $this->bed->run(fn () => $service->create($user->id, null));
         $this->bed->run(fn () => $service->revokeAllForUser($user->id));
+        $this->bed->clear();
 
         foreach ([$first, $second] as $created) {
-            $this->assertNull($this->bed->run(fn () => $service->rotate($created->token)));
+            $stored = $this->bed->refreshTokenRepository()->findByHash(RefreshTokenService::hash($created->token));
+            self::assertNotNull($stored);
+            self::assertTrue($stored->isRevoked());
         }
     }
 }

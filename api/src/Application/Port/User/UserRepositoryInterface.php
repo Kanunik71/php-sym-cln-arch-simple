@@ -15,13 +15,14 @@ interface UserRepositoryInterface
 {
     public function save(UserModel $user): UserModel;
 
-    /**
-     * Updates an existing user row; never inserts. A missing row is an error
-     * (concurrent delete), so an update cannot resurrect a deleted user.
-     */
     public function update(UserModel $user): UserModel;
 
     public function findById(string $id): ?UserModel;
+
+    /**
+     * Finds an active user who is a member of an active account.
+     */
+    public function findByIdInAccount(string $id, string $accountId): ?UserModel;
 
     public function findByEmail(EmailVo $email): ?UserModel;
 
@@ -31,36 +32,18 @@ interface UserRepositoryInterface
     public function existsByEmail(EmailVo $email): bool;
 
     /**
-     * @param list<string> $ids
-     *
-     * @return list<UserModel>
-     */
-    public function listByIds(array $ids): array;
-
-    /**
      * @param list<UserFilterCriterionModel> $criteria
      */
     public function search(
+        string $accountId,
         array $criteria,
         PaginationModel $pagination,
         SortModel $sort,
     ): UserPaginatedModel;
 
-    /**
-     * Soft-deletes an active user row: the row stays until the background
-     * cleanup removes the user's aggregates and then the row itself.
-     */
     public function delete(UserModel $user): void;
 
-    /**
-     * Keyset batch of soft-deleted user ids, ordered by id ascending.
-     *
-     * @return list<string>
-     */
-    public function listDeletedIdsBatch(string $cursor, int $limit): array;
+    public function updateLastAccountId(string $userId, ?string $lastAccountId): void;
 
-    /**
-     * Hard-deletes a soft-deleted user row after its aggregates are cleaned.
-     */
-    public function deletePermanently(string $id): void;
+    public function clearLastAccountIdByAccountId(string $accountId): void;
 }

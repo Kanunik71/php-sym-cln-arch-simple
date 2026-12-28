@@ -23,6 +23,7 @@ final class RefreshTokenMapper
         return new RefreshTokenModel(
             id: UidUtils::toString($entity->getId()),
             userId: UidUtils::toString($entity->getUserId()),
+            accountId: $entity->getAccountId() !== null ? UidUtils::toString($entity->getAccountId()) : null,
             tokenHash: $entity->getTokenHash(),
             familyId: UidUtils::toString($entity->getFamilyId()),
             createdAt: $entity->getCreatedAt(),
@@ -46,6 +47,7 @@ final class RefreshTokenMapper
 
         $entity
             ->setUser($user)
+            ->setAccountId($token->accountId !== null ? Uuid::fromString($token->accountId) : null)
             ->setTokenHash($token->tokenHash)
             ->setFamilyId(Uuid::fromString($token->familyId))
             ->setCreatedAt($token->createdAt)

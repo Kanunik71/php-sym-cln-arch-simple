@@ -15,8 +15,8 @@ final readonly class TaskListQueryUseCase
     ) {
     }
 
-    public function execute(string $userId, PaginationModel $pagination): TaskPageModel
+    public function execute(string $accountId, string $userId, PaginationModel $pagination): TaskPageModel
     {
-        return $this->taskRepository->listViewPageByUserId($userId, $pagination);
+        return $this->taskRepository->listViewPageByUserId($accountId, $userId, $pagination);
     }
 }

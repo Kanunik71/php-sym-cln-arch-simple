@@ -11,6 +11,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -32,14 +33,20 @@ final class RecalculateTaskGroupsConsole extends Command
 
     protected function configure(): void
     {
-        $this->addArgument('id', InputArgument::REQUIRED, 'Task group UUID');
+        $this
+            ->addArgument('id', InputArgument::REQUIRED, 'Task group UUID')
+            ->addOption('account-id', null, InputOption::VALUE_REQUIRED, 'Account UUID');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $taskGroupId = InputAssertUtils::requiredString($input->getArgument('id'), 'id');
+        $accountId = InputAssertUtils::requiredUuid($input->getOption('account-id'), 'account-id');
 
-        $recalculated = $this->recalculateTaskGroups->execute(taskGroupId: $taskGroupId);
+        $recalculated = $this->recalculateTaskGroups->execute(
+            taskGroupId: $taskGroupId,
+            accountId: $accountId,
+        );
 
         if (!$recalculated) {
             $output->writeln('Task group not found.');

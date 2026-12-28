@@ -22,7 +22,12 @@ final class TaskGroupRecalculationStatusTest extends TestCase
 
     public function testRecalculatedReturnsNullWhenUnchanged(): void
     {
-        $group = TaskGroupModel::create('Sprint', UidUtils::generateString(), TaskGroupStatusEnum::InProgress);
+        $group = TaskGroupModel::create(
+            UidUtils::generateString(),
+            'Sprint',
+            UidUtils::generateString(),
+            TaskGroupStatusEnum::InProgress,
+        );
 
         $this->assertNull($this->recalculated($group, 1, true));
 
@@ -34,7 +39,12 @@ final class TaskGroupRecalculationStatusTest extends TestCase
 
     public function testRecalculatedToInitialWhenEmpty(): void
     {
-        $group = TaskGroupModel::create('Sprint', UidUtils::generateString(), TaskGroupStatusEnum::InProgress);
+        $group = TaskGroupModel::create(
+            UidUtils::generateString(),
+            'Sprint',
+            UidUtils::generateString(),
+            TaskGroupStatusEnum::InProgress,
+        );
         $updated = $this->recalculated($group, 0, false);
 
         $this->assertNotNull($updated);

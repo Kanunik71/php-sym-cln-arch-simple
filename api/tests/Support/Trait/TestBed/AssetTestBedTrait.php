@@ -32,6 +32,7 @@ trait AssetTestBedTrait
      * @param list<string> $imageFileIds
      */
     public function createAsset(
+        string $accountId,
         string $ownerId,
         string $name = 'Asset',
         array $taskIds = [],
@@ -42,10 +43,11 @@ trait AssetTestBedTrait
         array $imageFileIds = [],
     ): AssetModel {
         $now = $createdAt ?? new DateTimeImmutable();
-        $saved = $this->run(function () use ($id, $name, $price, $type, $ownerId, $now, $imageFileIds): AssetModel {
+        $saved = $this->run(function () use ($accountId, $id, $name, $price, $type, $ownerId, $now, $imageFileIds): AssetModel {
             $saved = $this->assets->save(
                 new AssetModel(
                     id: $id ?? UidUtils::generateString(),
+                    accountId: $accountId,
                     name: $name,
                     price: new MoneyVo($price),
                     type: $type,
@@ -72,6 +74,7 @@ trait AssetTestBedTrait
     }
 
     public function createAssetForTask(
+        string $accountId,
         string $taskId,
         string $ownerId,
         string $name = 'Asset',
@@ -79,6 +82,7 @@ trait AssetTestBedTrait
         AssetTypeEnum $type = AssetTypeEnum::Physical,
     ): AssetModel {
         return $this->createAsset(
+            accountId: $accountId,
             ownerId: $ownerId,
             name: $name,
             taskIds: [$taskId],
@@ -93,11 +97,12 @@ trait AssetTestBedTrait
             $this->assetTaskLink()->attach($asset->id, $taskId);
         });
 
-        return $this->assets->findById($asset->id) ?? throw new LogicException(sprintf('Asset "%s" not found.', $asset->id));
+        return $this->assets->findById($asset->id, $asset->accountId)
+            ?? throw new LogicException(sprintf('Asset "%s" not found.', $asset->id));
     }
 
-    public function findAssetById(string $id): ?AssetModel
+    public function findAssetById(string $id, string $accountId): ?AssetModel
     {
-        return $this->assets->findById($id);
+        return $this->assets->findById($id, $accountId);
     }
 }

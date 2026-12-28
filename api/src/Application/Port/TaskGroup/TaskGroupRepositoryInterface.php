@@ -8,59 +8,49 @@ use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 
-/**
- * TaskGroup aggregate persistence.
- *
- * Task links are a separate association — see TaskGroupTaskLinkInterface.
- */
 interface TaskGroupRepositoryInterface
 {
     public function save(TaskGroupModel $taskGroup): TaskGroupModel;
 
-    public function findById(string $id): ?TaskGroupModel;
+    public function findById(string $id, string $accountId): ?TaskGroupModel;
 
     /**
-     * Batch of rows before the given cursor, ordered by id descending — for full-table scans.
-     *
-     * The cursor is the id of the first row of the previous batch; the first
-     * call passes the highest possible id. Keyset pagination keeps a full
-     * traversal linear: each batch continues where the previous one stopped,
-     * without re-reading and discarding the skipped rows the way OFFSET does.
+     * Batch of rows before the given cursor, ordered by id descending - for full-table scans.
      *
      * @return list<TaskGroupModel>
      */
-    public function listBatchBefore(string $beforeId, int $limit): array;
+    public function listBatchBefore(string $beforeId, string $accountId, int $limit): array;
 
     /** @return list<TaskGroupModel> */
-    public function listByTaskId(string $taskId): array;
+    public function listByTaskId(string $taskId, string $accountId): array;
 
     /**
      * @param list<string> $taskGroupIds
      *
      * @return array<string, TaskStatusCountsModel>
      */
-    public function listTaskStatusCountsByIds(array $taskGroupIds): array;
+    public function listTaskStatusCountsByIds(array $taskGroupIds, string $accountId): array;
 
     /**
      * @param list<string> $ids
      *
      * @return list<TaskGroupModel>
      */
-    public function listByIds(array $ids): array;
+    public function listByIds(array $ids, string $accountId): array;
 
     /**
      * @param list<string> $taskGroupIds
      *
      * @return array<string, TaskGroupMembershipFactsModel>
      */
-    public function listMembershipFactsByIds(array $taskGroupIds): array;
+    public function listMembershipFactsByIds(array $taskGroupIds, string $accountId): array;
 
     public function delete(TaskGroupModel $taskGroup): void;
 
     /**
-     * Keyset batch of task groups owned by the user, ordered by id ascending.
+     * @param list<string> $taskGroupIds
      *
-     * @return list<TaskGroupModel>
+     * @return array<string, string> group id => account id
      */
-    public function listByOwnerIdBatch(string $ownerId, string $cursor, int $limit): array;
+    public function listAccountIdsByGroupIds(array $taskGroupIds): array;
 }

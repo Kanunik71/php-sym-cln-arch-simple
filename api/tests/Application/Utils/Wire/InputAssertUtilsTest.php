@@ -68,6 +68,14 @@ final class InputAssertUtilsTest extends TestCase
         InputAssertUtils::optionalUuid('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'parentId');
     }
 
+    public function testOptionalUuidCanonicalizesCase(): void
+    {
+        $this->assertSame(
+            '00000000-0000-7000-8000-00000000000a',
+            InputAssertUtils::optionalUuid('00000000-0000-7000-8000-00000000000A', 'parentId'),
+        );
+    }
+
     public function testOptionalFloatCastsNumericValue(): void
     {
         $this->assertNull(InputAssertUtils::optionalFloat(null, 'price'));

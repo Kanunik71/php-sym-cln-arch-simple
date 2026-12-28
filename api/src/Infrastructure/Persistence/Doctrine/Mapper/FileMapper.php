@@ -20,8 +20,11 @@ final readonly class FileMapper
 
     public function toModel(FileEntity $entity): FileModel
     {
+        $accountId = $entity->getAccountId();
+
         return new FileModel(
             id: UidUtils::toString($entity->getId()),
+            accountId: $accountId !== null ? UidUtils::toString($accountId) : null,
             ownerId: UidUtils::toString($entity->getOwnerId()),
             originalName: $entity->getOriginalName(),
             mimeType: $entity->getMimeType(),
@@ -69,6 +72,7 @@ final readonly class FileMapper
         $entity->setId(Uuid::fromString($file->id));
 
         $entity
+            ->setAccountId($file->accountId !== null ? Uuid::fromString($file->accountId) : null)
             ->setOwner($this->entityReference->getReference(UserEntity::class, Uuid::fromString($file->ownerId)))
             ->setOriginalName($file->originalName)
             ->setMimeType($file->mimeType)

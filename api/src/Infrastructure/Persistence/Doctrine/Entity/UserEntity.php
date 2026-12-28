@@ -18,6 +18,8 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
+#[ORM\Index(name: 'IDX_USERS_DELETED_AT', columns: [self::COLUMN_DELETED_AT])]
+#[ORM\Index(name: 'IDX_USERS_LAST_ACCOUNT_ID', columns: [self::COLUMN_LAST_ACCOUNT_ID], options: ['where' => '('.self::COLUMN_LAST_ACCOUNT_ID.' IS NOT NULL)'])]
 class UserEntity implements SoftDeletableInterface
 {
     use SoftDeletableTrait;
@@ -35,11 +37,13 @@ class UserEntity implements SoftDeletableInterface
     public const FIELD_UPDATED_AT = 'updatedAt';
     public const FIELD_AVATAR_FILE = 'avatarFile';
     public const FIELD_AVATAR_FILE_ID = 'avatarFileId';
+    public const FIELD_LAST_ACCOUNT_ID = 'lastAccountId';
     public const FIELD_TASK_USERS = 'taskUsers';
     public const FIELD_DELETED_AT = 'deletedAt';
 
     public const COLUMN_ID = 'id';
     public const COLUMN_AVATAR_FILE_ID = 'avatar_file_id';
+    public const COLUMN_LAST_ACCOUNT_ID = 'last_account_id';
     public const COLUMN_DELETED_AT = 'deleted_at';
 
     #[ORM\Id]
@@ -77,6 +81,9 @@ class UserEntity implements SoftDeletableInterface
     /** Read-only mirror of avatar_file_id — hydrates without joining files. */
     #[ORM\Column(name: self::COLUMN_AVATAR_FILE_ID, type: 'uuid', nullable: true, insertable: false, updatable: false)]
     private ?Uuid $avatarFileId = null;
+
+    #[ORM\Column(name: self::COLUMN_LAST_ACCOUNT_ID, type: 'uuid', nullable: true)]
+    private ?Uuid $lastAccountId = null;
 
     /** @var Collection<int, TaskUserEntity> */
     #[ORM\OneToMany(mappedBy: 'user', targetEntity: TaskUserEntity::class)]
@@ -215,6 +222,18 @@ class UserEntity implements SoftDeletableInterface
     public function getAvatarFileId(): ?Uuid
     {
         return $this->avatarFileId;
+    }
+
+    public function getLastAccountId(): ?Uuid
+    {
+        return $this->lastAccountId;
+    }
+
+    public function setLastAccountId(?Uuid $lastAccountId): self
+    {
+        $this->lastAccountId = $lastAccountId;
+
+        return $this;
     }
 
     /** @return Collection<int, TaskUserEntity> */

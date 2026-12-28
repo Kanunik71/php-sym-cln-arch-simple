@@ -8,6 +8,7 @@ use App\Application\Model\TaskGroup\TaskGroupModel;
 
 /**
  * Pessimistic row locks on the task_groups table inside the current transaction.
+ * Locks and returned models are scoped to the given account and active rows.
  *
  * Only UseCase may depend on this port: Services receive already locked models.
  */
@@ -22,7 +23,7 @@ interface TaskGroupLockInterface
      *
      * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function lockForUpdateByIds(array $ids): array;
+    public function lockForUpdateByIds(array $ids, string $accountId): array;
 
     /**
      * Pessimistic key-share row lock FOR KEY SHARE inside the current
@@ -34,5 +35,5 @@ interface TaskGroupLockInterface
      *
      * @return array<string, TaskGroupModel> map keyed by task group id
      */
-    public function lockForKeyShareByIds(array $ids): array;
+    public function lockForKeyShareByIds(array $ids, string $accountId): array;
 }

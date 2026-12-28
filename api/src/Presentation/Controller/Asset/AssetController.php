@@ -21,6 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/assets', name: 'assets_')]
 #[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_ACCOUNT')]
 final class AssetController extends BaseController
 {
     public function __construct(
@@ -37,6 +38,7 @@ final class AssetController extends BaseController
     {
         $page = $this->listAssets->execute(
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
             pagination: $this->parse(fn () => PaginationModel::fromArray($request->query->all())),
         );
 
@@ -49,6 +51,7 @@ final class AssetController extends BaseController
         $asset = $this->createAsset->execute(
             $this->parse(fn () => AssetCreateModel::fromArray($this->requestPayload($request))),
             userId: $this->getCurrentUserId(),
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($asset, Response::HTTP_CREATED);
@@ -60,6 +63,7 @@ final class AssetController extends BaseController
         $asset = $this->getAsset->execute(
             userId: $this->getCurrentUserId(),
             assetId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($asset);
@@ -72,6 +76,7 @@ final class AssetController extends BaseController
             $this->parse(fn () => AssetUpdateModel::fromArray($this->requestPayload($request))),
             userId: $this->getCurrentUserId(),
             assetId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return $this->json($asset);
@@ -83,6 +88,7 @@ final class AssetController extends BaseController
         $this->deleteAsset->execute(
             userId: $this->getCurrentUserId(),
             assetId: $id,
+            accountId: $this->getCurrentAccountId(),
         );
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);

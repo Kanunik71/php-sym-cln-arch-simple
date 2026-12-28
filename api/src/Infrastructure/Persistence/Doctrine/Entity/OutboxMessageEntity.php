@@ -12,9 +12,9 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: self::TABLE)]
-#[ORM\Index(name: 'IDX_OUTBOX_PENDING', columns: [self::COLUMN_AVAILABLE_AT, self::COLUMN_CREATED_AT, self::COLUMN_ID])]
-#[ORM\Index(name: 'IDX_OUTBOX_PROCESSED', columns: [self::COLUMN_PROCESSED_AT])]
-#[ORM\Index(name: 'IDX_OUTBOX_FAILED', columns: [self::COLUMN_FAILED_AT])]
+#[ORM\Index(name: 'IDX_OUTBOX_PENDING', columns: [self::COLUMN_AVAILABLE_AT, self::COLUMN_CREATED_AT, self::COLUMN_ID], options: ['where' => '(('.self::COLUMN_PROCESSED_AT.' IS NULL) AND ('.self::COLUMN_FAILED_AT.' IS NULL))'])]
+#[ORM\Index(name: 'IDX_OUTBOX_PROCESSED', columns: [self::COLUMN_PROCESSED_AT], options: ['where' => '('.self::COLUMN_PROCESSED_AT.' IS NOT NULL)'])]
+#[ORM\Index(name: 'IDX_OUTBOX_FAILED', columns: [self::COLUMN_FAILED_AT], options: ['where' => '('.self::COLUMN_FAILED_AT.' IS NOT NULL)'])]
 class OutboxMessageEntity
 {
     public const TABLE = 'outbox_messages';

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
+use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Exception\User\UserAlreadyExistsException;
 use App\Application\Exception\ValidationException;
 use App\Application\Mapper\User\UserRegisterModelMapper;
+use App\Application\Model\Account\AccountMemberModel;
+use App\Application\Model\Account\AccountModel;
 use App\Application\Model\User\Action\UserRegisterModel;
 use App\Application\Model\User\Read\UserRegisterSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\RegisterUserPolicy;
+use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
@@ -24,6 +28,7 @@ final readonly class UserRegisterUseCase
         private RegisterUserPolicy $registerUserPolicy,
         private PasswordPolicy $passwordPolicy,
         private UserRepositoryInterface $userRepository,
+        private AccountRepositoryInterface $accountRepository,
         private PasswordHasherInterface $passwordHasher,
         private UserLifecycleService $userLifecycleService,
         private NotificationPreferenceLifecycleService $notificationPreferenceLifecycleService,
@@ -51,11 +56,28 @@ final readonly class UserRegisterUseCase
             phone: $model->phone,
         );
 
+        $account = $model->accountName !== null
+            ? AccountModel::create($model->accountName->toString(), $user->id)
+            : null;
+        $user = $user->withLastAccountId($account?->id);
+
         $savedUser = $this->transactionManager->run(
-            function () use ($user): UserModel {
+            function () use ($user, $account): UserModel {
                 $saved = $this->userRepository->save($user);
-                $this->userLifecycleService->afterUserPersisted($saved, created: true);
-                $this->notificationPreferenceLifecycleService->createDefaults($saved->getId());
+
+                if ($account !== null) {
+                    $savedAccount = $this->accountRepository->save($account);
+                    $this->accountRepository->addMember(
+                        AccountMemberModel::create($savedAccount->id, $saved->id, AccountRoleEnum::Owner),
+                    );
+                    $this->notificationPreferenceLifecycleService->createDefaults($saved->id, $savedAccount->id);
+                }
+
+                $this->userLifecycleService->afterUserPersisted(
+                    $saved,
+                    created: true,
+                    accountId: $account?->id,
+                );
 
                 return $saved;
             },

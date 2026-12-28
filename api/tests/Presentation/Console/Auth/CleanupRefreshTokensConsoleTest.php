@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Presentation\Console\Auth;
 
 use App\Application\Model\Auth\RefreshTokenModel;
-use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\UseCase\User\Action\UserRefreshTokenCleanupUseCase;
 use App\Presentation\Console\Auth\CleanupRefreshTokensConsole;
@@ -22,9 +21,10 @@ final class CleanupRefreshTokensConsoleTest extends DatabaseTestCase
     public function testLogsSummaryOnlyWhenTokensWereDeleted(): void
     {
         $user = $this->bed->createUser(email: 'refresh-cleanup-console@example.com');
-        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
+        $repository = $this->bed->refreshTokenRepository();
         $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
             userId: $user->getId(),
+            accountId: null,
             tokenHash: RefreshTokenService::hash('rt_'.UidUtils::generateString()),
             familyId: UidUtils::generateString(),
             expiresAt: new DateTimeImmutable('-8 days'),

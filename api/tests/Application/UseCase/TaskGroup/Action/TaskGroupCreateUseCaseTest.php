@@ -23,8 +23,9 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
     public function testCreatesTaskGroupWithTaskIds(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $otherTask = $this->bed->createTask(ownerId: $user->getId(), name: 'Other feature');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $otherTask = $this->bed->createTask($accountId, $user->getId(), 'Other feature');
         $create = new TaskGroupCreateModel(
             name: 'Release 1.0',
             taskIds: [$task->getId(), $otherTask->getId()],
@@ -35,6 +36,7 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
         $result = $createTaskGroup->execute(
             $create,
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($create->name, $result->name);
@@ -50,13 +52,15 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
 
         $this->assertDispatched(
             TaskGroupRecalculationByGroupIdsRequestedEvent::class,
-            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->taskGroupIds === [$result->id],
+            predicate: fn (TaskGroupRecalculationByGroupIdsRequestedEvent $event): bool => $event->accountId === $accountId
+                && $event->taskGroupIds === [$result->id],
         );
     }
 
     public function testCreatesEmptyTaskGroupWithoutRecalculation(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $create = new TaskGroupCreateModel(name: 'Empty group');
 
         $createTaskGroup = $this->bed->get(TaskGroupCreateUseCase::class);
@@ -64,6 +68,7 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
         $result = $createTaskGroup->execute(
             $create,
             userId: $user->getId(),
+            accountId: $accountId,
         );
 
         $this->assertSame($create->name, $result->name);
@@ -76,23 +81,47 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
     public function testThrowsWhenTaskUnknown(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
 
         $this->expectException(TaskNotFoundException::class);
 
         $this->bed->get(TaskGroupCreateUseCase::class)->execute(
             new TaskGroupCreateModel(name: 'Release 1.0', taskIds: [UidUtils::nil()]),
             userId: $user->getId(),
+            accountId: $accountId,
         );
+    }
+
+    public function testThrowsWhenTaskIsFromAnotherAccount(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $foreignTask = $this->bed->createTask($otherAccountId, $user->getId(), 'Foreign task');
+
+        try {
+            $this->bed->get(TaskGroupCreateUseCase::class)->execute(
+                new TaskGroupCreateModel(name: 'Release 1.0', taskIds: [$foreignTask->getId()]),
+                userId: $user->getId(),
+                accountId: $accountId,
+            );
+            self::fail('Task from another account must be rejected.');
+        } catch (TaskNotFoundException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
+        }
     }
 
     public function testThrowsWhenTaskIsNotAccessible(): void
     {
         $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
         $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
         // a task with participants — otherwise it is open to everyone
         $task = $this->bed->createTask(
-            ownerId: $owner->getId(),
-            name: 'Foreign task',
+            $accountId,
+            $owner->getId(),
+            'Foreign task',
             users: [TaskUserModel::create($owner->getId(), TaskUserStatusEnum::Active)],
         );
 
@@ -100,6 +129,7 @@ final class TaskGroupCreateUseCaseTest extends DatabaseTestCase
             $this->bed->get(TaskGroupCreateUseCase::class)->execute(
                 new TaskGroupCreateModel(name: 'Release 1.0', taskIds: [$task->getId()]),
                 userId: $otherUser->getId(),
+                accountId: $accountId,
             );
             self::fail('Foreign task in payload must be rejected.');
         } catch (UnauthorizedTaskAccessException $exception) {

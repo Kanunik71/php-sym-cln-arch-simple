@@ -26,18 +26,21 @@ final readonly class TaskGroupRecalculationUseCase
     /**
      * @param callable(): void|null $onBatch called before each batch so the caller can extend the lock
      */
-    public function recalculateByTaskId(string $taskId, ?callable $onBatch = null): void
-    {
-        $taskGroups = $this->taskGroupRepository->listByTaskId($taskId);
+    public function recalculateByTaskId(
+        string $taskId,
+        string $accountId,
+        ?callable $onBatch = null,
+    ): void {
+        $taskGroups = $this->taskGroupRepository->listByTaskId($taskId, $accountId);
 
         BatchUtils::each(
             $taskGroups,
-            function (array $chunk) use ($onBatch): void {
+            function (array $chunk) use ($onBatch, $accountId): void {
                 if ($onBatch !== null) {
                     $onBatch();
                 }
 
-                $this->recalculateGroups($chunk);
+                $this->recalculateGroups($chunk, $accountId);
             },
             $this->batchSize,
         );
@@ -47,16 +50,22 @@ final readonly class TaskGroupRecalculationUseCase
      * @param list<string>          $taskGroupIds
      * @param callable(): void|null $onBatch      called before each batch so the caller can extend the lock
      */
-    public function recalculateByGroupIds(array $taskGroupIds, ?callable $onBatch = null): void
-    {
+    public function recalculateByGroupIds(
+        array $taskGroupIds,
+        string $accountId,
+        ?callable $onBatch = null,
+    ): void {
         BatchUtils::each(
             $taskGroupIds,
-            function (array $chunk) use ($onBatch): void {
+            function (array $chunk) use ($onBatch, $accountId): void {
                 if ($onBatch !== null) {
                     $onBatch();
                 }
 
-                $this->recalculateGroups($this->taskGroupRepository->listByIds($chunk));
+                $this->recalculateGroups(
+                    $this->taskGroupRepository->listByIds($chunk, $accountId),
+                    $accountId,
+                );
             },
             $this->batchSize,
         );
@@ -65,14 +74,17 @@ final readonly class TaskGroupRecalculationUseCase
     /**
      * @param list<TaskGroupModel> $taskGroups
      */
-    private function recalculateGroups(array $taskGroups): void
+    private function recalculateGroups(array $taskGroups, string $accountId): void
     {
         if ($taskGroups === []) {
+            $this->summaryCache->invalidate($accountId);
+
             return;
         }
 
         $factsByGroupId = $this->taskGroupRepository->listMembershipFactsByIds(
             CollectionUtils::ids($taskGroups),
+            $accountId,
         );
 
         $this->transactionManager->run(
@@ -94,7 +106,7 @@ final readonly class TaskGroupRecalculationUseCase
         // Task status counters of the summary are derived from the tasks
         // themselves, so the cached summary is dropped for every processed
         // group — not only for the ones whose status has changed.
-        $this->summaryCache->invalidate();
+        $this->summaryCache->invalidate($accountId);
     }
 
     /**

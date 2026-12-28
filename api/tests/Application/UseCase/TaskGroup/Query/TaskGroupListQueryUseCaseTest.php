@@ -15,14 +15,16 @@ final class TaskGroupListQueryUseCaseTest extends DatabaseTestCase
     public function testReturnsMappedTaskGroups(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Build feature');
-        $group = $this->bed->createTaskGroupForTask($task->getId(), $user->getId(), 'Release 1.0');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $group = $this->bed->createTaskGroupForTask($accountId, $task->getId(), $user->getId(), 'Release 1.0');
 
         $listTaskGroups = $this->bed->get(TaskGroupListQueryUseCase::class);
 
         $groups = $listTaskGroups->execute(
             userId: $user->getId(),
             taskId: $task->getId(),
+            accountId: $accountId,
         );
 
         $this->assertCount(1, $groups);

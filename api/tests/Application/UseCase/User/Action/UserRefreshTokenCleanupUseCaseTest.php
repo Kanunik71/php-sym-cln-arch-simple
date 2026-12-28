@@ -21,7 +21,7 @@ final class UserRefreshTokenCleanupUseCaseTest extends DatabaseTestCase
     public function testDeletesOnlyExpiredAndRevokedBeyondRetention(): void
     {
         $user = $this->bed->createUser(email: 'cleanup@example.com');
-        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
+        $repository = $this->bed->refreshTokenRepository();
 
         $expiredOld = $this->seedToken($repository, $user->getId(), new DateTimeImmutable('-8 days'));
         $expiredRecent = $this->seedToken($repository, $user->getId(), new DateTimeImmutable('-1 day'));
@@ -46,7 +46,7 @@ final class UserRefreshTokenCleanupUseCaseTest extends DatabaseTestCase
     public function testDeletesInBatchesByConfiguredBatchSize(): void
     {
         $user = $this->bed->createUser(email: 'batch@example.com');
-        $repository = $this->bed->get(RefreshTokenRepositoryInterface::class);
+        $repository = $this->bed->refreshTokenRepository();
 
         $tokens = [
             $this->seedToken($repository, $user->getId(), new DateTimeImmutable('-8 days')),
@@ -77,6 +77,7 @@ final class UserRefreshTokenCleanupUseCaseTest extends DatabaseTestCase
     ): RefreshTokenModel {
         return $this->bed->run(fn () => $repository->save(RefreshTokenModel::create(
             userId: $userId,
+            accountId: null,
             tokenHash: RefreshTokenService::hash('rt_'.UidUtils::generateString()),
             familyId: UidUtils::generateString(),
             expiresAt: $expiresAt,

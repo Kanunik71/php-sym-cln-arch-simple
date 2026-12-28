@@ -18,11 +18,13 @@ final class TaskListQueryUseCaseTest extends DatabaseTestCase
     public function testReturnsMappedTasks(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createTask(ownerId: $user->getId(), name: 'Learn Symfony');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Learn Symfony');
 
         $listTasks = $this->bed->get(TaskListQueryUseCase::class);
 
         $page = $listTasks->execute(
+            accountId: $accountId,
             userId: $user->getId(),
             pagination: new PaginationModel(page: 1, perPage: 20),
         );
@@ -38,24 +40,29 @@ final class TaskListQueryUseCaseTest extends DatabaseTestCase
     public function testPaginatesByCreatedAtThenId(): void
     {
         $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
         $older = $this->bed->createTask(
-            ownerId: $user->getId(),
-            name: 'Older',
+            $accountId,
+            $user->getId(),
+            'Older',
             createdAt: new DateTimeImmutable('2026-01-01 00:00:00'),
         );
         $newer = $this->bed->createTask(
-            ownerId: $user->getId(),
-            name: 'Newer',
+            $accountId,
+            $user->getId(),
+            'Newer',
             createdAt: new DateTimeImmutable('2026-02-01 00:00:00'),
         );
 
         $listTasks = $this->bed->get(TaskListQueryUseCase::class);
 
         $first = $listTasks->execute(
+            accountId: $accountId,
             userId: $user->getId(),
             pagination: new PaginationModel(page: 1, perPage: 1),
         );
         $second = $listTasks->execute(
+            accountId: $accountId,
             userId: $user->getId(),
             pagination: new PaginationModel(page: 2, perPage: 1),
         );
@@ -68,9 +75,11 @@ final class TaskListQueryUseCaseTest extends DatabaseTestCase
     public function testIncludesFinishedTasks(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $task = $this->bed->createFinishedTask($user->getId(), 'Done');
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createFinishedTask($accountId, $user->getId(), 'Done');
 
         $page = $this->bed->get(TaskListQueryUseCase::class)->execute(
+            accountId: $accountId,
             userId: $user->getId(),
             pagination: new PaginationModel(page: 1, perPage: 20),
         );
@@ -78,5 +87,40 @@ final class TaskListQueryUseCaseTest extends DatabaseTestCase
         $this->assertSame(1, $page->total);
         $this->assertSame($task->getId(), $page->items[0]->id);
         $this->assertSame(TaskStatusEnum::Finished, $page->items[0]->status);
+    }
+
+    public function testExcludesTasksOfAnotherAccount(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
+        $this->bed->createTask($accountId, $user->getId(), 'Own task');
+        $this->bed->createTask($otherAccountId, $user->getId(), 'Foreign task');
+
+        $page = $this->bed->get(TaskListQueryUseCase::class)->execute(
+            accountId: $accountId,
+            userId: $user->getId(),
+            pagination: new PaginationModel(page: 1, perPage: 20),
+        );
+
+        $this->assertSame(1, $page->total);
+        $this->assertSame('Own task', $page->items[0]->name);
+    }
+
+    public function testExcludesSoftDeletedTasks(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Deleted task');
+        $this->bed->run(fn () => $this->bed->taskRepository()->delete($task));
+
+        $page = $this->bed->get(TaskListQueryUseCase::class)->execute(
+            accountId: $accountId,
+            userId: $user->getId(),
+            pagination: new PaginationModel(page: 1, perPage: 20),
+        );
+
+        $this->assertSame(0, $page->total);
+        $this->assertSame([], $page->items);
     }
 }

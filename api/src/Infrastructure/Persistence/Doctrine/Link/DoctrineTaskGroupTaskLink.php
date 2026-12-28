@@ -145,8 +145,16 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
                 WITH batch AS (
                     SELECT tgt.{group_id}, tgt.{task_id}
                     FROM {task_group_task} tgt
-                    WHERE NOT EXISTS (SELECT 1 FROM {task_groups} g WHERE g.{group_pk} = tgt.{group_id})
-                       OR NOT EXISTS (SELECT 1 FROM {tasks} t WHERE t.{task_pk} = tgt.{task_id})
+                    WHERE NOT EXISTS (
+                              SELECT 1 FROM {task_groups} g
+                              WHERE g.{group_pk} = tgt.{group_id}
+                                AND g.{deleted_at} IS NULL
+                          )
+                       OR NOT EXISTS (
+                              SELECT 1 FROM {tasks} t
+                              WHERE t.{task_pk} = tgt.{task_id}
+                                AND t.{deleted_at} IS NULL
+                          )
                     ORDER BY tgt.{group_id}, tgt.{task_id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -163,6 +171,7 @@ final readonly class DoctrineTaskGroupTaskLink implements TaskGroupTaskLinkInter
                 '{task_id}' => TaskGroupEntity::JOIN_COLUMN_TASK_ID,
                 '{task_groups}' => TaskGroupEntity::TABLE,
                 '{group_pk}' => TaskGroupEntity::COLUMN_ID,
+                '{deleted_at}' => TaskGroupEntity::COLUMN_DELETED_AT,
                 '{tasks}' => TaskEntity::TABLE,
                 '{task_pk}' => TaskEntity::COLUMN_ID,
             ],
