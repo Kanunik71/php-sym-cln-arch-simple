@@ -62,7 +62,10 @@ final readonly class DoctrineUserAvatarLink implements UserAvatarLinkInterface
                     SELECT u.{id}
                     FROM {table} u
                     WHERE u.{avatar_file_id} IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM {files} f WHERE f.{file_id} = u.{avatar_file_id})
+                      AND NOT EXISTS (
+                          SELECT 1 FROM {files} f
+                          WHERE f.{file_id} = u.{avatar_file_id} AND f.{file_deleted_at} IS NULL
+                      )
                     ORDER BY u.{id}
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED
@@ -79,6 +82,7 @@ final readonly class DoctrineUserAvatarLink implements UserAvatarLinkInterface
                 '{avatar_file_id}' => UserEntity::COLUMN_AVATAR_FILE_ID,
                 '{files}' => FileEntity::TABLE,
                 '{file_id}' => FileEntity::COLUMN_ID,
+                '{file_deleted_at}' => FileEntity::COLUMN_DELETED_AT,
             ],
         );
 

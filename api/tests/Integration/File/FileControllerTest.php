@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration\File;
 
 use App\Application\Enum\Account\AccountRoleEnum;
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\ErrorCodeEnum;
@@ -74,14 +73,13 @@ final class FileControllerTest extends AuthenticatedWebTestCase
 
         $file = $this->decodeModel($this->client, FileViewModel::class);
         self::assertSame($ticket->uploadId, $file->id);
-        self::assertSame(FileStatusEnum::Temporary, $file->status);
         self::assertSame('photo.jpg', $file->originalName);
         self::assertSame('image/jpeg', $file->mimeType);
         self::assertSame(strlen($bytes), $file->sizeBytes);
 
         $persisted = $this->bed->findFileById($ticket->uploadId);
         self::assertNotNull($persisted);
-        self::assertSame($accountId, $persisted->accountId);
+        self::assertSame($this->demoUser->getId(), $persisted->ownerId);
 
         $storage = $this->bed->get(FileStorageInterface::class);
         self::assertFalse($storage->exists($ticket->key));
@@ -290,7 +288,7 @@ final class FileControllerTest extends AuthenticatedWebTestCase
     public function testDownloadOfFileFromSoftDeletedAccountRemainsAvailableUntilRetention(): void
     {
         $accountId = $this->authenticateWithAccount();
-        $file = $this->bed->uploadTmpImage($accountId, $this->demoUser->getId());
+        $file = $this->bed->createCompletedUploadCandidate($accountId, $this->demoUser->getId());
         $signedUrl = $this->signedDownloadPath($file->id);
 
         $this->client->request(
@@ -428,14 +426,5 @@ final class FileControllerTest extends AuthenticatedWebTestCase
         $url = $this->bed->get(FileDownloadUrlProviderInterface::class)->buildDownloadUrl($fileId);
 
         return $this->relativePath($url);
-    }
-
-    private function relativePath(string $url): string
-    {
-        $parts = parse_url($url);
-        self::assertIsArray($parts);
-        self::assertIsString($parts['path'] ?? null);
-
-        return $parts['path'].(isset($parts['query']) ? '?'.$parts['query'] : '');
     }
 }

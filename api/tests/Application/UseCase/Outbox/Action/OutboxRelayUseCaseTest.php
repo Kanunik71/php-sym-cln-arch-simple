@@ -6,7 +6,6 @@ namespace App\Tests\Application\UseCase\Outbox\Action;
 
 use App\Application\Enum\Account\AccountRoleEnum;
 use App\Application\Enum\Asset\AssetTypeEnum;
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Enum\Outbox\OutboxTypeEnum;
 use App\Application\Event\File\StoragePurgeEvent;
 use App\Application\Event\User\UserUpdatedEvent;
@@ -502,7 +501,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         self::assertGreaterThan(60, max($delays), 'Jitter must sometimes add delay above the base value.');
     }
 
-    public function testPromoteKeepsImmutableStorageKeyWithoutOutboxIntent(): void
+    public function testAssetCreateKeepsImmutableStorageKeyWithoutOutboxIntent(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->createAccountFor($user->getId());
@@ -526,10 +525,9 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
         self::assertSame(0, $this->bed->outboxRowsCount());
 
         $this->bed->clear();
-        $promoted = $this->bed->findFileById($file->id);
-        self::assertNotNull($promoted);
-        self::assertSame(FileStatusEnum::Permanent, $promoted->status);
-        self::assertSame($storageKey, $promoted->storageKey);
+        $stored = $this->bed->findFileById($file->id);
+        self::assertNotNull($stored);
+        self::assertSame($storageKey, $stored->storageKey);
     }
 
     public function testStoragePurgeIsDeliveredByRelay(): void
@@ -596,12 +594,11 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
     private function createScopedFile(string $accountId, string $ownerId): FileModel
     {
         return $this->bed->run(fn (): FileModel => $this->bed->fileRepository()->save(
-            FileModel::createTemporary(
+            FileModel::create(
                 ownerId: $ownerId,
                 originalName: 'file.jpg',
                 mimeType: 'image/jpeg',
                 sizeBytes: 1,
-                accountId: $accountId,
             ),
         ));
     }

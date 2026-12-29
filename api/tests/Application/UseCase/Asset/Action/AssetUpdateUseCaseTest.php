@@ -7,18 +7,15 @@ namespace App\Tests\Application\UseCase\Asset\Action;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Exception\FailureRoleEnum;
-use App\Application\Exception\File\FileAlreadyAttachedException;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\File\FileModel;
-use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetUpdateUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
-use App\Application\UseCase\User\Action\UserUpdateUseCase;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
@@ -110,43 +107,6 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertTrue($storage->exists($storageKey));
     }
 
-    public function testRejectsAvatarFileAttachedToAsset(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
-        $asset = $this->createAssetWithImage(
-            $this->bed->get(AssetCreateUseCase::class),
-            $accountId,
-            $user->getId(),
-            'Laptop',
-            $file->id,
-        );
-        $updateUser = $this->bed->get(UserUpdateUseCase::class);
-
-        try {
-            $updateUser->execute(
-                new UserUpdateModel(
-                    fname: $user->getFname(),
-                    lname: $user->getLname(),
-                    avatarFileId: $file->id,
-                ),
-                userId: $user->getId(),
-                currentUserId: $user->getId(),
-                accountId: $accountId,
-            );
-            self::fail('File attached to an asset must not become an avatar.');
-        } catch (FileAlreadyAttachedException $exception) {
-            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
-        }
-
-        $this->bed->clear();
-        $persisted = $this->bed->findFileById($file->id);
-        self::assertNotNull($persisted);
-        self::assertSame($accountId, $persisted->accountId);
-        self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
-    }
-
     public function testReturnsNewMainImageAndKeepsRequestedImageOrder(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -199,48 +159,35 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame($second->id, $detail->images[1]->id);
     }
 
-    public function testRejectsForeignAccountFileOnUpdate(): void
+    public function testRejectsSoftDeletedImageFileBeforeUpdate(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
-        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
         $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $user->getId(), name: 'Laptop');
-        $foreignFile = $this->bed->uploadTmpImage($otherAccountId, $user->getId());
-
-        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
 
         try {
-            $updateAsset->execute(
-                new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(100.0), imageFileIds: [$foreignFile->id]),
+            $this->bed->get(AssetUpdateUseCase::class)->execute(
+                new AssetUpdateModel(
+                    name: 'Desktop',
+                    price: new MoneyVo(1299.99),
+                    imageFileIds: [$file->id],
+                ),
                 userId: $user->getId(),
                 assetId: $asset->id,
                 accountId: $accountId,
             );
-            self::fail('File from another account must be rejected.');
-        } catch (FileNotFoundException) {
-            // expected
+            self::fail('Attach of a deleted file must fail.');
+        } catch (FileNotFoundException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
         }
 
+        $this->bed->clear();
+        $persisted = $this->bed->findAssetById($asset->id, $accountId);
+        self::assertNotNull($persisted);
+        self::assertSame('Laptop', $persisted->name);
         self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($asset->id));
-    }
-
-    public function testRejectsGlobalAvatarFileOnUpdate(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $user->getId(), name: 'Laptop');
-        $globalFile = $this->bed->uploadGlobalTmpImage($user->getId());
-
-        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
-
-        $this->expectException(FileNotFoundException::class);
-
-        $updateAsset->execute(
-            new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(100.0), imageFileIds: [$globalFile->id]),
-            userId: $user->getId(),
-            assetId: $asset->id,
-            accountId: $accountId,
-        );
     }
 
     public function testDoesNotFindAssetFromAnotherAccount(): void

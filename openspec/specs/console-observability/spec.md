@@ -71,7 +71,7 @@ The API SHALL на каждое выполнение консольной ком
 
 ### Requirement: Сводки фоновых задач без idle-шума
 
-The API SHALL писать `INFO`-сводку фоновой команды только при выполненной работе: `app:data:cleanup-deleted` — с `purged`, `app:files:cleanup-tmp`, `app:files:cleanup-uploads` и `app:auth:cleanup-refresh-tokens` — с `deleted`, `app:outbox:relay` — с `processed`. При нулевом счётчике `INFO`-запись SHALL NOT писаться; в каждой сводке SHALL быть поле `command`.
+The API SHALL писать `INFO`-сводку фоновой команды только при выполненной работе: `app:data:cleanup-deleted` — с `purged`, `app:files:cleanup-uploads` и `app:auth:cleanup-refresh-tokens` — с `deleted`, `app:outbox:relay` — с `processed`. При нулевом счётчике `INFO`-запись SHALL NOT писаться; в каждой сводке SHALL быть поле `command`.
 
 #### Scenario: Очистка пользователей выполнила работу
 
@@ -82,14 +82,8 @@ The API SHALL писать `INFO`-сводку фоновой команды т�
 #### Scenario: Пустой прогон фоновой очистки
 
 - **GIVEN** подходящих записей нет
-- **WHEN** выполняется любая из команд `app:data:cleanup-deleted`, `app:files:cleanup-tmp`, `app:files:cleanup-uploads`, `app:auth:cleanup-refresh-tokens` или `app:outbox:relay`
+- **WHEN** выполняется любая из команд `app:data:cleanup-deleted`, `app:files:cleanup-uploads`, `app:auth:cleanup-refresh-tokens` или `app:outbox:relay`
 - **THEN** `INFO`-сводка не пишется; остаётся только `DEBUG`-событие завершения прогона (`command`, `run_id`, `outcome`, `exit_code`, `duration_ms`)
-
-#### Scenario: Очистка временных файлов выполнила работу
-
-- **GIVEN** есть временные файлы старше TTL
-- **WHEN** выполняется `app:files:cleanup-tmp`
-- **THEN** написана `INFO`-запись с `command = app:files:cleanup-tmp` и `deleted > 0`
 
 #### Scenario: Очистка upload-сессий выполнила работу
 

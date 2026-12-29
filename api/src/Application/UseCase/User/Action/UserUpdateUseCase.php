@@ -4,21 +4,16 @@ declare(strict_types=1);
 
 namespace App\Application\UseCase\User\Action;
 
-use App\Application\Exception\File\FileAlreadyAttachedException;
-use App\Application\Exception\File\FileNotFoundException;
-use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
 use App\Application\Exception\ValidationException;
 use App\Application\Mapper\User\UserViewModelMapper;
-use App\Application\Model\File\FileModel;
 use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserViewModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
-use App\Application\Port\File\FileLockInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\PasswordHasherInterface;
 use App\Application\Port\TransactionManagerInterface;
@@ -27,6 +22,7 @@ use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
+use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
 
 final readonly class UserUpdateUseCase
@@ -42,7 +38,6 @@ final readonly class UserUpdateUseCase
         private RefreshTokenService $refreshTokenService,
         private FileAssignmentService $fileAssignmentService,
         private FileRepositoryInterface $fileRepository,
-        private FileLockInterface $fileLock,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -90,29 +85,18 @@ final readonly class UserUpdateUseCase
         $newAvatarId = $model->avatarFileId;
         $oldAvatarIds = $user->avatarFileId !== null ? [$user->avatarFileId] : [];
 
+        if ($newAvatarId !== null) {
+            $this->fileAssignmentService->assertAttachable(
+                [$newAvatarId],
+                CollectionUtils::keyById($this->fileRepository->listByIds([$newAvatarId])),
+                $userId,
+            );
+        }
+
         $updatedUser = $this->transactionManager->run(
             function () use ($profile, $userId, $changePassword, $newAvatarId, $oldAvatarIds, $accountId): UserModel {
                 $this->userLock->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
-
-                if ($newAvatarId !== null) {
-                    $locked = $this->fileLock->lockForUpdateByIds([$newAvatarId]);
-                    $file = $locked[$newAvatarId] ?? throw FileNotFoundException::forPayload($newAvatarId);
-
-                    if ($file->ownerId !== $userId) {
-                        throw UnauthorizedFileAccessException::forPayload($newAvatarId, $userId);
-                    }
-
-                    if (!$file->isGlobal() && $file->accountId !== $accountId) {
-                        throw FileNotFoundException::forPayload($newAvatarId);
-                    }
-
-                    if ($this->fileRepository->isAttachedToAsset($newAvatarId)) {
-                        throw FileAlreadyAttachedException::create();
-                    }
-
-                    $this->promoteGlobalPermanent($file);
-                }
 
                 $saved = $this->userRepository->update($profile);
 
@@ -130,14 +114,5 @@ final readonly class UserUpdateUseCase
         );
 
         return UserViewModelMapper::fromModel($updatedUser, $this->fileDownloadUrlProvider);
-    }
-
-    private function promoteGlobalPermanent(FileModel $file): void
-    {
-        if (!$file->isTemporary() && $file->isGlobal()) {
-            return;
-        }
-
-        $this->fileRepository->update($file->asGlobalPermanent());
     }
 }

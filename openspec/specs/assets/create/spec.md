@@ -12,7 +12,7 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 #### Scenario: Standalone-создание с задачами и картинками
 - **GIVEN** пользователь имеет доступ к задачам и владеет загруженными файлами
 - **WHEN** `POST /api/assets` с `name`, `price`, `type`, `taskIds`, `imageFileIds`
-- **THEN** `201`, `AssetViewModel`; задачи привязаны, изображения прикреплены (`Temporary` повышены до `Permanent`)
+- **THEN** `201`, `AssetViewModel`; задачи привязаны, изображения прикреплены
 - **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetReturnsCreated`, `AssetCreateUseCaseTest::testCreatesStandaloneAssetWithTaskIds`
 
 #### Scenario: Создание в контексте задачи
@@ -31,26 +31,32 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **WHEN** создание
 - **THEN** `422 VALIDATION_ERROR`, ассет не создан
 
-#### Scenario: Отказ прикрепления файла откатывает создание
-- **GIVEN** в `imageFileIds` передан существующий файл, прикрепление которого отклонено (чужой файл)
+#### Scenario: Отказ прикрепления файла не создаёт ассет
+- **GIVEN** в `imageFileIds` передан файл, прикрепление которого отклонено (чужой или удалённый файл)
 - **WHEN** создание ассета
-- **THEN** транзакция откатывается; ассет не создан
-- **Covers:** `tests/Application/UseCase/Asset/Action/AssetCreateUseCaseTest::testRollsBackAssetWhenFileAttachFails`
+- **THEN** запрос отклонён до транзакции; ассет не создан
+- **Covers:** `tests/Application/UseCase/Asset/Action/AssetCreateUseCaseTest::testRejectsForeignFileBeforeCreate`, `AssetCreateUseCaseTest::testRejectsSoftDeletedFileBeforeCreate`
 
 ### Requirement: Создание ассета в границах аккаунта
-The API SHALL создавать ассет в текущем аккаунте с `ownerId` = текущий пользователь; `taskIds` ищутся в текущем аккаунте (чужая/soft-deleted задача — `422 TASK_NOT_FOUND`), `imageFileIds` — account-scoped файлы текущего аккаунта и пользователя (чужой аккаунт/глобальный файл — `422 FILE_NOT_FOUND`, другой пользователь — `422 UNAUTHORIZED_FILE_ACCESS`).
+The API SHALL создавать ассет в текущем аккаунте с `ownerId` = текущий пользователь; `taskIds` ищутся в текущем аккаунте (чужая/soft-deleted задача — `422 TASK_NOT_FOUND`), `imageFileIds` — активные файлы текущего пользователя (отсутствует/удалён — `422 FILE_NOT_FOUND`, другой пользователь — `422 UNAUTHORIZED_FILE_ACCESS`). Файл не хранит аккаунт, поэтому свой файл MAY быть привязан в любом аккаунте пользователя.
 
 #### Scenario: Задача и файл из другого аккаунта
-- **GIVEN** `taskIds` или `imageFileIds` указывают на сущность другого аккаунта
+- **GIVEN** `taskIds` указывают на задачу другого аккаунта или `imageFileIds` — на файл другого пользователя
 - **WHEN** `POST /api/assets` в текущем аккаунте
-- **THEN** `422 TASK_NOT_FOUND`/`422 FILE_NOT_FOUND`; ассет не создан
+- **THEN** `422 TASK_NOT_FOUND`/`422 UNAUTHORIZED_FILE_ACCESS`; ассет не создан
 - **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithTaskFromAnotherAccountReturnsUnprocessableEntity`
+
+#### Scenario: Свой файл из другого аккаунта
+- **GIVEN** `imageFileIds` содержит свой файл, загруженный под другим аккаунтом
+- **WHEN** `POST /api/assets` в текущем аккаунте
+- **THEN** `201`; файл привязан к ассету текущего аккаунта
+- **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithOwnFileFromAnotherAccountReturnsCreated`
 
 ## Notes
 
-- Реализация: `taskIds`/`taskId` ищутся в текущем аккаунте без локов в PREPARE; файлы в транзакции лочатся глобально `FOR UPDATE` последними в порядке локов (`FileLockInterface::lockForUpdateByIds`), под локом проверяются `account_id`/владение/`asset_file` (`422 FILE_NOT_FOUND`/`UNAUTHORIZED_FILE_ACCESS`); повышение и записи связей — в той же транзакции. Внешних ключей нет: при гонке с удалением задачи возможна временная сирота link-строки, её удаляет `app:orphans:cleanup`; ассет при этом создаётся.
+- Реализация: `taskIds`/`taskId` ищутся в текущем аккаунте без локов в PREPARE; файлы также проверяются в PREPARE без локов (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable` — владение и активность, `422 FILE_NOT_FOUND`/`UNAUTHORIZED_FILE_ACCESS`); записи связей — в транзакции. Внешних ключей нет: при гонке с удалением задачи или файла возможна временная сирота link-строки, её удаляет `app:orphans:cleanup`; ассет при этом создаётся.
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
-- Ссылки `taskIds`/`imageFileIds` проверяются до сохранения: несуществующая/чужая ссылка — `422`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
-- Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
+- Ссылки `taskIds`/`imageFileIds` проверяются до сохранения: несуществующая/чужая ссылка — `422`, ассет не создаётся. Ошибка прикрепления файла (чужой/удалённый) отклоняется в PREPARE, до транзакции.
+- Реализация: сохранение ассета, связи с задачами и файлами идут в одной транзакции; строка `files` при привязке не меняется (`files/{id}` иммутабелен, объект в storage не двигается).
 - Реализация: повторяющиеся `taskIds`/`imageFileIds` тихо нормализуются конструктором модели (`ArrayUtils::uniquePreservingOrder`) — уникальные id в порядке первого вхождения; в БД связь хранится один раз, дубликат не является ошибкой `400`.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

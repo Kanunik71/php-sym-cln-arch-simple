@@ -11,8 +11,8 @@ use App\Application\Service\File\Lifecycle\FileLifecycleService;
 /**
  * Handles FileDetachedEvent: soft-deletes the file row when no aggregate
  * references it anymore (storage purge happens later during retention cleanup).
- * Looks the file up globally by id (a detached file may be a global avatar),
- * after the detaching transaction committed, so the reference check needs no exclusions.
+ * Looks the file up by id after the detaching transaction committed, so the
+ * reference check needs no exclusions.
  */
 final readonly class FileDeleteUnreferencedUseCase
 {

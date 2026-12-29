@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\User\Action;
 
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Event\User\UserUpdatedEvent;
-use App\Application\Exception\File\FileAlreadyAttachedException;
+use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
@@ -151,9 +150,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
 
         $this->bed->clear();
         self::assertNull($this->bed->findFileById($oldFile->id));
-        $storedNew = $this->bed->findFileById($newFile->id);
-        self::assertNotNull($storedNew);
-        self::assertNull($storedNew->accountId);
+        self::assertNotNull($this->bed->findFileById($newFile->id));
 
         $storage = $this->bed->get(FileStorageInterface::class);
         $this->bed->relayOutbox();
@@ -356,7 +353,7 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame('john@example.com', $persisted->getEmail()->toString());
     }
 
-    public function testAvatarBecomesGlobalFile(): void
+    public function testSetsAvatarFile(): void
     {
         $user = $this->bed->createUser(email: 'avatar-global@example.com');
         $accountId = $this->bed->createOwnedAccount($user, 'A');
@@ -377,23 +374,14 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         $this->bed->clear();
         $storedUser = $this->bed->findUserById($user->getId());
         self::assertSame($file->id, $storedUser?->avatarFileId);
-        $storedFile = $this->bed->findFileById($file->id);
-        self::assertNotNull($storedFile);
-        self::assertNull($storedFile->accountId);
-        self::assertSame(FileStatusEnum::Permanent, $storedFile->status);
     }
 
-    public function testRejectsAvatarFromFileAttachedToAsset(): void
+    public function testRejectsSoftDeletedAvatarFileBeforeUpdate(): void
     {
-        $user = $this->bed->createUser(email: 'avatar-attached@example.com');
+        $user = $this->bed->createUser(email: 'avatar-deleted@example.com');
         $accountId = $this->bed->createOwnedAccount($user, 'A');
         $file = $this->bed->uploadTmpImage($accountId, $user->getId());
-        $this->bed->createAsset(
-            accountId: $accountId,
-            ownerId: $user->getId(),
-            name: 'Attached asset',
-            imageFileIds: [$file->id],
-        );
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
 
         try {
             $this->bed->get(UserUpdateUseCase::class)->execute(
@@ -406,26 +394,49 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
                 currentUserId: $user->getId(),
                 accountId: $accountId,
             );
-            self::fail('Expected FileAlreadyAttachedException.');
-        } catch (FileAlreadyAttachedException) {
+            self::fail('Avatar pointing to a deleted file must be rejected.');
+        } catch (FileNotFoundException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
         }
 
         $this->bed->clear();
         self::assertNull($this->bed->findUserById($user->getId())?->avatarFileId);
-        $storedFile = $this->bed->findFileById($file->id);
-        self::assertNotNull($storedFile);
-        self::assertSame($accountId, $storedFile->accountId);
-        self::assertSame(FileStatusEnum::Temporary, $storedFile->status);
     }
 
-    public function testRejectsAvatarFromAnotherAccount(): void
+    public function testAllowsAvatarFileAttachedToAsset(): void
+    {
+        $user = $this->bed->createUser(email: 'avatar-attached@example.com');
+        $accountId = $this->bed->createOwnedAccount($user, 'A');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Attached asset',
+            imageFileIds: [$file->id],
+        );
+
+        $this->bed->get(UserUpdateUseCase::class)->execute(
+            new UserUpdateModel(
+                fname: $user->getFname(),
+                lname: $user->getLname(),
+                avatarFileId: $file->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
+
+        $this->bed->clear();
+        self::assertSame($file->id, $this->bed->findUserById($user->getId())?->avatarFileId);
+        self::assertSame([$file->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+    }
+
+    public function testAllowsAvatarFileFromAnotherOwnAccount(): void
     {
         $user = $this->bed->createUser(email: 'avatar-other-account@example.com');
         $accountA = $this->bed->createOwnedAccount($user, 'A');
         $accountB = $this->bed->createAccountFor($user->getId(), 'B');
         $file = $this->bed->uploadTmpImage($accountB, $user->getId());
-
-        $this->expectException(FileNotFoundException::class);
 
         $this->bed->get(UserUpdateUseCase::class)->execute(
             new UserUpdateModel(
@@ -437,6 +448,9 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
             currentUserId: $user->getId(),
             accountId: $accountA,
         );
+
+        $this->bed->clear();
+        self::assertSame($file->id, $this->bed->findUserById($user->getId())?->avatarFileId);
     }
 
     public function testEmitsAccountScopedUpdatedEvent(): void

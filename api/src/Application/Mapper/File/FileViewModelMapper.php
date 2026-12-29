@@ -18,7 +18,6 @@ final class FileViewModelMapper
             originalName: $file->originalName,
             mimeType: $file->mimeType,
             sizeBytes: $file->sizeBytes,
-            status: $file->status,
             createdAt: DateUtils::toAtom($file->createdAt),
             updatedAt: DateUtils::toAtom($file->updatedAt),
         );

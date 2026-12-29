@@ -17,7 +17,7 @@
 | [tasks](specs/tasks/spec.md) | задачи, подзадачи, статусы, участники | [create](specs/tasks/create/spec.md), [status](specs/tasks/status/spec.md), [access](specs/tasks/access/spec.md), [list](specs/tasks/list/spec.md), [delete](specs/tasks/delete/spec.md), [recalculation](specs/tasks/recalculation/spec.md) |
 | [task-groups](specs/task-groups/spec.md) | группы задач, пересчёт статусов | [create](specs/task-groups/create/spec.md), [status](specs/task-groups/status/spec.md), [bind](specs/task-groups/bind/spec.md), [access](specs/task-groups/access/spec.md), [summary](specs/task-groups/summary/spec.md), [delete](specs/task-groups/delete/spec.md), [recalculate](specs/task-groups/recalculate/spec.md) |
 | [assets](specs/assets/spec.md) | ассеты, изображения, привязка к задачам | [create](specs/assets/create/spec.md), [images](specs/assets/images/spec.md), [progress](specs/assets/progress/spec.md), [view](specs/assets/view/spec.md), [binding](specs/assets/binding/spec.md), [update](specs/assets/update/spec.md) |
-| [files](specs/files/spec.md) | загрузка, скачивание, временные файлы | [upload](specs/files/upload/spec.md), [promote](specs/files/promote/spec.md), [download](specs/files/download/spec.md), [cleanup](specs/files/cleanup/spec.md) |
+| [files](specs/files/spec.md) | загрузка, скачивание, привязки и очистка upload-кандидатов | [upload](specs/files/upload/spec.md), [download](specs/files/download/spec.md), [cleanup](specs/files/cleanup/spec.md) |
 | [notifications](specs/notifications/spec.md) | настройки и отправка | [preferences](specs/notifications/preferences/spec.md), [delivery](specs/notifications/delivery/spec.md) |
 
 Сквозные (single-file, без подразделов):
@@ -36,13 +36,14 @@
 `accounts` ──< `account_users` >── `users` (роли `owner|admin|member`, unique
 `account_id`+`user_id`); `users.last_account_id` — выбранный аккаунт (nullable,
 без FK); `accounts.owner_id` — владелец.
-Account-scoped сущности (`tasks`, `task_groups`, `assets`, `files` с
-`account_id NOT NULL`, `file_uploads`, `refresh_tokens` с nullable `account_id`,
-`user_notification_preferences` unique `(user_id, account_id)`) принадлежат
-аккаунту; глобальные файлы пользователя (аватары) имеют `files.account_id = NULL`.
+Account-scoped сущности (`tasks`, `task_groups`, `assets`, `file_uploads`,
+`refresh_tokens` с nullable `account_id`, `user_notification_preferences` unique
+`(user_id, account_id)`) принадлежат аккаунту; `files` — нейтральный
+owner-scoped S3-объект без `account_id` и `status`, область определяется
+сущностью-целью привязки.
 
 `users` >──< `tasks` (`task_users`, unique `task_id`+`user_id`);
-`users` >── `files` (avatar, глобальный файл);
+`users` >── `files` (`users.avatar_file_id`, обычная ссылка на файл);
 `tasks` ──< `tasks` (parent);
 `tasks` >──< `assets` (`asset_task`) и >──< `task_groups` (`task_group_task`);
 `assets` >──< `files` (`asset_file`, position).
@@ -73,17 +74,18 @@ Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при 
   `$accountId`; lookup/мутации/локи — по `(id, accountId)` (чужой/удалённый
   ресурс — `404`), ссылки из тела на ресурс другого аккаунта — `422`.
   Пользовательские list/search/get возвращают только участников текущего аккаунта.
-- **Файлы**: account-scoped файлы видны только в своём аккаунте; глобальные файлы
-  пользователя (`account_id = NULL`) доступны из любого аккаунта по подписанному
-  URL, но не прикрепляются к ассетам. Установка аватара делает файл глобальным
-  `Permanent`; файл, привязанный к `asset_file`, аватаром назначить нельзя
-  (`422 FILE_ALREADY_ATTACHED`).
+- **Файлы**: `files` хранит `owner_id` и метаданные S3-объекта (без `account_id` и
+  `status`); привязки живут в отдельных типизированных таблицах/колонках
+  (`asset_file`, `users.avatar_file_id`). Привязать можно только свой активный
+  файл; один файл MAY быть привязан к нескольким сущностям (включая аватар и
+  ассет). «Временный» кандидат — `Completed` upload-сессия до TTL; очистка —
+  `app:files:cleanup-uploads`.
 - **Удаление и retention**: `accounts`, `users`, `tasks`, `task_groups`, `assets`,
   `files` — soft delete (`deleted_at`); технические строки (участия, prefs,
   refresh-токены, `task_users`, join-таблицы, upload-сессии с `storage.purge`)
   чистятся сразу. Физическая чистка и `storage.purge` — командой
   `app:data:cleanup-deleted` по retention; удаление аккаунта не трогает
-  глобальные аватары.
+  файлы-аватары, на которые ссылаются пользователи.
 
 ## Окружение
 
@@ -94,7 +96,7 @@ Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при 
   `SCHEDULER_*_CRON` (включая `SCHEDULER_DELETED_CLEANUP_CRON`),
   `DELETED_RETENTION_DAYS`.
 - Команды: `app:data:cleanup-deleted` (retention soft-deleted, `Purged N record(s).`),
-  `app:orphans:cleanup`, `app:files:cleanup-tmp`, `app:files:cleanup-uploads`,
+  `app:orphans:cleanup`, `app:files:cleanup-uploads`,
   `app:auth:cleanup-refresh-tokens`, `app:outbox:relay`,
   `app:task-groups:recalculate <id> --account-id=<uuid>`.
 - Кэш: Redis (`REDIS_URL`) в prod, array-кэш в тестах. Мьютекс пересчёта групп —
@@ -105,12 +107,11 @@ Docker `php` при `AUTO_MIGRATE=1` выполняет миграции при 
 
 - **Account** — аккаунт с владельцем и участниками (`owner|admin|member`).
 - **Accountless** — пользователь/токен без выбранного аккаунта (`accountId = null`).
-- **Global file** — глобальный файл пользователя (`files.account_id = NULL`, аватар).
 - **Task** — задача, может иметь `parentId` (подзадача).
 - **Task user** — участник `task_users` со своим статусом.
 - **Task group** — статус вычисляется по составу группы.
 - **Asset** — объект с ценой и типом, связан с задачами и файлами.
-- **File** — `Temporary` / `Permanent`; account-scoped или глобальный.
+- **File** — owner-scoped S3-объект с метаданными; привязки хранятся отдельно.
 - **Preference** — настройка уведомлений по типу для пары пользователь+аккаунт.
 - **Transactional type** — обязательное уведомление.
 - **Recalculation mutex** — `symfony/lock`-мьютекс от параллельного пересчёта одного scope.

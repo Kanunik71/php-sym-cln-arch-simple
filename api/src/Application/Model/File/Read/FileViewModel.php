@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Model\File\Read;
 
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Utils\Wire\InputAssertUtils;
 
@@ -16,7 +15,6 @@ final readonly class FileViewModel implements ArrayableModelInterface
         public string $originalName,
         public string $mimeType,
         public int $sizeBytes,
-        public FileStatusEnum $status,
         public string $createdAt,
         public string $updatedAt,
     ) {
@@ -31,7 +29,6 @@ final readonly class FileViewModel implements ArrayableModelInterface
             originalName: InputAssertUtils::requiredString($data['originalName'] ?? null, 'originalName'),
             mimeType: InputAssertUtils::requiredString($data['mimeType'] ?? null, 'mimeType'),
             sizeBytes: InputAssertUtils::requiredInt($data['sizeBytes'] ?? null, 'sizeBytes'),
-            status: InputAssertUtils::requiredEnum($data['status'] ?? null, 'status', FileStatusEnum::class),
             createdAt: InputAssertUtils::requiredString($data['createdAt'] ?? null, 'createdAt'),
             updatedAt: InputAssertUtils::requiredString($data['updatedAt'] ?? null, 'updatedAt'),
         );
@@ -46,7 +43,6 @@ final readonly class FileViewModel implements ArrayableModelInterface
             'originalName' => $this->originalName,
             'mimeType' => $this->mimeType,
             'sizeBytes' => $this->sizeBytes,
-            'status' => $this->status->value,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];

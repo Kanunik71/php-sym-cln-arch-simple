@@ -30,9 +30,9 @@ The API SHALL поддерживать целостность ссылок яв�
 
 #### Scenario: Удаление пользователя с аватаром и upload-сессией не оставляет ссылок
 
-- **GIVEN** пользователь с файлом-аватаром (глобальный файл) и upload-сессиями
+- **GIVEN** пользователь с файлом-аватаром и upload-сессиями
 - **WHEN** `DELETE /api/users/{id}`, затем доставка outbox и после retention `app:data:cleanup-deleted`
-- **THEN** upload-сессии удалены сразу при удалении (для не-`Completed` — `storage.purge`); аватар отвязан событием `FileDetachedEvent`, файл soft-deleted после обработки события (при отсутствии ссылок); после retention строка `users` и файл аватара удалены физически, для файла записан `storage.purge`; ссылок на отсутствующие строки не осталось
+- **THEN** не-`Completed` upload-сессии удалены сразу при удалении (с `storage.purge`), `Completed` — остаются кандидатами до TTL/retention; аватар отвязан событием `FileDetachedEvent`, файл soft-deleted после обработки события (при отсутствии других ссылок); после retention строка `users` и файл аватара (если на него не осталось ссылок) удалены физически, для файла записан `storage.purge`; ссылок на отсутствующие строки не осталось
 
 ### Requirement: Идемпотентность удаления и отвязки
 
@@ -70,13 +70,19 @@ The API SHALL обеспечивать идемпотентность опера
 
 ### Requirement: Допустимые временные сироты
 
-The API SHALL допускать временное существование сиротской ссылки до ближайшего запуска `app:orphans:cleanup`, если она возникла из гонки создания ссылки с удалением родителя: создание ссылки при этом считается успешным. Очистка SHALL удалить или обнулить такую ссылку и записать в outbox пересчёт, `file.detached` или `storage.purge` по затронутым сущностям.
+The API SHALL допускать временное существование сиротской ссылки до ближайшего запуска `app:orphans:cleanup`, если она возникла из гонки создания ссылки с удалением родителя или файла (в том числе с TTL-очисткой upload-кандидата): создание ссылки при этом считается успешным. Чтение агрегата с такой ссылкой SHALL не давать `500`. Очистка SHALL удалить или обнулить такую ссылку и записать в outbox пересчёт, `file.detached` или `storage.purge` по затронутым сущностям.
 
 #### Scenario: Ссылка создана после удаления родителя
 
 - **GIVEN** `asset_file` или `asset_task` вставлена после удаления ассета и не была отвязана явно
 - **WHEN** выполняется `app:orphans:cleanup`
 - **THEN** сиротские link-строки удалены; по удалённым `asset_file` записан `file.detached` для их `file_id` (для отсутствующего файла обработчик — no-op), а для существующего файла после обработки события файл удаляется с `storage.purge`, если на него не осталось ссылок
+
+#### Scenario: Чтение агрегата с сиротской ссылкой на файл
+
+- **GIVEN** у ассета `asset_file` или у пользователя `avatar_file_id` ссылается на отсутствующий/удалённый файл
+- **WHEN** клиент читает ассет или профиль, а затем запрашивает скачивание по полученному URL
+- **THEN** чтение возвращает `200` с элементом, содержащим `id` и URL; скачивание возвращает `404 FILE_NOT_FOUND`; `500` нет
 
 ### Requirement: Фоновая очистка сирот
 
@@ -90,9 +96,9 @@ The API SHALL по расписанию запускать `app:orphans:cleanup`
 
 #### Scenario: Очистка агрегатов удалённого пользователя
 
-- **GIVEN** задачи, ассеты, файлы, группы имеют `ownerId` отсутствующего пользователя; upload-сессии, настройки уведомлений и `account_users` ссылаются на отсутствующего пользователя или аккаунт
+- **GIVEN** задачи, ассеты, файлы, группы имеют `ownerId` отсутствующего пользователя; не-`Completed` upload-сессии, настройки уведомлений и `account_users` ссылаются на отсутствующего пользователя или аккаунт
 - **WHEN** выполняется `app:orphans:cleanup`
-- **THEN** бизнес-сущности с `ownerId` отсутствующего пользователя сохранены; удалены только upload-сессии, настройки и `account_users` без пользователя/аккаунта; `task_users` с отсутствующим пользователем сняты
+- **THEN** бизнес-сущности с `ownerId` отсутствующего пользователя сохранены; удалены только не-`Completed` upload-сессии, настройки и `account_users` без пользователя/аккаунта; `Completed` upload-сессии остаются кандидатами до TTL; `task_users` с отсутствующим пользователем сняты
 
 #### Scenario: Обнуление ссылок на отсутствующие строки
 
@@ -109,6 +115,6 @@ The API SHALL по расписанию запускать `app:orphans:cleanup`
 ## Notes
 
 - Реализация: явные удаления связей выполняют lifecycle/use case'ы и link-адаптеры (`TaskLifecycleService`, `TaskGroupLifecycleService`, `AssetLifecycleService`, `UserDeleteUseCase`, `AccountLifecycleService`, `AssetImageLinkInterface`, `AssetTaskLinkInterface`, `TaskGroupTaskLinkInterface`, `UserAvatarLinkInterface`); внешних ключей и каскадов нет (`NoForeignKeySchemaSubscriber`).
-- Реализация: `app:data:cleanup-deleted` — `DeletedCleanupUseCase` + `DoctrineRetentionRepository` (keyset-батчи по soft-deleted строкам, короткая транзакция на батч, jitter, `StoragePurgeService`); удалённый аккаунт чистится с account-scoped деревом без глобальных аватаров; удалённый пользователь — строка `users` и технические строки, бизнес-сущности в общих аккаунтах сохраняются.
-- Реализация: `app:orphans:cleanup` — `OrphanCleanupUseCase` + `DoctrineOrphanCleanupRepository` (read-only поиск отсутствующих пользователей/аккаунтов) и доменные `*CleanupOrphansUseCase`; технические сироты (`task_users`, upload-сессии, prefs, `account_users`) чистятся без удаления бизнес-сущностей с отсутствующим `ownerId`; пересчёты группируются по `accountId`.
+- Реализация: `app:data:cleanup-deleted` — `DeletedCleanupUseCase` + `DoctrineRetentionRepository` (keyset-батчи по soft-deleted строкам, короткая транзакция на батч, jitter, `StoragePurgeService`); удалённый аккаунт чистится с деревом сущностей и связей; файлы, оставшиеся без ссылок (включая завершённые upload-кандидаты), удаляются с `storage.purge`, а файлы-аватары, на которые ссылаются пользователи, сохраняются; удалённый пользователь — строка `users`, технические строки и его upload-кандидаты, бизнес-сущности в общих аккаунтах сохраняются.
+- Реализация: `app:orphans:cleanup` — `OrphanCleanupUseCase` + `DoctrineOrphanCleanupRepository` (read-only поиск отсутствующих пользователей/аккаунтов) и доменные `*CleanupOrphansUseCase`; технические сироты (`task_users`, не-`Completed` upload-сессии, prefs, `account_users`) чистятся без удаления бизнес-сущностей с отсутствующим `ownerId`; `Completed` upload-сессии без владельца/аккаунта не считаются сиротами и чистятся TTL-очисткой; пересчёты группируются по `accountId`.
 - Источники: `api/src/Application/Service/**/Lifecycle/**`, `api/src/Application/UseCase/{Asset,Task,TaskGroup,User}/Action/*CleanupOrphansUseCase.php`, `api/src/Application/UseCase/Integrity/Action/OrphanCleanupUseCase.php`, `api/src/Application/UseCase/Retention/Action/DeletedCleanupUseCase.php`, `api/src/Infrastructure/Persistence/Doctrine/Repository/{DoctrineRetentionRepository,DoctrineOrphanCleanupRepository}.php`, `api/migrations/Version20261227090000.php`.

@@ -83,17 +83,14 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
             $types,
         );
 
-        $purged += $this->executeStatement(
-            $connection,
+        $deletedAssetFileIds = $connection->fetchFirstColumn(
             strtr(
                 <<<'SQL'
                     DELETE FROM {asset_file}
                     WHERE {asset_file_asset_id} IN (
                             SELECT {asset_id} FROM {assets} WHERE {asset_account_id} = :assetAccountId
                         )
-                       OR {asset_file_file_id} IN (
-                            SELECT {file_id} FROM {files} WHERE {file_account_id} = :fileAccountId
-                        )
+                    RETURNING {asset_file_file_id}
                     SQL,
                 [
                     '{asset_file}' => AssetFileEntity::TABLE,
@@ -102,14 +99,13 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
                     '{asset_id}' => AssetEntity::COLUMN_ID,
                     '{asset_account_id}' => AssetEntity::COLUMN_ACCOUNT_ID,
                     '{assets}' => AssetEntity::TABLE,
-                    '{file_id}' => FileEntity::COLUMN_ID,
-                    '{file_account_id}' => FileEntity::COLUMN_ACCOUNT_ID,
-                    '{files}' => FileEntity::TABLE,
                 ],
             ),
-            ['assetAccountId' => $params['accountId'], 'fileAccountId' => $params['accountId']],
-            ['assetAccountId' => $types['accountId'], 'fileAccountId' => $types['accountId']],
+            ['assetAccountId' => $params['accountId']],
+            ['assetAccountId' => $types['accountId']],
         );
+        $purged += count($deletedAssetFileIds);
+        $candidateFileIds = DoctrineUuidUtils::binaryToStringArray($deletedAssetFileIds, $platform);
 
         $purged += $this->executeStatement(
             $connection,
@@ -206,21 +202,6 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
             $types,
         );
 
-        $fileKeys = $connection->fetchFirstColumn(
-            strtr(
-                'DELETE FROM {table} WHERE {account_id} = :accountId RETURNING {storage_key}',
-                [
-                    '{table}' => FileEntity::TABLE,
-                    '{account_id}' => FileEntity::COLUMN_ACCOUNT_ID,
-                    '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
-                ],
-            ),
-            $params,
-            $types,
-        );
-        $purged += count($fileKeys);
-        $storageKeys = [...$storageKeys, ...$this->stringKeys($fileKeys)];
-
         $uploadRows = $connection->fetchAllAssociative(
             strtr(
                 'DELETE FROM {table} WHERE {account_id} = :accountId RETURNING {id}, {status}, {staging_key}',
@@ -237,6 +218,14 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
         );
         $purged += count($uploadRows);
         $storageKeys = [...$storageKeys, ...$this->uploadStorageKeys($uploadRows, $platform)];
+        $candidateFileIds = [
+            ...$candidateFileIds,
+            ...$this->completedUploadIds($uploadRows, $platform),
+        ];
+
+        $fileKeys = $this->purgeUnreferencedFiles($connection, $platform, $candidateFileIds);
+        $purged += count($fileKeys);
+        $storageKeys = [...$storageKeys, ...$fileKeys];
 
         $purged += $this->executeStatement(
             $connection,
@@ -581,6 +570,7 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
         );
         $purged += count($uploadRows);
         $storageKeys = $this->uploadStorageKeys($uploadRows, $platform);
+        $candidateFileIds = $this->completedUploadIds($uploadRows, $platform);
 
         $purged += $this->executeStatement(
             $connection,
@@ -648,7 +638,83 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
             $types,
         );
 
+        $fileKeys = $this->purgeUnreferencedFiles($connection, $platform, $candidateFileIds);
+        $purged += count($fileKeys);
+        $storageKeys = [...$storageKeys, ...$fileKeys];
+
         return new RetentionPurgeResultModel($purged, $storageKeys);
+    }
+
+    /**
+     * @param array<string, mixed>         $params
+     * @param array<string, ParameterType> $types
+     */
+    private function executeStatement(Connection $connection, string $sql, array $params, array $types): int
+    {
+        return (int) $connection->executeStatement($sql, $params, $types);
+    }
+
+    /**
+     * @param list<string> $fileIds
+     *
+     * @return list<string>
+     */
+    private function purgeUnreferencedFiles(Connection $connection, AbstractPlatform $platform, array $fileIds): array
+    {
+        $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
+        if ($fileIds === []) {
+            return [];
+        }
+
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($fileIds, $platform, 'purgeFileId');
+        $storageKeys = $connection->fetchFirstColumn(
+            strtr(
+                <<<'SQL'
+                    DELETE FROM {files} f
+                    WHERE f.{file_id} IN ({placeholders})
+                      AND NOT EXISTS (SELECT 1 FROM {asset_file} af WHERE af.{asset_file_file_id} = f.{file_id})
+                      AND NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{avatar_file_id} = f.{file_id})
+                    RETURNING f.{storage_key}
+                    SQL,
+                [
+                    '{files}' => FileEntity::TABLE,
+                    '{file_id}' => FileEntity::COLUMN_ID,
+                    '{asset_file}' => AssetFileEntity::TABLE,
+                    '{asset_file_file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                    '{users}' => UserEntity::TABLE,
+                    '{avatar_file_id}' => UserEntity::COLUMN_AVATAR_FILE_ID,
+                    '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
+                    '{placeholders}' => implode(', ', $placeholders),
+                ],
+            ),
+            $params,
+            $types,
+        );
+
+        return $this->stringKeys($storageKeys);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<string>
+     */
+    private function completedUploadIds(array $rows, AbstractPlatform $platform): array
+    {
+        $ids = [];
+
+        foreach ($rows as $row) {
+            if (($row[FileUploadEntity::COLUMN_STATUS] ?? null) !== FileUploadStatusEnum::Completed->value) {
+                continue;
+            }
+
+            $ids[] = DoctrineUuidUtils::binaryToString(
+                $row[FileUploadEntity::COLUMN_ID] ?? null,
+                $platform,
+            );
+        }
+
+        return $ids;
     }
 
     /**
@@ -697,15 +763,6 @@ final readonly class DoctrineRetentionRepository implements RetentionRepositoryI
         );
 
         return DoctrineUuidUtils::binaryToStringArray($ids, $platform);
-    }
-
-    /**
-     * @param array<string, mixed>         $params
-     * @param array<string, ParameterType> $types
-     */
-    private function executeStatement(Connection $connection, string $sql, array $params, array $types): int
-    {
-        return (int) $connection->executeStatement($sql, $params, $types);
     }
 
     /**

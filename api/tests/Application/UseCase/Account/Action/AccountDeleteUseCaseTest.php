@@ -52,10 +52,7 @@ final class AccountDeleteUseCaseTest extends DatabaseTestCase
             $this->bed->fileUploadRepository()->save($upload);
         });
 
-        $avatar = $this->bed->uploadGlobalTmpImage($owner->getId());
-        $globalAvatar = $this->bed->run(
-            fn () => $this->bed->fileRepository()->update($avatar->asGlobalPermanent()),
-        );
+        $globalAvatar = $this->bed->uploadGlobalTmpImage($owner->getId());
         $currentOwner = $this->bed->findUserById($owner->getId());
         self::assertNotNull($currentOwner);
         $this->bed->run(fn () => $this->bed->userRepository()->update(
@@ -90,7 +87,6 @@ final class AccountDeleteUseCaseTest extends DatabaseTestCase
 
         $storedAvatar = $this->bed->findFileById($globalAvatar->id);
         self::assertNotNull($storedAvatar);
-        self::assertNull($storedAvatar->accountId);
         self::assertSame($globalAvatar->id, $this->bed->findUserById($owner->getId())?->avatarFileId);
     }
 

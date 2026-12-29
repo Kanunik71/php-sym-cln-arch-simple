@@ -75,4 +75,35 @@ final class AssetCleanupOrphansUseCaseTest extends DatabaseTestCase
 
         self::assertSame(0, $useCase->execute());
     }
+
+    public function testRemovesAssetFileLinkWithMissingFile(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $owner->getId(), name: 'Asset');
+        $missingFileId = UidUtils::generateString();
+
+        $this->rawExec(
+            'INSERT INTO asset_file (asset_id, file_id, position) VALUES (CAST(:assetId AS uuid), CAST(:fileId AS uuid), 0)',
+            ['assetId' => $asset->id, 'fileId' => $missingFileId],
+        );
+        $this->bed->clear();
+
+        $useCase = $this->bed->get(AssetCleanupOrphansUseCase::class);
+        self::assertSame(1, $useCase->execute());
+        $this->bed->clear();
+
+        self::assertSame(0, $this->rawCount(
+            'SELECT COUNT(*) FROM asset_file WHERE asset_id = CAST(:assetId AS uuid) AND file_id = CAST(:fileId AS uuid)',
+            ['assetId' => $asset->id, 'fileId' => $missingFileId],
+        ));
+
+        $this->bed->relayOutbox();
+        $this->assertDispatched(
+            FileDetachedEvent::class,
+            predicate: static fn (FileDetachedEvent $event): bool => $event->fileId === $missingFileId,
+        );
+
+        self::assertSame(0, $useCase->execute());
+    }
 }

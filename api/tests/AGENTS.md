@@ -106,5 +106,5 @@ Integration/          # один тест на контроллер, зерка�
 4. Errors — status **и** `ErrorResponseModel.codeId` (`decodeErrorModel`, `ErrorCodeEnum`); для accountless-токена на account-scoped маршрутах — `403 ACCOUNT_REQUIRED`.
 5. Не дублировать field-map Model и use-case / Infra-эффекты из Application.
 6. Request body — `(new *Model(...))->toArray()`; не собирать payload руками как `array`.
-7. Изоляция данных: чужие ресурсы/аккаунты — `404` (или `422` для ссылок из тела), списки/поиск/получение пользователей — только участники текущего аккаунта; глобальный аватар доступен из любого аккаунта и переживает удаление исходного аккаунта.
-8. Файловые сценарии: `uploadTmpImage($accountId, $ownerId)` — account-scoped файл; `uploadGlobalTmpImage($ownerId)` — глобальный аватар; после `PUT /api/users/{id}` аватар становится глобальным `Permanent` и доступен из других аккаунтов.
+7. Изоляция данных: чужие ресурсы/аккаунты — `404` (или `422` для ссылок из тела), списки/поиск/получение пользователей — только участники текущего аккаунта; файл-аватар (ссылка `avatar_file_id`) доступен из любого аккаунта и переживает удаление исходного аккаунта.
+8. Файловые сценарии: `uploadTmpImage($accountId, $ownerId)` / `uploadGlobalTmpImage($ownerId)` создают owner-scoped файл (аккаунт не хранится в файле); `createCompletedUploadCandidate($accountId, $ownerId)` — файл с `Completed` upload-сессией; после `PUT /api/users/{id}` аватар — ссылка `users.avatar_file_id`, файл MAY одновременно быть привязан к ассетам и доступен из других аккаунтов.

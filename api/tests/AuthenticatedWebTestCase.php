@@ -76,6 +76,15 @@ abstract class AuthenticatedWebTestCase extends DatabaseWebTestCase
         return $this->authorizedServer($this->token);
     }
 
+    protected function relativePath(string $url): string
+    {
+        $parts = parse_url($url);
+        self::assertIsArray($parts);
+        self::assertIsString($parts['path'] ?? null);
+
+        return $parts['path'].(isset($parts['query']) ? '?'.$parts['query'] : '');
+    }
+
     protected function createUser(
         string $email,
         string $password = TestBed::DEMO_PASSWORD,

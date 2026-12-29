@@ -134,7 +134,7 @@ final class DeletedCleanupUseCaseTest extends DatabaseTestCase
 
         self::assertNotNull($this->bed->userRepository()->findById($user->getId()));
         self::assertSame(1, $this->rawCount(
-            'SELECT COUNT(*) FROM files WHERE id = CAST(:id AS uuid) AND account_id IS NULL',
+            'SELECT COUNT(*) FROM files WHERE id = CAST(:id AS uuid)',
             ['id' => $globalFile->id],
         ));
 
@@ -332,12 +332,11 @@ final class DeletedCleanupUseCaseTest extends DatabaseTestCase
     private function createFile(string $accountId, string $ownerId): FileModel
     {
         return $this->bed->run(fn (): FileModel => $this->bed->fileRepository()->save(
-            FileModel::createTemporary(
+            FileModel::create(
                 ownerId: $ownerId,
                 originalName: 'file.jpg',
                 mimeType: 'image/jpeg',
                 sizeBytes: 1,
-                accountId: $accountId,
             ),
         ));
     }
@@ -345,12 +344,11 @@ final class DeletedCleanupUseCaseTest extends DatabaseTestCase
     private function createGlobalFile(string $ownerId): FileModel
     {
         return $this->bed->run(fn (): FileModel => $this->bed->fileRepository()->save(
-            FileModel::createTemporary(
+            FileModel::create(
                 ownerId: $ownerId,
                 originalName: 'avatar.jpg',
                 mimeType: 'image/jpeg',
                 sizeBytes: 1,
-                accountId: null,
             ),
         ));
     }

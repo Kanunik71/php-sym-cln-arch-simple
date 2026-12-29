@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine\Repository;
 
+use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Port\Integrity\OrphanCleanupRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Entity\AccountEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\AccountUserEntity;
@@ -41,7 +42,8 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
                     UNION
                     SELECT fu.{file_upload_owner_id} AS id
                     FROM {file_uploads} fu
-                    WHERE NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = fu.{file_upload_owner_id})
+                    WHERE fu.{file_upload_status} <> :completed
+                      AND NOT EXISTS (SELECT 1 FROM {users} u WHERE u.{user_id} = fu.{file_upload_owner_id})
                     UNION
                     SELECT p.{preference_user_id} AS id
                     FROM {preferences} p
@@ -58,6 +60,7 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
             [
                 '{task_users_user_id}' => TaskUserEntity::COLUMN_USER_ID,
                 '{file_upload_owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
+                '{file_upload_status}' => FileUploadEntity::COLUMN_STATUS,
                 '{preference_user_id}' => UserNotificationPreferencesEntity::COLUMN_USER_ID,
                 '{account_user_user_id}' => AccountUserEntity::COLUMN_USER_ID,
                 '{user_id}' => UserEntity::COLUMN_ID,
@@ -72,10 +75,12 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
         $ids = $connection->fetchFirstColumn(
             $sql,
             [
+                'completed' => FileUploadStatusEnum::Completed->value,
                 'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
                 'limit' => $limit,
             ],
             [
+                'completed' => ParameterType::STRING,
                 'cursor' => DoctrineUuidUtils::bindingType(),
                 'limit' => ParameterType::INTEGER,
             ],
@@ -95,7 +100,8 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
                 FROM (
                     SELECT fu.{file_upload_account_id} AS id
                     FROM {file_uploads} fu
-                    WHERE NOT EXISTS (SELECT 1 FROM {accounts} a WHERE a.{account_id} = fu.{file_upload_account_id})
+                    WHERE fu.{file_upload_status} <> :completed
+                      AND NOT EXISTS (SELECT 1 FROM {accounts} a WHERE a.{account_id} = fu.{file_upload_account_id})
                     UNION
                     SELECT p.{preference_account_id} AS id
                     FROM {preferences} p
@@ -111,6 +117,7 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
                 SQL,
             [
                 '{file_upload_account_id}' => FileUploadEntity::COLUMN_ACCOUNT_ID,
+                '{file_upload_status}' => FileUploadEntity::COLUMN_STATUS,
                 '{preference_account_id}' => UserNotificationPreferencesEntity::COLUMN_ACCOUNT_ID,
                 '{account_user_account_id}' => AccountUserEntity::COLUMN_ACCOUNT_ID,
                 '{account_id}' => AccountEntity::COLUMN_ID,
@@ -124,10 +131,12 @@ final readonly class DoctrineOrphanCleanupRepository implements OrphanCleanupRep
         $ids = $connection->fetchFirstColumn(
             $sql,
             [
+                'completed' => FileUploadStatusEnum::Completed->value,
                 'cursor' => DoctrineUuidUtils::toDatabaseValue($cursor, $platform),
                 'limit' => $limit,
             ],
             [
+                'completed' => ParameterType::STRING,
                 'cursor' => DoctrineUuidUtils::bindingType(),
                 'limit' => ParameterType::INTEGER,
             ],

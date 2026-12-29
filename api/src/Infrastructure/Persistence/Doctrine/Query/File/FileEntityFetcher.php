@@ -6,13 +6,14 @@ namespace App\Infrastructure\Persistence\Doctrine\Query\File;
 
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;
 use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
+use App\Shared\Utils\ArrayUtils;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Loads FileEntity root only — accountId/ownerId are scalar columns (no joins).
+ * Loads FileEntity root only — ownerId is a scalar column (no joins).
  * Soft-deleted files are hidden from all regular queries and locks.
  */
 final readonly class FileEntityFetcher
@@ -40,8 +41,7 @@ final readonly class FileEntityFetcher
 
     /**
      * Locks the given active file rows FOR UPDATE inside the current transaction,
-     * ordered by id so acquisition order is deterministic. Locks are global by id
-     * (scope is checked by the use case after the lock returns the model).
+     * ordered by id so acquisition order is deterministic.
      *
      * @param list<string> $ids
      *
@@ -53,6 +53,7 @@ final readonly class FileEntityFetcher
             return [];
         }
 
+        $ids = ArrayUtils::uniqueSorted($ids);
         $qb = $this->baseQuery();
         $orX = $qb->expr()->orX();
 
@@ -68,6 +69,36 @@ final readonly class FileEntityFetcher
             ->orderBy(self::ALIAS.'.'.FileEntity::FIELD_ID, 'ASC')
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<FileEntity>
+     */
+    public function listByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $ids = ArrayUtils::uniquePreservingOrder($ids);
+        $qb = $this->baseQuery();
+        $orX = $qb->expr()->orX();
+
+        foreach ($ids as $index => $id) {
+            $param = 'id'.$index;
+            $orX->add(self::ALIAS.'.'.FileEntity::FIELD_ID.' = :'.$param);
+            $qb->setParameter($param, Uuid::fromString($id), 'uuid');
+        }
+
+        /** @var list<FileEntity> $entities */
+        $entities = $qb
+            ->andWhere($orX)
+            ->getQuery()
             ->getResult();
 
         return $entities;

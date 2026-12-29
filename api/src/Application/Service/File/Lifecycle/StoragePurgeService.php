@@ -12,7 +12,6 @@ use App\Application\Model\File\FileUploadCleanupItemModel;
 use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
-use DateTimeImmutable;
 
 /**
  * Single place for storage cleanup effects: removes upload sessions and queues
@@ -41,23 +40,6 @@ final readonly class StoragePurgeService
     public function deleteUploadsByOwnerId(string $ownerId): void
     {
         $this->queueUploadItems($this->uploadRepository->deleteByOwnerId($ownerId));
-    }
-
-    public function deleteExpiredUploads(
-        DateTimeImmutable $now,
-        DateTimeImmutable $staleBefore,
-        DateTimeImmutable $completedBefore,
-        int $batchSize,
-    ): int {
-        $items = $this->uploadRepository->deleteExpiredBatch(
-            $now,
-            $staleBefore,
-            $completedBefore,
-            $batchSize,
-        );
-        $this->queueUploadItems($items);
-
-        return count($items);
     }
 
     /**

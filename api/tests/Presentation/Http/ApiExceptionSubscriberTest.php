@@ -14,7 +14,6 @@ use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Exception\Auth\InvalidRefreshTokenException;
 use App\Application\Exception\ErrorCodeEnum;
-use App\Application\Exception\File\FileAlreadyAttachedException;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\MalformedRequestException;
 use App\Application\Exception\Task\InvalidTaskStatusTransitionException;
@@ -228,11 +227,6 @@ final class ApiExceptionSubscriberTest extends TestCase
             AccountMemberNotFoundException::forResource('id'),
             Response::HTTP_NOT_FOUND,
             ErrorCodeEnum::AccountMemberNotFound,
-        ];
-        yield 'file already attached' => [
-            FileAlreadyAttachedException::create(),
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            ErrorCodeEnum::FileAlreadyAttached,
         ];
     }
 

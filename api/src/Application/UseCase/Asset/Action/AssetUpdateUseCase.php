@@ -12,9 +12,10 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
-use App\Application\Port\File\FileLockInterface;
+use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
+use App\Application\Utils\Collection\CollectionUtils;
 
 final readonly class AssetUpdateUseCase
 {
@@ -23,7 +24,7 @@ final readonly class AssetUpdateUseCase
         private AssetRepositoryInterface $assetRepository,
         private AssetImageLinkInterface $assetImageLink,
         private FileAssignmentService $fileAssignmentService,
-        private FileLockInterface $fileLock,
+        private FileRepositoryInterface $fileRepository,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -48,19 +49,16 @@ final readonly class AssetUpdateUseCase
             $this->assetImageLink->listImageFileIds($assetId),
             $model->getFileIds(),
         );
+        $filesById = CollectionUtils::keyById($this->fileRepository->listByIds($model->getFileIds()));
+        $this->fileAssignmentService->assertAttachable(
+            $model->getFileIds(),
+            $filesById,
+            $userId,
+        );
 
         // TRANSACTION
         $savedAsset = $this->transactionManager->run(
-            function () use ($updated, $model, $fileChanges, $userId, $accountId): AssetModel {
-                // LOCK: files last; account scope and ownership are checked under the lock.
-                $lockedFiles = $this->fileLock->lockForUpdateByIds($model->getFileIds());
-                $this->fileAssignmentService->assertLockedAttachable(
-                    $model->getFileIds(),
-                    $lockedFiles,
-                    $userId,
-                    $accountId,
-                );
-
+            function () use ($updated, $fileChanges): AssetModel {
                 // MUTATE
                 $saved = $this->assetRepository->update($updated);
                 $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);

@@ -191,13 +191,11 @@ final class Version20261227090000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             CREATE TABLE files (
               id UUID NOT NULL,
-              account_id UUID DEFAULT NULL,
               owner_id UUID NOT NULL,
               original_name VARCHAR(255) NOT NULL,
               mime_type VARCHAR(127) NOT NULL,
               size_bytes INT NOT NULL,
               storage_key VARCHAR(512) NOT NULL,
-              status VARCHAR(255) NOT NULL,
               created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
               updated_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
               deleted_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
@@ -206,8 +204,6 @@ final class Version20261227090000 extends AbstractMigration
         SQL);
         $this->addSql('CREATE INDEX IDX_63540597E3C61F9 ON files (owner_id)');
         $this->addSql('CREATE INDEX IDX_FILES_OWNER_ID_ID ON files (owner_id, id)');
-        $this->addSql('CREATE INDEX IDX_FILES_ACCOUNT_ID_ID ON files (account_id, id)');
-        $this->addSql('CREATE INDEX IDX_FILES_TMP_CLEANUP ON files (updated_at, id) WHERE status = \'Temporary\'');
         $this->addSql('CREATE INDEX IDX_FILES_DELETED_AT ON files (deleted_at) WHERE deleted_at IS NOT NULL');
 
         $this->addSql(<<<'SQL'

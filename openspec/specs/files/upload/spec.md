@@ -36,13 +36,13 @@ The API SHALL принимать `PUT /api/files/uploads/{id}?exp=&sig=` без 
 - **Covers:** `FileControllerTest::testLocalUploadRejectsInvalidSignature`, `FileUploadLocalReceiveUseCaseTest::testRejectsInvalidSignature`
 
 ### Requirement: Подтверждение загрузки
-The API SHALL по `POST /api/files/uploads/{id}/complete` (JWT владельца) проверять staging-объект `tmp/{id}` (`stat`: существует, размер равен `sizeBytes`, определённый MIME совпадает с заявленным и разрешён), переносить объект в `files/{id}`, создавать строку `files` со статусом `Temporary` с тем же `id` и помечать сессию `Completed`. Успех — `201 FileViewModel`. Повторный `complete` для `Completed` идемпотентно возвращает тот же файл. Ошибка проверки — `422 VALIDATION_ERROR`, сессия помечается `Failed`; истёкшая сессия — `422 VALIDATION_ERROR`; чужая сессия — `403 UNAUTHORIZED_FILE_ACCESS`; неизвестная — `404 FILE_NOT_FOUND`. После подтверждения файл используется существующими attach-сценариями (promote `Temporary → Permanent`).
+The API SHALL по `POST /api/files/uploads/{id}/complete` (JWT владельца) проверять staging-объект `tmp/{id}` (`stat`: существует, размер равен `sizeBytes`, определённый MIME совпадает с заявленным и разрешён), переносить объект в `files/{id}`, создавать строку `files` с владельцем `ownerId` и тем же `id` и помечать сессию `Completed`. Успех — `201 FileViewModel`. Повторный `complete` для `Completed` идемпотентно возвращает тот же файл. Ошибка проверки — `422 VALIDATION_ERROR`, сессия помечается `Failed`; истёкшая сессия — `422 VALIDATION_ERROR`; чужая сессия — `403 UNAUTHORIZED_FILE_ACCESS`; неизвестная — `404 FILE_NOT_FOUND`.
 
 #### Scenario: Успешное подтверждение
 - **GIVEN** объект загружен в `tmp/{id}` и соответствует заявленным параметрам
 - **WHEN** `POST /api/files/uploads/{id}/complete` владельцем
-- **THEN** `201`, `FileViewModel` (`id = uploadId`, `status = Temporary`), объект перенесён в `files/{id}`, `tmp/{id}` удалён
-- **Covers:** `FileControllerTest::testPresignedUploadFlow`, `FileUploadConfirmUseCaseTest::testConfirmMovesObjectAndCreatesTemporaryFile`
+- **THEN** `201`, `FileViewModel` (`id = uploadId`), объект перенесён в `files/{id}`, `tmp/{id}` удалён
+- **Covers:** `FileControllerTest::testPresignedUploadFlow`, `FileUploadConfirmUseCaseTest::testConfirmMovesObjectAndCreatesFile`
 
 #### Scenario: MIME не совпал
 - **GIVEN** заявлен один MIME, а загружены байты другого типа
@@ -51,12 +51,12 @@ The API SHALL по `POST /api/files/uploads/{id}/complete` (JWT владельц
 - **Covers:** `FileControllerTest::testCompleteRejectsMimeMismatch`, `FileUploadConfirmUseCaseTest::testConfirmFailsOnMimeMismatch`
 
 ### Requirement: Загрузка в контексте аккаунта
-The API SHALL привязывать upload-сессию к текущему аккаунту: `POST /api/files/uploads` и `POST /api/files/uploads/{id}/complete` требуют JWT с активным аккаунтом; сессия создаётся с `account_id` текущего аккаунта, `complete` создаёт account-scoped файл (`files.account_id` = аккаунт сессии); завершение сессии другого аккаунта — `404 FILE_NOT_FOUND`; публичный `PUT` по подписанному URL остаётся без JWT, но работает только для существующей сессии.
+The API SHALL привязывать upload-сессию к текущему аккаунту: `POST /api/files/uploads` и `POST /api/files/uploads/{id}/complete` требуют JWT с активным аккаунтом; сессия создаётся с `account_id` текущего аккаунта; завершение сессии другого аккаунта — `404 FILE_NOT_FOUND`; публичный `PUT` по подписанному URL остаётся без JWT, но работает только для существующей сессии. Созданный файл хранит владельца `ownerId` и не хранит `account_id`; область аккаунта появляется только при привязке файла к сущности.
 
 #### Scenario: Загрузка в аккаунте
 - **GIVEN** пользователь под аккаунтом A
 - **WHEN** `POST /api/files/uploads`, `PUT` по подписанному URL и `complete`
-- **THEN** `201`; сессия и созданный файл привязаны к аккаунту A; файл виден только в A
+- **THEN** `201`; сессия привязана к аккаунту A; созданный файл принадлежит пользователю и может быть привязан в любом его аккаунте
 - **Covers:** `tests/Integration/File/FileControllerTest::testPresignedUploadFlow`
 
 #### Scenario: Завершение сессии другого аккаунта
@@ -71,5 +71,5 @@ The API SHALL привязывать upload-сессию к текущему а�
 - Контракты файлов backend-agnostic: `FileUploadTicketProviderInterface` только выдаёт тикет (без проверки подписи), `FileUploadSignatureVerifierInterface` проверяет локальный upload-URL; `FileDownloadUrlProviderInterface` только строит URL, `FileDownloadSignatureVerifierInterface` проверяет локальный download-URL. Локальные реализации — в Infrastructure; S3-адаптеры реализуют только builder/ticket/storage-порты, подпись и скачивание идут напрямую через S3. Контракт тикета поддерживает presigned POST (`fields`, `fileField`).
 - Реализация: локальный `PUT` пишет тело без ограничения размера на этапе записи; проверка размера/MIME — в `complete` через `stat()`; для S3 эти проверки будут через HeadObject/условия presigned PUT.
 - Сессии `Pending`/`Failed`/зависшие `Confirming`/старые `Completed` удаляет `app:files:cleanup-uploads` (см. [cleanup](../cleanup/spec.md)); на S3 дополнительно lifecycle-правило на `tmp/`.
-- Реализация: upload-сессия хранит `account_id NOT NULL` текущего аккаунта; `init`/`complete` работают в контексте аккаунта, `complete` создаёт account-scoped файл; публичный `PUT` проверяет только подпись, срок и статус существующей сессии.
+- Реализация: upload-сессия хранит `account_id NOT NULL` текущего аккаунта; `init`/`complete` работают в контексте аккаунта, `complete` создаёт owner-scoped файл без `account_id`; повторный `complete` после удаления сессии возвращает файл по id, если он принадлежит пользователю.
 - Источники: `api/src/Presentation/Controller/File/FileUploadController.php`, `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/Action/FileUploadInitUseCase.php`, `FileUploadLocalReceiveUseCase.php`, `FileUploadConfirmUseCase.php`, `api/src/Application/Model/File/FileUploadModel.php`, `api/src/Infrastructure/Routing/LocalFileUploadTicketProvider.php`, `api/tests/Integration/File/FileControllerTest.php`.

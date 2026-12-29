@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Application\Model\File;
 
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Exception\ValidationException;
 use App\Application\Model\Common\IdentifiableInterface;
 use App\Application\Utils\Wire\StringAssertUtils;
@@ -13,8 +12,8 @@ use DateTimeImmutable;
 
 /**
  * Persistence model - mirrors files table columns (scalars only).
- *
- * accountId = null marks a global user file (avatar) available from any account.
+ * A file is an owner-scoped object storage reference; aggregate links live in
+ * their own tables and are not part of this model.
  */
 final readonly class FileModel implements IdentifiableInterface
 {
@@ -34,13 +33,11 @@ final readonly class FileModel implements IdentifiableInterface
 
     public function __construct(
         public string $id,
-        public ?string $accountId,
         public string $ownerId,
         string $originalName,
         string $mimeType,
         int $sizeBytes,
         string $storageKey,
-        public FileStatusEnum $status,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
     ) {
@@ -67,12 +64,11 @@ final readonly class FileModel implements IdentifiableInterface
         return $this->id;
     }
 
-    public static function createTemporary(
+    public static function create(
         string $ownerId,
         string $originalName,
         string $mimeType,
         int $sizeBytes,
-        ?string $accountId = null,
         ?string $id = null,
     ): self {
         $id ??= UidUtils::generateString();
@@ -80,74 +76,22 @@ final readonly class FileModel implements IdentifiableInterface
 
         return new self(
             id: $id,
-            accountId: $accountId,
             ownerId: $ownerId,
             originalName: $originalName,
             mimeType: $mimeType,
             sizeBytes: $sizeBytes,
             storageKey: self::storageKey($id),
-            status: FileStatusEnum::Temporary,
             createdAt: $now,
             updatedAt: $now,
         );
     }
 
     /**
-     * Storage key is immutable: promotion changes only the DB status, the object
-     * never moves between prefixes.
+     * Storage key is immutable: links only change which aggregates point to the DB row.
      */
     public static function storageKey(string $id): string
     {
         return 'files/'.$id;
-    }
-
-    public function isTemporary(): bool
-    {
-        return $this->status === FileStatusEnum::Temporary;
-    }
-
-    public function isGlobal(): bool
-    {
-        return $this->accountId === null;
-    }
-
-    public function promotedToPermanent(): self
-    {
-        if ($this->status === FileStatusEnum::Permanent) {
-            return $this;
-        }
-
-        return new self(
-            id: $this->id,
-            accountId: $this->accountId,
-            ownerId: $this->ownerId,
-            originalName: $this->originalName,
-            mimeType: $this->mimeType,
-            sizeBytes: $this->sizeBytes,
-            storageKey: $this->storageKey,
-            status: FileStatusEnum::Permanent,
-            createdAt: $this->createdAt,
-            updatedAt: new DateTimeImmutable(),
-        );
-    }
-
-    /**
-     * Makes the file a global user file (avatar): Permanent, no account scope.
-     */
-    public function asGlobalPermanent(): self
-    {
-        return new self(
-            id: $this->id,
-            accountId: null,
-            ownerId: $this->ownerId,
-            originalName: $this->originalName,
-            mimeType: $this->mimeType,
-            sizeBytes: $this->sizeBytes,
-            storageKey: $this->storageKey,
-            status: FileStatusEnum::Permanent,
-            createdAt: $this->createdAt,
-            updatedAt: new DateTimeImmutable(),
-        );
     }
 
     private static function assertPositiveSize(int $sizeBytes): int

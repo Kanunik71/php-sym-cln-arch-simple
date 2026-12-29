@@ -23,8 +23,8 @@ use DateTimeImmutable;
 
 /**
  * Confirms an uploaded staging object: verifies its facts, moves it from
- * tmp/{id} to files/{id}, creates the Temporary account-scoped file row and marks
- * the upload session Completed (idempotent repeated calls return the same file).
+ * tmp/{id} to files/{id}, creates the owner-scoped file row and marks the upload
+ * session Completed (idempotent repeated calls return the same file).
  */
 final readonly class FileUploadConfirmUseCase
 {
@@ -54,7 +54,7 @@ final readonly class FileUploadConfirmUseCase
 
         if ($claimed === null) {
             $file = $this->fileRepository->findById($uploadId);
-            if ($file !== null && $file->ownerId === $userId && $file->accountId === $accountId) {
+            if ($file !== null && $file->ownerId === $userId) {
                 return FileViewModelMapper::fromModel($file);
             }
 
@@ -94,7 +94,7 @@ final readonly class FileUploadConfirmUseCase
 
         if ($upload->status === FileUploadStatusEnum::Completed) {
             $file = $this->fileRepository->findById($uploadId);
-            if ($file === null || $file->ownerId !== $userId || $file->accountId !== $accountId) {
+            if ($file === null || $file->ownerId !== $userId) {
                 throw FileNotFoundException::forResource($uploadId);
             }
 
@@ -156,7 +156,7 @@ final readonly class FileUploadConfirmUseCase
 
             if ($locked->status === FileUploadStatusEnum::Completed) {
                 $file = $this->fileRepository->findById($upload->id);
-                if ($file === null || $file->ownerId !== $userId || $file->accountId !== $accountId) {
+                if ($file === null || $file->ownerId !== $userId) {
                     throw FileNotFoundException::forResource($upload->id);
                 }
 
@@ -167,12 +167,11 @@ final readonly class FileUploadConfirmUseCase
                 throw new ValidationException('Upload session is not ready for completion.');
             }
 
-            $file = $this->fileRepository->save(FileModel::createTemporary(
+            $file = $this->fileRepository->save(FileModel::create(
                 ownerId: $locked->ownerId,
                 originalName: $locked->originalName,
                 mimeType: $locked->mimeType,
                 sizeBytes: $locked->sizeBytes,
-                accountId: $locked->accountId,
                 id: $locked->id,
             ));
             $this->uploadRepository->save($locked->withStatus(FileUploadStatusEnum::Completed));

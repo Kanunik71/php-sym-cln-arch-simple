@@ -26,7 +26,7 @@ The API SHALL отдавать `GET /api/files/{id}/download` как поток�
 - **THEN** файл отдаётся (ссылка самодостаточна до `exp`)
 
 ### Requirement: Скачивание удалённого файла и удалённого аккаунта
-The API SHALL отвечать `404 FILE_NOT_FOUND` на скачивание soft-deleted файла (отвязан/удалён как сущность) и файла, физически удалённого после retention. Файлы soft-deleted аккаунта до физической чистки по retention остаются доступны по ранее выданным подписанным URL (осознанный лаг); глобальные файлы пользователя (аватар) удаление аккаунта не затрагивает.
+The API SHALL отвечать `404 FILE_NOT_FOUND` на скачивание soft-deleted файла (отвязан/удалён как сущность) и файла, физически удалённого после retention. Файлы soft-deleted аккаунта до физической чистки по retention остаются доступны по ранее выданным подписанным URL (осознанный лаг); файлы-аватары, на которые ссылаются пользователи, удаление аккаунта не затрагивает.
 
 #### Scenario: Удалённый файл недоступен
 - **GIVEN** файл soft-deleted
@@ -42,7 +42,7 @@ The API SHALL отвечать `404 FILE_NOT_FOUND` на скачивание so
 ## Notes
 
 - Состав файла — в [files](../spec.md); правила ролей и доступа — в требовании «Модель доступа» в [auth](../../auth/spec.md).
-- Реализация: `FileDownloadQueryUseCase` ищет файл глобально по id (account scope не проверяется, чтобы сохранить лаг доступа к файлам soft-deleted аккаунта до retention); soft-deleted скрыт `FileEntityFetcher`; глобальный аватар доступен по подписанному URL из любого аккаунта. Приватность обеспечивает подпись URL, а не JWT.
+- Реализация: `FileDownloadQueryUseCase` ищет файл по id без проверки account scope (чтобы сохранить лаг доступа к файлам soft-deleted аккаунта до retention); soft-deleted скрыт `FileEntityFetcher`; файл-аватар доступен по подписанному URL из любого аккаунта. Приватность обеспечивает подпись URL, а не JWT.
 - Реализация: `Content-Disposition` строится через `HeaderUtils::makeDisposition(DISPOSITION_INLINE, ...)` — имя файла санитизируется, для не-ASCII добавляется `filename*`.
 - Источники: `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/Query/FileDownloadQueryUseCase.php`, `api/src/Infrastructure/Routing/LocalFileDownloadUrlProvider.php`, `api/src/Infrastructure/Routing/FileDownloadSignature.php`, `api/tests/Integration/File/FileControllerTest.php`.
 - Контракты backend-agnostic: `FileDownloadUrlProviderInterface` только строит URL (локально — подписанный URL нашего `/download`, S3 — прямой presigned GET), `FileDownloadSignatureVerifierInterface` проверяет подпись локального URL; при S3-хранилище наш `/download`-эндпоинт в скачивании не участвует.

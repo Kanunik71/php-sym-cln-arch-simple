@@ -444,7 +444,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         self::assertNotContains('outsider@example.com', $emails);
     }
 
-    public function testUpdateWithAvatarFromAnotherAccountReturnsUnprocessableEntity(): void
+    public function testUpdateWithAvatarFromAnotherOwnAccountSucceeds(): void
     {
         $this->createAuthenticatedClient();
         $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other');
@@ -462,10 +462,9 @@ final class UserControllerTest extends AuthenticatedWebTestCase
             server: $this->demoAuthorizedServer(),
         );
 
-        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
-        self::assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $this->bed->clear();
-        self::assertNull($this->bed->findUserById($this->demoUser->getId())?->avatarFileId);
+        self::assertSame($file->id, $this->bed->findUserById($this->demoUser->getId())?->avatarFileId);
     }
 
     public function testAvatarVisibleAcrossAccounts(): void
@@ -521,9 +520,7 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         self::assertSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getStatusCode());
 
         $this->bed->clear();
-        $storedFile = $this->bed->findFileById($file->id);
-        self::assertNotNull($storedFile);
-        self::assertNull($storedFile->accountId);
+        self::assertNotNull($this->bed->findFileById($file->id));
 
         $this->client->request(
             'GET',
@@ -533,6 +530,43 @@ final class UserControllerTest extends AuthenticatedWebTestCase
         self::assertTrue($this->client->getResponse()->isSuccessful());
         $profileAfterDelete = $this->decodeModel($this->client, UserViewModel::class);
         self::assertSame($file->id, $profileAfterDelete->avatar?->id);
+    }
+
+    public function testProfileWithMissingAvatarFileReturnsOkAndDownloadNotFound(): void
+    {
+        $this->createAuthenticatedClient();
+        $file = $this->bed->uploadTmpImage($this->demoAccountId(), $this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(
+                fname: $this->demoUser->getFname(),
+                lname: $this->demoUser->getLname(),
+                avatarFileId: $file->id,
+            ))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
+        $this->bed->clear();
+
+        $this->client->request(
+            'GET',
+            '/api/users/'.$this->demoUser->getId(),
+            server: $this->demoAuthorizedServer(),
+        );
+        $this->assertTrue($this->client->getResponse()->isSuccessful());
+        $profile = $this->decodeModel($this->client, UserViewModel::class);
+        self::assertNotNull($profile->avatar);
+        self::assertSame($file->id, $profile->avatar->id);
+
+        $this->client->request('GET', $this->relativePath($profile->avatar->url));
+
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        self::assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testAccountlessTokenGetsAccountRequiredOnUsersRoutes(): void

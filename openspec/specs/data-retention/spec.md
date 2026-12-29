@@ -20,12 +20,12 @@ The API SHALL при удалении `accounts`, `users`, `tasks`, `task_groups
 - **THEN** `404 FILE_NOT_FOUND`; объект в storage ещё не удалён
 
 #### Scenario: Лаг удалённого аккаунта
-- **GIVEN** аккаунт soft-deleted, его account-scoped файлы ещё не прошли retention
+- **GIVEN** аккаунт soft-deleted, его файлы ещё не прошли retention
 - **WHEN** клиент скачивает файл по ранее выданному подписанному URL
 - **THEN** до физической чистки файл доступен; после `app:data:cleanup-deleted` — `404 FILE_NOT_FOUND`
 
 ### Requirement: Окно хранения и фоновая физическая чистка
-The API SHALL хранить soft-deleted строки и объекты storage `DELETED_RETENTION_DAYS` дней (по умолчанию 30), затем физически удалять их `app:data:cleanup-deleted` (планировщик, keyset-батчи, jitter); `storage.purge` — при физической чистке; аккаунт чистится с account-scoped деревом (глобальные файлы не трогаются), пользователь — строка `users`; команда идемпотентна, выводит `Purged N record(s).` и `INFO`-сводку `purged` только при работе.
+The API SHALL хранить soft-deleted строки и объекты storage `DELETED_RETENTION_DAYS` дней (по умолчанию 30), затем физически удалять их `app:data:cleanup-deleted` (планировщик, keyset-батчи, jitter); `storage.purge` — при физической чистке; аккаунт чистится с деревом сущностей и связей, после чего удаляются файлы, оставшиеся без ссылок (файлы-аватары, на которые ссылаются пользователи, не трогаются), пользователь — строка `users` и его upload-кандидаты; команда идемпотентна, выводит `Purged N record(s).` и `INFO`-сводку `purged` только при работе.
 
 #### Scenario: Чистка после окна хранения
 - **GIVEN** soft-deleted файл старше окна хранения
@@ -42,13 +42,13 @@ The API SHALL хранить soft-deleted строки и объекты storage
 - **WHEN** команда запускается повторно
 - **THEN** `Purged 0 record(s).`, состояние БД и outbox не меняются
 
-#### Scenario: Глобальный аватар не удаляется с аккаунтом
-- **GIVEN** файл-аватар с `account_id = NULL`, пользователь состоял в удалённом аккаунте
+#### Scenario: Файл-аватар не удаляется с аккаунтом
+- **GIVEN** файл-аватар пользователя (ссылка `users.avatar_file_id`), пользователь состоял в удалённом аккаунте
 - **WHEN** истёк retention аккаунта и выполняется `app:data:cleanup-deleted`
 - **THEN** файл-аватар и профиль пользователя не затронуты
 
 ### Requirement: Технические таблицы удаляются сразу
-The API SHALL удалять без окна хранения `refresh_tokens`, `account_users`, `user_notification_preferences`, `file_uploads` (с `storage.purge` не-`Completed`), `outbox_messages`, просроченные `Temporary`-файлы и upload-сессии; join-таблицы/`task_users` — сразу при удалении задачи/ассета/группы/пользователя/участника, а у soft-deleted аккаунта — до retention-чистки; отзыв доступа и сессий действует немедленно.
+The API SHALL удалять без окна хранения `refresh_tokens`, `account_users`, `user_notification_preferences`, не-`Completed` `file_uploads` (с `storage.purge`), `outbox_messages`; `Completed` upload-сессии остаются кандидатами до TTL-очистки `app:files:cleanup-uploads` или retention-чистки; join-таблицы/`task_users` — сразу при удалении задачи/ассета/группы/пользователя/участника, а у soft-deleted аккаунта — до retention-чистки; отзыв доступа и сессий действует немедленно.
 
 #### Scenario: Отзыв доступа сразу
 - **GIVEN** пользователя удалили из аккаунта или удалили аккаунт
@@ -56,14 +56,14 @@ The API SHALL удалять без окна хранения `refresh_tokens`, 
 - **THEN** `401 INVALID_CREDENTIALS`; участия, настройки и refresh-токены удалены hard delete в той же транзакции
 
 #### Scenario: Upload-сессии удаляются сразу
-- **GIVEN** аккаунт/участник/пользователь удаляется и имеет активные upload-сессии
+- **GIVEN** аккаунт/участник/пользователь удаляется и имеет не-`Completed` upload-сессии
 - **WHEN** транзакция удаления закоммичена
-- **THEN** строки `file_uploads` удалены сразу; для не-`Completed` сессий записан `storage.purge`; retention их не ждёт
+- **THEN** строки `file_uploads` удалены сразу; записан `storage.purge`; retention их не ждёт
 
-#### Scenario: Временные файлы чистятся сразу
-- **GIVEN** активный `Temporary`-файл старше 24 часов и soft-deleted `Temporary`-файл
-- **WHEN** выполняется `app:files:cleanup-tmp`
-- **THEN** активный файл удалён из БД и storage сразу; soft-deleted файл не тронут и ждёт retention
+#### Scenario: Временные upload-кандидаты чистятся по TTL
+- **GIVEN** `Completed` upload-сессия старше 24 часов и её файл не привязан; рядом есть привязанный файл
+- **WHEN** выполняется `app:files:cleanup-uploads`
+- **THEN** непривязанный кандидат удалён из БД и storage сразу; привязанный файл сохранён; soft-deleted файлы не тронуты и ждут retention
 
 #### Scenario: Join-строки и outbox
 - **GIVEN** удаление задачи/ассета/группы

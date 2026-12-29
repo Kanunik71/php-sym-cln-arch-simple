@@ -55,9 +55,10 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
   `owner|admin|member`; `owner` управляет аккаунтом, `owner`/`admin` —
   участниками. Пользователь может не состоять ни в одном аккаунте
   (accountless-режим).
-- Account-scoped сущности (`tasks`, `task_groups`, `assets`, account-scoped
-  `files`, `file_uploads`, `refresh_tokens`, `user_notification_preferences`)
-  несут `accountId`; UseCase и порты получают явный `string $accountId`.
+- Account-scoped сущности (`tasks`, `task_groups`, `assets`, `file_uploads`,
+  `refresh_tokens`, `user_notification_preferences`) несут `accountId`; UseCase
+  и порты получают явный `string $accountId`. `files` — owner-scoped
+  S3-объект без `accountId` и `status`; область задаёт сущность-цель привязки.
   Lookup/мутации/локи — по `(id, accountId)`: чужой или soft-deleted ресурс —
   `404`, ссылка из тела на ресурс другого аккаунта — `422` с доменным
   `NOT_FOUND`. Список/поиск/получение пользователей — только участники
@@ -67,15 +68,16 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
   требуют `ROLE_ACCOUNT` (accountless-токен получает `403 ACCOUNT_REQUIRED`);
   без аккаунта доступны публичный auth, подписанные download/PUT upload,
   `GET/POST /api/accounts` и `POST /api/auth/switch-account`.
-- **Файлы** делятся на account-scoped (`files.account_id NOT NULL`) и глобальные
-  файлы пользователя (`account_id = NULL`, например аватар). Глобальный файл
-  доступен из любого аккаунта по подписанному URL, но не виден в
-  account-scoped операциях; установка аватара делает файл `Permanent` и
-  глобальным.
+- **Файлы**: `files` хранит `owner_id`, метаданные и `storage_key` (без
+  `account_id`/`status`); привязки — отдельные типизированные таблицы/колонки
+  (`asset_file`, `users.avatar_file_id`). Привязать можно только свой активный
+  файл; один файл MAY быть привязан к нескольким сущностям (аватар и ассеты).
+  Account-scoped область — у сущности-цели, не у файла. Временный кандидат —
+  `Completed` upload-сессия до TTL; отдельной `Temporary`-очистки файлов нет.
 - **Soft delete и retention**: `accounts`, `users`, `tasks`, `task_groups`,
   `assets`, `files` помечаются `deleted_at`; технические строки (`refresh_tokens`,
-  `account_users`, `user_notification_preferences`, join-таблицы, `file_uploads`)
-  чистятся сразу явными операциями. Физическая чистка soft-deleted выполняется
+  `account_users`, `user_notification_preferences`, join-таблицы, не-`Completed`
+  `file_uploads`) чистятся сразу явными операциями. Физическая чистка soft-deleted выполняется
   командой `app:data:cleanup-deleted` по истечении `DELETED_RETENTION_DAYS`
   (отложенный `storage.purge`); `FileDetachedEvent` несёт только `fileId`.
 
@@ -230,7 +232,7 @@ Infrastructure `Persistence/Doctrine/Mapper/`. Инфикс `Model` в имен�
 | UseCase и Service: Action / Query / Lifecycle, `list` ≠ `query` | [UseCase и Service](src/Application/AGENTS.md#usecase-и-service) |
 | Model, Enum, ValueObject | [Model](src/Application/AGENTS.md#model) |
 | Port: что и когда возвращает | [Port](src/Application/AGENTS.md#port) |
-| Аккаунты, accountless-режим, глобальные файлы | [Аккаунты и accountless-режим](src/Application/AGENTS.md#аккаунты-и-accountless-режим) |
+| Аккаунты, accountless-режим, файлы | [Аккаунты и accountless-режим](src/Application/AGENTS.md#аккаунты-и-accountless-режим) |
 | Mapper, Cache, Policy, Event, Exception | [Оркестрация](src/Application/AGENTS.md#оркестрация) |
 | Удаление, soft delete и retention | [Delete orchestration](src/Application/AGENTS.md#delete-orchestration) |
 | Масштаб, keyset, стриминг | [Масштаб и batch-переборы](src/Application/AGENTS.md#масштаб-и-batch-переборы) |

@@ -74,7 +74,7 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         $this->assertSame([$task->getId()], $result->taskIds);
     }
 
-    public function testRollsBackAssetWhenFileAttachFails(): void
+    public function testRejectsForeignFileBeforeCreate(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
@@ -105,54 +105,30 @@ final class AssetCreateUseCaseTest extends DatabaseTestCase
         $this->assertCount(0, $persisted);
     }
 
-    public function testRejectsFileFromAnotherAccount(): void
+    public function testRejectsSoftDeletedFileBeforeCreate(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
-        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
-        $foreignFile = $this->bed->uploadTmpImage($otherAccountId, $user->getId());
-
-        $createAsset = $this->bed->get(AssetCreateUseCase::class);
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
 
         try {
-            $createAsset->execute(
+            $this->bed->get(AssetCreateUseCase::class)->execute(
                 new AssetCreateModel(
                     name: 'Laptop',
                     price: new MoneyVo(999.99),
                     type: AssetTypeEnum::Physical,
-                    imageFileIds: [$foreignFile->id],
+                    imageFileIds: [$file->id],
                 ),
                 userId: $user->getId(),
                 accountId: $accountId,
             );
-            self::fail('File from another account must be rejected.');
+            self::fail('Attach of a deleted file must fail.');
         } catch (FileNotFoundException $exception) {
             self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
         }
 
-        self::assertCount(0, $this->bed->assetRepository()->listByOwnerId($accountId, $user->getId()));
-    }
-
-    public function testRejectsGlobalAvatarFile(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $globalFile = $this->bed->uploadGlobalTmpImage($user->getId());
-
-        $createAsset = $this->bed->get(AssetCreateUseCase::class);
-
-        $this->expectException(FileNotFoundException::class);
-
-        $createAsset->execute(
-            new AssetCreateModel(
-                name: 'Laptop',
-                price: new MoneyVo(999.99),
-                type: AssetTypeEnum::Physical,
-                imageFileIds: [$globalFile->id],
-            ),
-            userId: $user->getId(),
-            accountId: $accountId,
-        );
+        $this->assertCount(0, $this->bed->assetRepository()->listByOwnerId($accountId, $user->getId()));
     }
 
     public function testRejectsTaskFromAnotherAccount(): void

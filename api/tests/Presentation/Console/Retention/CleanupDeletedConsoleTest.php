@@ -65,7 +65,7 @@ final class CleanupDeletedConsoleTest extends DatabaseTestCase
         $id = UidUtils::generateString();
         $this->rawExec(
             strtr(
-                'INSERT INTO {table} ({id}, {owner_id}, {original_name}, {mime_type}, {size_bytes}, {storage_key}, {status}, {created_at}, {updated_at}, {deleted_at}) VALUES (CAST(:id AS uuid), CAST(:ownerId AS uuid), :name, :mime, 1, :storageKey, :status, :createdAt, :updatedAt, :deletedAt)',
+                'INSERT INTO {table} ({id}, {owner_id}, {original_name}, {mime_type}, {size_bytes}, {storage_key}, {created_at}, {updated_at}, {deleted_at}) VALUES (CAST(:id AS uuid), CAST(:ownerId AS uuid), :name, :mime, 1, :storageKey, :createdAt, :updatedAt, :deletedAt)',
                 [
                     '{table}' => FileEntity::TABLE,
                     '{id}' => FileEntity::COLUMN_ID,
@@ -74,7 +74,6 @@ final class CleanupDeletedConsoleTest extends DatabaseTestCase
                     '{mime_type}' => 'mime_type',
                     '{size_bytes}' => 'size_bytes',
                     '{storage_key}' => FileEntity::COLUMN_STORAGE_KEY,
-                    '{status}' => FileEntity::COLUMN_STATUS,
                     '{created_at}' => FileEntity::COLUMN_CREATED_AT,
                     '{updated_at}' => FileEntity::COLUMN_UPDATED_AT,
                     '{deleted_at}' => FileEntity::COLUMN_DELETED_AT,
@@ -86,7 +85,6 @@ final class CleanupDeletedConsoleTest extends DatabaseTestCase
                 'name' => 'old.jpg',
                 'mime' => 'image/jpeg',
                 'storageKey' => 'files/'.$id,
-                'status' => 'Permanent',
                 'createdAt' => (new DateTimeImmutable('-40 days'))->format('Y-m-d H:i:s'),
                 'updatedAt' => (new DateTimeImmutable('-40 days'))->format('Y-m-d H:i:s'),
                 'deletedAt' => (new DateTimeImmutable('-40 days'))->format('Y-m-d H:i:s'),

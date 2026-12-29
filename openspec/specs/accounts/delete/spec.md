@@ -12,7 +12,7 @@ The API SHALL по `DELETE /api/accounts/{id}` с JWT с выбранным ак
 #### Scenario: Удаление владельцем
 - **GIVEN** владелец с выбранным аккаунтом удаляет аккаунт
 - **WHEN** `DELETE /api/accounts/{id}`
-- **THEN** `204`; аккаунт скрыт из списков; участники, настройки, refresh-токены и upload-сессии аккаунта удалены; глобальные аватары не затронуты; токены участников с этим аккаунтом дают `401 INVALID_CREDENTIALS`; данные остаются до фоновой чистки
+- **THEN** `204`; аккаунт скрыт из списков; участники, настройки, refresh-токены и не-`Completed` upload-сессии аккаунта удалены; файлы-аватары пользователей не затронуты; токены участников с этим аккаунтом дают `401 INVALID_CREDENTIALS`; данные остаются до фоновой чистки
 - **Covers:** `tests/Integration/Account/AccountControllerTest::testDeleteAccountReturnsNoContent`, `tests/Application/UseCase/Account/Action/AccountDeleteUseCaseTest::testSoftDeletesAccountAndRevokesAccess`
 
 #### Scenario: Удаление последнего аккаунта
@@ -39,4 +39,4 @@ The API SHALL по `DELETE /api/accounts/{id}` с JWT с выбранным ак
 #### Scenario: Фоновая чистка удалённого аккаунта
 - **GIVEN** soft-deleted аккаунт с задачами, группами, ассетами, файлами
 - **WHEN** истёк срок хранения и выполняется `app:data:cleanup-deleted`
-- **THEN** все данные аккаунта и его ссылки удалены физически; account-scoped файлы удалены, для них записан `storage.purge`; глобальные файлы пользователей (аватары) не затронуты
+- **THEN** все данные аккаунта и его ссылки удалены физически; файлы, оставшиеся без ссылок, удалены, для них записан `storage.purge`; файлы-аватары пользователей, на которые есть ссылки, не затронуты

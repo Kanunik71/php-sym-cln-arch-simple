@@ -164,7 +164,7 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
         }
 
         $sql = strtr(
-            'DELETE FROM {table} WHERE '.$where.' RETURNING {id}, {status}, {staging_key}',
+            'DELETE FROM {table} WHERE {status} <> :completed AND ('.$where.') RETURNING {id}, {status}, {staging_key}',
             [
                 '{table}' => FileUploadEntity::TABLE,
                 '{id}' => FileUploadEntity::COLUMN_ID,
@@ -174,6 +174,11 @@ final readonly class DoctrineFileUploadRepository implements FileUploadRepositor
                 '{owner_id}' => FileUploadEntity::COLUMN_OWNER_ID,
             ],
         );
+
+        // Completed upload sessions are upload candidates: they are removed by
+        // the TTL cleanup or account/user retention together with their file rows.
+        $bound['completed'] = FileUploadStatusEnum::Completed->value;
+        $boundTypes['completed'] = ParameterType::STRING;
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $connection->fetchAllAssociative($sql, $bound, $boundTypes);

@@ -180,9 +180,11 @@ $repo->save($model);
      репозиторий сортирует сам). Режим лока по назначению: строку меняем/
      удаляем — `lockForUpdateByIds` (`FOR UPDATE`); только ссылаемся (не дать
      удалить) — `lockForKeyShareByIds` (`FOR KEY SHARE`), который блокирует
-     `DELETE`/смену PK и конфликтует с `FOR UPDATE` писателей. Идемпотентную
-     мутацию (`promote` временного файла: уже `Permanent` — no-op) допустимо
-     выполнять под `FOR KEY SHARE`. Когда лок взят, существование проверяется
+     `DELETE`/смену PK и конфликтует с `FOR UPDATE` писателей. Привязка файлов
+     к ассету/аватару локи не берёт: владение и активность файла проверяются в
+     PREPARE (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable`),
+     редкая гонка с удалением файла даёт временную сироту до
+     `app:orphans:cleanup`. Когда лок взят, существование проверяется
      сразу после лока (`forResource` / `forPayload`), никаких проверок «до
      лока» как источника истины.
    - **CHECK** — Policy по фактам состояния (под локом, если он взят), до первой
@@ -242,12 +244,12 @@ $repo->save($model);
   Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
   (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
   `AssetImageLinkInterface::listImageFileIds()` для `asset_file`). UseCase не
-  объединяет поля вручную: в PREPARE — `diff(old, new)`, а под локом файлов
-  (`FileLockInterface::lockForUpdateByIds` в порядке локов последними) —
-  `assertLockedAttachable(newFileIds, lockedFilesById, userId, accountId)` с
-  `AttachFilePolicy` для account-scoped файлов; в MUTATE —
-  `apply($changes)` (promote + `FileDetachedEvent` на удалённые). При удалении
-  агрегата UseCase передаёт факт его file ids в Service, а тот вызывает
+  объединяет поля вручную: в PREPARE — `diff(old, new)`,
+  `FileRepositoryInterface::listByIds` и `assertAttachable(newFileIds, filesById, userId)` с
+  `AttachFilePolicy`: проверяются только владелец и активность файла (один файл
+  MAY иметь несколько ссылок), без локов; в MUTATE — `apply($changes)`
+  (`FileDetachedEvent` на удалённые; promote/status у файла отсутствуют). При
+  удалении агрегата UseCase передаёт факт его file ids в Service, а тот вызывает
   `FileAssignmentService::detach($fileIds)`. Сам `FileAssignmentService` локи не
   берёт. `FileDetachedEvent` несёт только `fileId`; `FileDeleteUnreferencedUseCase`
   мягко удаляет файл, физическая чистка и `storage.purge` — по retention.
@@ -468,7 +470,7 @@ $policy->assertEmailAvailable($email, $exists);
   доступны accountless-пользователю, управление требует выбранного аккаунта.
 - **Account-scoped контекст** передаётся явно `string $accountId` в UseCase и
   порты (`Task`, `TaskGroup`, `Asset`, `File` кроме публичных подписанных
-  download/PUT и глобального `FileDeleteUnreferencedUseCase`, `FileUpload`,
+  download/PUT и общесистемного `FileDeleteUnreferencedUseCase`, `FileUpload`,
   `Notification`, `User` query/update/delete). Lookup/мутации/локи — по
   `(id, accountId)`: чужой или soft-deleted ресурс — `*NotFoundException::forResource`
   (`404`); ссылка из тела на ресурс другого аккаунта — `forPayload` (`422`).
@@ -482,15 +484,18 @@ $policy->assertEmailAvailable($email, $exists);
   `null`; `UserRefreshUseCase` в одной транзакции проверяет контекст и отзывает
   семейство при ошибке; `UserSwitchAccountUseCase` меняет `lastAccountId` и
   выдаёт новую пару.
-- **Файлы**: account-scoped файлы имеют `accountId`, глобальные файлы
-  пользователя (аватары) — `accountId = null`; account-scoped операции видят
-  только файлы своего аккаунта, глобальные — только через профиль/скачивание.
-  `UserUpdateUseCase` под `FileLockInterface::lockForUpdateByIds` проверяет
-  владельца/аккаунт, запрещает файл с `asset_file` (`FILE_ALREADY_ATTACHED`) и
-  переводит аватар в глобальный `Permanent` (`account_id = NULL`).
+- **Файлы**: `files` хранит `owner_id` и метаданные S3-объекта без `accountId`
+  и `status`; привязки живут в отдельных таблицах/колонках (`asset_file`,
+  `users.avatar_file_id`). Привязка проверяет только владельца активного файла;
+  один файл MAY быть привязан к нескольким сущностям (аватар и ассеты). Account
+  определяется сущностью-целью. `UserUpdateUseCase` проверяет владельца и
+  активность аватара в PREPARE без локов
+  (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable`),
+  строку файла не меняет; гонка с удалением файла даёт временную сироту до
+  `app:orphans:cleanup`.
 - **Удаление и retention**: `AccountLifecycleService::softDeleteAndDetachAccess`
-  мягко удаляет аккаунт и чистит участия/prefs/токены/upload-сессии (+
-  `storage.purge`), не трогая бизнес-данные и глобальные аватары.
+  мягко удаляет аккаунт и чистит участия/prefs/токены/не-`Completed`
+  upload-сессии (+ `storage.purge`), не трогая бизнес-данные и файлы-аватары.
   `UserDeleteUseCase` одной транзакцией мягко удаляет профиль, чистит его
   технические строки и owned-аккаунты; данные в общих аккаунтах сохраняются.
   `UseCase/Retention/Action/DeletedCleanupUseCase` (`app:data:cleanup-deleted`)
@@ -536,14 +541,14 @@ $policy->assertEmailAvailable($email, $exists);
   upload-сессии + `storage.purge`, `task_users`), но не удаляют бизнес-данные
   физически. Физическая чистка — `app:data:cleanup-deleted`
   (`UseCase/Retention/Action/DeletedCleanupUseCase`, `RetentionRepositoryInterface`)
-  по `app.retention.deleted_days`; удаление аккаунта сохраняет глобальные файлы
-  пользователей.
+  по `app.retention.deleted_days`; удаление аккаунта сохраняет файлы-аватары,
+  на которые ссылаются пользователи.
 - Ссылки на файлы: `FileDetachedEvent` (только `fileId`) ставит
   `FileAssignmentService::detach`; `FileDeleteUnreferencedUseCase` после доставки
-  outbox лочит файл глобально по id и мягко удаляет строку при отсутствии ссылок;
-  `storage.purge` и физическое удаление — по retention. Глобальные аватары
-  (`files.account_id = NULL`) не привязаны к аккаунту и удаление аккаунта их не
-  затрагивает.
+  outbox лочит файл по id и мягко удаляет строку при отсутствии ссылок;
+  `storage.purge` и физическое удаление — по retention. Файл-аватар — обычная
+  ссылка `users.avatar_file_id`; удаление аккаунта его не затрагивает, пока на
+  файл есть ссылка.
 - Несколько записей в одном use case — в `TransactionManagerInterface::run`.
   Object storage и messenger — интенты outbox внутри той же транзакции; cache —
   после commit. Замыкание `run()` должно быть повторяемым: при retryable-ошибке

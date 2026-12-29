@@ -119,8 +119,12 @@ final class OrphanCleanupUseCaseTest extends DatabaseTestCase
             ['id' => $missingId],
         ));
         self::assertSame(0, $this->rawCount(
-            'SELECT COUNT(*) FROM file_uploads WHERE id = ANY(ARRAY[CAST(:pending AS uuid), CAST(:completed AS uuid)])',
-            ['pending' => $pendingUpload->id, 'completed' => $completedUpload->id],
+            'SELECT COUNT(*) FROM file_uploads WHERE id = CAST(:id AS uuid)',
+            ['id' => $pendingUpload->id],
+        ));
+        self::assertSame(1, $this->rawCount(
+            'SELECT COUNT(*) FROM file_uploads WHERE id = CAST(:id AS uuid)',
+            ['id' => $completedUpload->id],
         ));
 
         $childAfter = $this->bed->taskRepository()->findById($child->id, $accountId);
@@ -153,6 +157,28 @@ final class OrphanCleanupUseCaseTest extends DatabaseTestCase
 
         $second = $useCase->execute();
         self::assertSame(0, $second->repaired);
+    }
+
+    public function testClearsAvatarPointingToSoftDeletedFile(): void
+    {
+        $owner = $this->createUser('owner@example.com');
+        $account = $this->createAccount($owner->getId());
+        $file = $this->createFile($account->id, $owner->getId());
+
+        $this->rawExec(
+            'UPDATE users SET avatar_file_id = CAST(:fileId AS uuid) WHERE id = CAST(:userId AS uuid)',
+            ['fileId' => $file->id, 'userId' => $owner->getId()],
+        );
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
+        $this->bed->clear();
+
+        $result = $this->bed->get(OrphanCleanupUseCase::class)->execute();
+
+        self::assertGreaterThan(0, $result->repaired);
+        $this->bed->clear();
+        $after = $this->bed->userRepository()->findById($owner->getId());
+        self::assertNotNull($after);
+        self::assertNull($after->avatarFileId);
     }
 
     public function testKeepsOwnedAggregatesOfMissingUserAndCleansTechnicalRows(): void
@@ -378,12 +404,11 @@ final class OrphanCleanupUseCaseTest extends DatabaseTestCase
     private function createFile(string $accountId, string $ownerId): FileModel
     {
         return $this->bed->run(fn (): FileModel => $this->bed->fileRepository()->save(
-            FileModel::createTemporary(
+            FileModel::create(
                 ownerId: $ownerId,
                 originalName: 'file.jpg',
                 mimeType: 'image/jpeg',
                 sizeBytes: 1,
-                accountId: $accountId,
             ),
         ));
     }

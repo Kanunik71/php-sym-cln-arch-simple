@@ -17,7 +17,6 @@ final class AppScheduleProviderTest extends TestCase
     {
         $provider = new AppScheduleProvider(
             cache: $this->createMock(CacheInterface::class),
-            fileCleanupCron: '*/10 * * * *',
             fileUploadCleanupCron: '*/10 * * * *',
             refreshTokenCleanupCron: '30 3 * * *',
             deletedCleanupCron: '15 * * * *',
@@ -43,7 +42,6 @@ final class AppScheduleProviderTest extends TestCase
         }
 
         self::assertContains('app:data:cleanup-deleted', $commands);
-        self::assertContains('app:files:cleanup-tmp', $commands);
         self::assertContains('app:files:cleanup-uploads', $commands);
         self::assertContains('app:auth:cleanup-refresh-tokens', $commands);
         self::assertContains('app:orphans:cleanup', $commands);

@@ -28,21 +28,22 @@ interface FileUploadRepositoryInterface
     ): array;
 
     /**
-     * Hard-deletes all upload sessions of an account.
+     * Hard-deletes all non-Completed upload sessions of an account; Completed
+     * sessions stay upload candidates until TTL/retention cleanup.
      *
      * @return list<FileUploadCleanupItemModel>
      */
     public function deleteByAccountId(string $accountId): array;
 
     /**
-     * Hard-deletes upload sessions of a user in an account.
+     * Hard-deletes non-Completed upload sessions of a user in an account.
      *
      * @return list<FileUploadCleanupItemModel>
      */
     public function deleteByOwnerIdAndAccount(string $ownerId, string $accountId): array;
 
     /**
-     * Hard-deletes all upload sessions of a user.
+     * Hard-deletes all non-Completed upload sessions of a user.
      *
      * @return list<FileUploadCleanupItemModel>
      */

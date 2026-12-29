@@ -8,7 +8,6 @@ use App\Application\Model\File\FileModel;
 
 final readonly class AttachFilePolicy
 {
-    // Temporary (first attach) and Permanent (re-attach / already linked) are both allowed.
     public function canAttach(FileModel $file, string $userId): bool
     {
         return $file->ownerId === $userId;

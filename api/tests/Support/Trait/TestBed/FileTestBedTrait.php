@@ -6,6 +6,7 @@ namespace App\Tests\Support\Trait\TestBed;
 
 use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\FileModel;
+use App\Application\Model\File\FileUploadModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
@@ -93,12 +94,11 @@ trait FileTestBedTrait
         string $originalName = 'avatar.jpg',
     ): FileModel {
         $contents = self::minimalJpegBytes();
-        $file = FileModel::createTemporary(
+        $file = FileModel::create(
             ownerId: $ownerId,
             originalName: $originalName,
             mimeType: 'image/jpeg',
             sizeBytes: strlen($contents),
-            accountId: $accountId,
         );
 
         return $this->saveUploadedTmpImage($file, $contents);
@@ -106,16 +106,58 @@ trait FileTestBedTrait
 
     public function uploadGlobalTmpImage(string $ownerId, string $originalName = 'avatar.jpg'): FileModel
     {
-        $contents = self::minimalJpegBytes();
-        $file = FileModel::createTemporary(
+        return $this->uploadTmpImage('', $ownerId, $originalName);
+    }
+
+    public function createCompletedUploadCandidate(
+        string $accountId,
+        string $ownerId,
+        string $originalName = 'avatar.jpg',
+    ): FileModel {
+        $file = $this->uploadTmpImage($accountId, $ownerId, $originalName);
+        $now = new DateTimeImmutable();
+        $upload = new FileUploadModel(
+            id: $file->id,
+            accountId: $accountId,
             ownerId: $ownerId,
-            originalName: $originalName,
-            mimeType: 'image/jpeg',
-            sizeBytes: strlen($contents),
-            accountId: null,
+            originalName: $file->originalName,
+            mimeType: $file->mimeType,
+            sizeBytes: $file->sizeBytes,
+            stagingKey: FileUploadModel::stagingKey($file->id),
+            status: FileUploadStatusEnum::Completed,
+            expiresAt: $now,
+            createdAt: $file->createdAt,
+            updatedAt: $file->updatedAt,
+        );
+        $this->run(fn (): FileUploadModel => $this->fileUploads->save($upload));
+
+        return $file;
+    }
+
+    public function expireCompletedUpload(string $uploadId): void
+    {
+        $connection = $this->get(EntityManagerInterface::class)->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        $sql = strtr(
+            'UPDATE {table} SET {updated_at} = :updatedAt WHERE {id} = :id',
+            [
+                '{table}' => FileUploadEntity::TABLE,
+                '{updated_at}' => FileUploadEntity::COLUMN_UPDATED_AT,
+                '{id}' => FileUploadEntity::COLUMN_ID,
+            ],
         );
 
-        return $this->saveUploadedTmpImage($file, $contents);
+        $connection->executeStatement(
+            $sql,
+            [
+                'updatedAt' => new DateTimeImmutable('-25 hours'),
+                'id' => DoctrineUuidUtils::toDatabaseValue($uploadId, $platform),
+            ],
+            [
+                'updatedAt' => Types::DATETIME_IMMUTABLE,
+                'id' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
     }
 
     public function findFileById(string $id): ?FileModel

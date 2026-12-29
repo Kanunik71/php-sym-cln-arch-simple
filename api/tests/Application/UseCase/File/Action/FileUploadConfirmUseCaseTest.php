@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\UseCase\File\Action;
 
-use App\Application\Enum\File\FileStatusEnum;
 use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\ValidationException;
@@ -18,7 +17,7 @@ use App\Tests\Support\TestBed;
 
 final class FileUploadConfirmUseCaseTest extends DatabaseTestCase
 {
-    public function testConfirmMovesObjectAndCreatesTemporaryFile(): void
+    public function testConfirmMovesObjectAndCreatesFile(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
@@ -43,14 +42,13 @@ final class FileUploadConfirmUseCaseTest extends DatabaseTestCase
         );
 
         self::assertSame($ticket->uploadId, $view->id);
-        self::assertSame(FileStatusEnum::Temporary, $view->status);
         self::assertSame('photo.jpg', $view->originalName);
         self::assertSame('image/jpeg', $view->mimeType);
         self::assertSame(strlen($bytes), $view->sizeBytes);
 
         $file = $this->bed->findFileById($ticket->uploadId);
         self::assertNotNull($file);
-        self::assertSame($accountId, $file->accountId);
+        self::assertSame($user->getId(), $file->ownerId);
 
         self::assertFalse($storage->exists($ticket->key));
         self::assertTrue($storage->exists(FileModel::storageKey($ticket->uploadId)));

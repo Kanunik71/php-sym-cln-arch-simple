@@ -7,9 +7,8 @@ namespace App\Tests\Application\Service\File\Lifecycle;
 use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
-use App\Application\Model\File\FileModel;
-use App\Application\Port\File\FileLockInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
+use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 
@@ -37,19 +36,18 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         self::assertSame(2, $this->bed->outboxRowsCount());
     }
 
-    public function testAssertLockedAttachableRejectsMissingFile(): void
+    public function testAssertAttachableRejectsMissingFile(): void
     {
         $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
         $assignment = $this->bed->get(FileAssignmentService::class);
         $missingFileId = UidUtils::generateString();
 
         $this->expectException(FileNotFoundException::class);
 
-        $assignment->assertLockedAttachable([$missingFileId], [], $user->getId(), $accountId);
+        $assignment->assertAttachable([$missingFileId], [], $user->getId());
     }
 
-    public function testAssertLockedAttachableRejectsForeignFileAsPayloadError(): void
+    public function testAssertAttachableRejectsForeignFileAsPayloadError(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
@@ -59,11 +57,10 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         $assignment = $this->bed->get(FileAssignmentService::class);
 
         try {
-            $assignment->assertLockedAttachable(
+            $assignment->assertAttachable(
                 [$foreignFile->id],
                 [$foreignFile->id => $foreignFile],
                 $user->getId(),
-                $accountId,
             );
             self::fail('Foreign file must be rejected.');
         } catch (UnauthorizedFileAccessException $exception) {
@@ -71,74 +68,16 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         }
     }
 
-    public function testAssertLockedAttachableRejectsFileFromAnotherAccountAsNotFound(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
-        $file = $this->bed->uploadTmpImage($otherAccountId, $user->getId());
-        $assignment = $this->bed->get(FileAssignmentService::class);
-
-        $this->expectException(FileNotFoundException::class);
-
-        $assignment->assertLockedAttachable(
-            [$file->id],
-            [$file->id => $file],
-            $user->getId(),
-            $accountId,
-        );
-    }
-
-    public function testAssertLockedAttachableRejectsGlobalFileAsNotFound(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $globalFile = $this->bed->uploadGlobalTmpImage($user->getId());
-        $assignment = $this->bed->get(FileAssignmentService::class);
-
-        $this->expectException(FileNotFoundException::class);
-
-        $assignment->assertLockedAttachable(
-            [$globalFile->id],
-            [$globalFile->id => $globalFile],
-            $user->getId(),
-            $accountId,
-        );
-    }
-
-    public function testAssertLockedAttachableChecksAccountUnderLock(): void
-    {
-        $user = $this->bed->seedDefaultUser();
-        $accountId = $this->bed->createAccountFor($user->getId());
-        $otherAccountId = $this->bed->createAccountFor($user->getId(), 'Other account');
-        $file = $this->bed->uploadTmpImage($otherAccountId, $user->getId());
-        $assignment = $this->bed->get(FileAssignmentService::class);
-
-        $fileLock = $this->bed->get(FileLockInterface::class);
-        /** @var array<string, FileModel> $locked */
-        $locked = $this->bed->run(
-            fn (): array => $fileLock->lockForUpdateByIds([$file->id]),
-        );
-
-        $this->expectException(FileNotFoundException::class);
-
-        $assignment->assertLockedAttachable([$file->id], $locked, $user->getId(), $accountId);
-    }
-
-    public function testAssertLockedAttachableAcceptsOwnedAccountFile(): void
+    public function testAssertAttachableAcceptsOwnedFile(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
         $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $assignment = $this->bed->get(FileAssignmentService::class);
-        $fileLock = $this->bed->get(FileLockInterface::class);
+        $filesById = CollectionUtils::keyById($this->bed->fileRepository()->listByIds([$file->id]));
 
-        $locked = $this->bed->run(
-            fn (): array => $fileLock->lockForUpdateByIds([$file->id]),
-        );
+        $assignment->assertAttachable([$file->id], $filesById, $user->getId());
 
-        $assignment->assertLockedAttachable([$file->id], $locked, $user->getId(), $accountId);
-
-        self::assertArrayHasKey($file->id, $locked);
+        self::assertArrayHasKey($file->id, $filesById);
     }
 }

@@ -97,10 +97,10 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
         }
 
         if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR && !$this->debug) {
-            return new ErrorResponseModel(
+            return (new ErrorResponseModel(
                 error: 'Internal server error.',
                 codeId: ErrorCodeEnum::ValidationError,
-            )->toArray();
+            ))->toArray();
         }
 
         return ErrorResponseModel::fromThrowable($throwable)->toArray();

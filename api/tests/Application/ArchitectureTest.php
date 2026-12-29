@@ -198,6 +198,15 @@ final class ArchitectureTest extends TestCase
         );
     }
 
+    public function testUploadCleanupDoesNotUseRowLocks(): void
+    {
+        self::assertNoImports(
+            from: static fn (string $class): bool => $class === 'App\\Application\\UseCase\\File\\Action\\FileCleanupUploadsUseCase',
+            to: static fn (string $class): bool => str_ends_with($class, 'LockInterface'),
+            message: 'Upload candidate cleanup must not take row locks on files: attach is lock-free, a race is an allowed temporary orphan cleaned by app:orphans:cleanup.',
+        );
+    }
+
     public function testPresentationDoesNotDependOnInfrastructure(): void
     {
         self::assertNoImports(

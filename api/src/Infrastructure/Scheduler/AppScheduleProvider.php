@@ -17,8 +17,6 @@ final class AppScheduleProvider implements ScheduleProviderInterface
 {
     public function __construct(
         private CacheInterface $cache,
-        #[Autowire(param: 'app.scheduler.file_cleanup_cron')]
-        private string $fileCleanupCron,
         #[Autowire(param: 'app.scheduler.file_upload_cleanup_cron')]
         private string $fileUploadCleanupCron,
         #[Autowire(param: 'app.scheduler.refresh_token_cleanup_cron')]
@@ -35,12 +33,6 @@ final class AppScheduleProvider implements ScheduleProviderInterface
         return (new SymfonySchedule())
             ->stateful($this->cache)
             ->processOnlyLastMissedRun(true)
-            ->add(
-                RecurringMessage::cron(
-                    $this->fileCleanupCron,
-                    new RunCommandMessage('app:files:cleanup-tmp'),
-                ),
-            )
             ->add(
                 RecurringMessage::cron(
                     $this->fileUploadCleanupCron,

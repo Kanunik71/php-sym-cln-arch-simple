@@ -19,9 +19,8 @@ use App\Shared\Utils\ArrayUtils;
  * Single entry point for file assignments of any aggregate:
  *
  * - diff() computes what is added/removed between the stored and the new set;
- * - assertLockedAttachable() validates already locked files (FOR UPDATE) inside the transaction;
- * - apply() promotes new files and queues FileDetachedEvent for removed ones
- *   inside the transaction;
+ * - assertAttachable() validates active files passed as facts;
+ * - apply() queues FileDetachedEvent for removed links inside the transaction;
  * - detach() queues FileDetachedEvent for every file of a deleted aggregate.
  *   Deletion of orphaned files is done asynchronously by
  *   FileDeleteUnreferencedUseCase.
@@ -30,7 +29,6 @@ final readonly class FileAssignmentService
 {
     public function __construct(
         private AttachFilePolicy $attachFilePolicy,
-        private FileLifecycleService $fileLifecycleService,
         private OutboxWriterInterface $outbox,
     ) {
     }
@@ -52,22 +50,27 @@ final readonly class FileAssignmentService
     }
 
     /**
-     * Validates locked files passed as facts (map keyed by file id). No I/O is performed.
+     * Validates active files passed as facts (map keyed by file id). No I/O is performed.
      *
      * @param list<string>             $fileIds
-     * @param array<string, FileModel> $lockedFilesById
+     * @param array<string, FileModel> $filesById
      */
-    public function assertLockedAttachable(
+    public function assertAttachable(
         array $fileIds,
-        array $lockedFilesById,
+        array $filesById,
         string $userId,
-        string $accountId,
     ): void {
-        if ($fileIds === []) {
-            return;
-        }
+        foreach ($fileIds as $fileId) {
+            $file = $filesById[$fileId] ?? null;
 
-        $this->assertFilesAttachable($fileIds, $lockedFilesById, $userId, $accountId);
+            if ($file === null) {
+                throw FileNotFoundException::forPayload($fileId);
+            }
+
+            if (!$this->attachFilePolicy->canAttach($file, $userId)) {
+                throw UnauthorizedFileAccessException::forPayload($file->id, $userId);
+            }
+        }
     }
 
     /**
@@ -75,8 +78,6 @@ final readonly class FileAssignmentService
      */
     public function apply(FileChangesModel $changes): void
     {
-        $this->fileLifecycleService->promote($changes->newFileIds);
-
         $this->detach($changes->removedFileIds);
     }
 
@@ -102,28 +103,5 @@ final readonly class FileAssignmentService
             ),
             $fileIds,
         ));
-    }
-
-    /**
-     * @param list<string>             $fileIds
-     * @param array<string, FileModel> $filesById
-     */
-    private function assertFilesAttachable(
-        array $fileIds,
-        array $filesById,
-        string $userId,
-        string $accountId,
-    ): void {
-        foreach ($fileIds as $fileId) {
-            $file = $filesById[$fileId] ?? null;
-
-            if ($file === null || $file->accountId !== $accountId) {
-                throw FileNotFoundException::forPayload($fileId);
-            }
-
-            if (!$this->attachFilePolicy->canAttach($file, $userId)) {
-                throw UnauthorizedFileAccessException::forPayload($file->id, $userId);
-            }
-        }
     }
 }

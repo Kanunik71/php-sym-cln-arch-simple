@@ -75,6 +75,36 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testGetAssetWithMissingImageFileReturnsOkAndDownloadNotFound(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $file = $this->bed->uploadTmpImage($accountId, $this->demoUser->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $this->demoUser->getId(),
+            name: 'Laptop',
+            imageFileIds: [$file->id],
+        );
+        $this->bed->run(fn () => $this->bed->fileRepository()->delete($file));
+        $this->bed->clear();
+
+        $this->client->request(
+            'GET',
+            '/api/assets/'.$asset->id,
+            server: $this->demoAuthorizedServer(),
+        );
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $detail = $this->decodeModel($this->client, AssetDetailModel::class);
+        self::assertCount(1, $detail->images);
+        self::assertSame($file->id, $detail->images[0]->id);
+
+        $this->client->request('GET', $this->relativePath($detail->images[0]->url));
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+    }
+
     public function testGetUnknownAssetReturnsNotFound(): void
     {
         $this->authenticateWithAccount();
@@ -233,10 +263,11 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
     }
 
-    public function testCreateAssetWithGlobalAvatarFileReturnsNotFound(): void
+    public function testCreateAssetWithOwnFileFromAnotherAccountReturnsCreated(): void
     {
         $this->authenticateWithAccount();
-        $globalFile = $this->bed->uploadGlobalTmpImage($this->demoUser->getId());
+        $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other');
+        $file = $this->bed->uploadTmpImage($otherAccountId, $this->demoUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -246,13 +277,12 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
                 name: 'Laptop',
                 price: new MoneyVo(999.99),
                 type: AssetTypeEnum::Physical,
-                imageFileIds: [$globalFile->id],
+                imageFileIds: [$file->id],
             ))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
-        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+        $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
     }
 
     public function testUpdateUnknownAssetReturnsNotFound(): void
@@ -340,12 +370,12 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         $this->assertSame(ErrorCodeEnum::UnauthorizedFileAccess, $this->decodeErrorModel($this->client)->codeId);
     }
 
-    public function testUpdateAssetWithFileFromAnotherAccountReturnsNotFound(): void
+    public function testUpdateAssetWithOwnFileFromAnotherAccountReturnsOk(): void
     {
         $accountId = $this->authenticateWithAccount();
         $otherAccountId = $this->bed->createAccountFor($this->demoUser->getId(), 'Other account');
         $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $this->demoUser->getId(), name: 'Laptop');
-        $foreignFile = $this->bed->uploadTmpImage($otherAccountId, $this->demoUser->getId());
+        $file = $this->bed->uploadTmpImage($otherAccountId, $this->demoUser->getId());
 
         $this->requestJson(
             $this->client,
@@ -354,13 +384,12 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
             (new AssetUpdateModel(
                 name: 'Desktop',
                 price: new MoneyVo(1299.99),
-                imageFileIds: [$foreignFile->id],
+                imageFileIds: [$file->id],
             ))->toArray(),
             server: $this->demoAuthorizedServer(),
         );
 
-        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
-        $this->assertSame(ErrorCodeEnum::FileNotFound, $this->decodeErrorModel($this->client)->codeId);
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
     public function testCreateAssetWithForeignTaskReturnsUnprocessableEntity(): void
