@@ -85,7 +85,7 @@ The API SHALL при непустом `password` в `PUT /api/users/{id}` зам
 - **Covers:** `tests/Integration/User/UserControllerTest::testUpdateRejectsShortPassword`
 
 ### Requirement: Аватар только из своих файлов
-The API SHALL при установке `avatarFileId` требовать, чтобы файл существовал (`422` с `codeId = FILE_NOT_FOUND` — ссылка из тела) и принадлежал текущему пользователю (`422` с `codeId = UNAUTHORIZED_FILE_ACCESS` иначе — ссылка из тела); в ответе `avatarFileId` представлен полем `avatar` — объектом `{id, url}` (см. требование «Состав профиля в ответе» в [users](../spec.md)).
+The API SHALL при установке `avatarFileId` требовать файл пользователя в текущем аккаунте или глобальный: отсутствует/другой аккаунт — `422 FILE_NOT_FOUND`, чужой пользователь — `422 UNAUTHORIZED_FILE_ACCESS`, файл привязан к ассету — `422 FILE_ALREADY_ATTACHED`. Файл повышается до `Permanent` и становится глобальным (`account_id = NULL`), доступен из любого аккаунта; прежний аватар отвязывается и при отсутствии ссылок soft-deleted.
 
 #### Scenario: Чужой файл
 - **GIVEN** `avatarFileId` — файл другого пользователя
@@ -99,10 +99,36 @@ The API SHALL при установке `avatarFileId` требовать, чт�
 - **THEN** `422` с `codeId = FILE_NOT_FOUND`
 - **Covers:** `tests/Integration/User/UserControllerTest::testUpdateWithUnknownAvatarFileReturnsUnprocessableEntity`
 
+#### Scenario: Файл из другого аккаунта
+- **GIVEN** `avatarFileId` принадлежит текущему пользователю, но загружен в другом аккаунте и не является глобальным
+- **WHEN** `PUT /api/users/{id}` с этим `avatarFileId`
+- **THEN** `422 FILE_NOT_FOUND`; профиль не изменён
+- **Covers:** `tests/Integration/User/UserControllerTest::testUpdateWithAvatarFromAnotherAccountReturnsUnprocessableEntity`
+
+#### Scenario: Файл уже привязан к ассету
+- **GIVEN** `avatarFileId` — файл текущего пользователя в текущем аккаунте, привязанный к ассету (`asset_file`)
+- **WHEN** `PUT /api/users/{id}` с этим `avatarFileId`
+- **THEN** `422 FILE_ALREADY_ATTACHED`; профиль и ассет не изменены
+- **Covers:** `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testRejectsAvatarFromFileAttachedToAsset`
+
+#### Scenario: Аватар доступен из другого аккаунта
+- **GIVEN** пользователь установил аватар под аккаунтом A
+- **WHEN** его профиль читается под аккаунтом B
+- **THEN** `avatar` содержит тот же файл и подписанный URL; файл остаётся после удаления аккаунта A
+
+### Requirement: Событие обновления привязано к аккаунту
+The API SHALL включать `accountId` текущего запроса в `UserUpdatedEvent`; доставка уведомления `user_updated` использует настройки пары пользователь+этот аккаунт.
+
+#### Scenario: Событие обновления содержит аккаунт
+- **GIVEN** пользователь обновляет профиль под аккаунтом A
+- **WHEN** транзакция `PUT /api/users/{id}` закоммичена
+- **THEN** в outbox записан `user.updated` с `accountId = A`; уведомление использует настройки пары пользователь+A
+- **Covers:** `tests/Application/UseCase/User/Action/UserUpdateUseCaseTest::testEmitsAccountScopedUpdatedEvent`
+
 ## Notes
 
 - Политика пароля и её границы описаны в [auth](../../auth/spec.md); здесь — только поведение `PUT /api/users/{id}`.
 - Реализация: `avatarFileId` проверяется на соответствие виду 36 hex-символов и дефисов; строка такого вида, не разбираемая как UUID, приводит к `400` при сохранении.
-- Реализация: транзакция `PUT` покрывает профиль, повышение нового аватара и событие `FileDetachedEvent` на прежний аватар (если он сменился); `UserUpdatedEvent` пишется в outbox внутри транзакции. `FileDeleteUnreferencedUseCase` асинхронно удаляет прежний файл и пишет `storage.purge`, только если на него не осталось ссылок. Доставку выполняет воркер `app:outbox:relay`.
+- Реализация: `UserUpdateUseCase` в одной транзакции лочит пользователя `FOR UPDATE`, затем новый `avatarFileId` глобально `FOR UPDATE` (`FileLockInterface`); под локом проверяет владельца (`422 UNAUTHORIZED_FILE_ACCESS`), account-scope/global (`422 FILE_NOT_FOUND`) и привязку к `asset_file` (`422 FILE_ALREADY_ATTACHED`), переводит файл в глобальный `Permanent` (`account_id = NULL`), сохраняет профиль, отзывает refresh-сессии при смене пароля, пишет `FileDetachedEvent` (только `fileId`) на прежний аватар и `UserUpdatedEvent` с `accountId` в outbox. `FileDeleteUnreferencedUseCase` после доставки outbox мягко удаляет отвязанный файл при отсутствии ссылок; `storage.purge` и физическая чистка — по retention (`app:data:cleanup-deleted`). Доставку выполняет воркер `app:outbox:relay`.
 - Реализация: self-доступ проверяется до загрузки пользователя (чужой id — `403` без запроса в БД, независимо от существования). В транзакции `PUT` строка пользователя лочится `FOR UPDATE` и существование active-строки перепроверяется: конкурентное soft delete, успевшее закоммититься, даёт `404 USER_NOT_FOUND` вместо записи в удалённую строку.
-- Soft-deleted пользователь не обновляется: `findById` скрывает его и отдаёт `404 USER_NOT_FOUND`.
+- Soft-deleted пользователь не обновляется: `findById` скрывает его и отдаёт `404 USER_NOT_FOUND`; чужой `avatarFileId` другого аккаунта не принимается (`422 FILE_NOT_FOUND`), глобальный аватар другого пользователя отклоняется по владельцу (`422 UNAUTHORIZED_FILE_ACCESS`).

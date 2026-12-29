@@ -46,9 +46,22 @@ The API SHALL при переходе в `Active` с переданным `userI
 - **THEN** `422 USER_NOT_FOUND`
 - **Covers:** `tests/Integration/Task/TaskControllerTest::testChangeStatusWithUnknownAssigneeReturnsUnprocessableEntity`
 
+### Requirement: Назначение участника в границах аккаунта
+The API SHALL при смене статуса на `Active` с `userId` проверять, что пользователь состоит участником текущего аккаунта; пользователь другого аккаунта или не-участник SHALL давать `422 USER_NOT_FOUND` (ссылка из тела). Задача другого аккаунта — `404 TASK_NOT_FOUND`.
+
+#### Scenario: Назначение не-участника аккаунта
+- **GIVEN** `userId` — пользователь другого аккаунта (или не состоит в текущем аккаунте)
+- **WHEN** `PATCH /api/tasks/{id}/status` с `status=Active` и этим `userId`
+- **THEN** `422 USER_NOT_FOUND`; участник задачи не добавлен
+
+#### Scenario: Задача другого аккаунта
+- **GIVEN** задача принадлежит другому аккаунту
+- **WHEN** `PATCH /api/tasks/{id}/status`
+- **THEN** `404 TASK_NOT_FOUND`
+
 ## Notes
 
-- Реализация: задача лочится `FOR UPDATE` внутри транзакции, назначаемый пользователь — `FOR KEY SHARE` до лока задачи.
+- Реализация: перед транзакцией проверяется активное участие назначаемого пользователя в текущем аккаунте (`422 USER_NOT_FOUND`), внутри транзакции он лочится `FOR KEY SHARE`, затем задача лочится `FOR UPDATE` в границах аккаунта.
 - Правила переходов и статусов задачи — в [tasks](../spec.md); доступ к смене статуса — в [access](../access/spec.md).
 - Реализация: `withForcedStatus()` переходы не проверяет — статус участника меняется принудительно.
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Action/TaskChangeStatusUseCase.php`, `api/src/Application/Service/Task/Lifecycle/TaskUserListService.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

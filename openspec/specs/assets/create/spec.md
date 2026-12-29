@@ -37,11 +37,20 @@ The API SHALL создавать ассет через `POST /api/assets` (`name
 - **THEN** транзакция откатывается; ассет не создан
 - **Covers:** `tests/Application/UseCase/Asset/Action/AssetCreateUseCaseTest::testRollsBackAssetWhenFileAttachFails`
 
+### Requirement: Создание ассета в границах аккаунта
+The API SHALL создавать ассет в текущем аккаунте с `ownerId` = текущий пользователь; `taskIds` ищутся в текущем аккаунте (чужая/soft-deleted задача — `422 TASK_NOT_FOUND`), `imageFileIds` — account-scoped файлы текущего аккаунта и пользователя (чужой аккаунт/глобальный файл — `422 FILE_NOT_FOUND`, другой пользователь — `422 UNAUTHORIZED_FILE_ACCESS`).
+
+#### Scenario: Задача и файл из другого аккаунта
+- **GIVEN** `taskIds` или `imageFileIds` указывают на сущность другого аккаунта
+- **WHEN** `POST /api/assets` в текущем аккаунте
+- **THEN** `422 TASK_NOT_FOUND`/`422 FILE_NOT_FOUND`; ассет не создан
+- **Covers:** `tests/Integration/Asset/AssetControllerTest::testCreateAssetWithTaskFromAnotherAccountReturnsUnprocessableEntity`
+
 ## Notes
 
-- Реализация: `taskIds`/`taskId` и файлы проверяются без локов в PREPARE, до транзакции; в транзакции только записи. Внешних ключей нет: при гонке с удалением задачи/файла возможна временная сирота link-строки, её удаляет `app:orphans:cleanup`; ассет при этом создаётся.
+- Реализация: `taskIds`/`taskId` ищутся в текущем аккаунте без локов в PREPARE; файлы в транзакции лочатся глобально `FOR UPDATE` последними в порядке локов (`FileLockInterface::lockForUpdateByIds`), под локом проверяются `account_id`/владение/`asset_file` (`422 FILE_NOT_FOUND`/`UNAUTHORIZED_FILE_ACCESS`); повышение и записи связей — в той же транзакции. Внешних ключей нет: при гонке с удалением задачи возможна временная сирота link-строки, её удаляет `app:orphans:cleanup`; ассет при этом создаётся.
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
-- Ссылки `taskIds`/`imageFileIds` проверяются **до** сохранения: несуществующая ссылка — `422`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
+- Ссылки `taskIds`/`imageFileIds` проверяются до сохранения: несуществующая/чужая ссылка — `422`, ассет не создаётся. Ошибка прикрепления уже существующего файла (чужой файл) откатывает транзакцию.
 - Реализация: сохранение ассета, связи с задачами и повышение файлов идут в одной транзакции; повышение меняет только статус файла (`files/{id}` иммутабелен, объект в storage не двигается).
 - Реализация: повторяющиеся `taskIds`/`imageFileIds` тихо нормализуются конструктором модели (`ArrayUtils::uniquePreservingOrder`) — уникальные id в порядке первого вхождения; в БД связь хранится один раз, дубликат не является ошибкой `400`.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Presentation/Controller/Task/TaskAssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetCreateUseCase.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

@@ -44,8 +44,17 @@ The API SHALL создавать задачу через `POST /api/tasks` (`nam
 - **WHEN** `POST /api/tasks`
 - **THEN** `422 VALIDATION_ERROR`, задача не создана
 
+### Requirement: Создание задачи в границах аккаунта
+The API SHALL создавать задачу в текущем аккаунте с `ownerId` = текущий пользователь; `parentId` SHALL искаться только в текущем аккаунте: задача другого аккаунта или soft-deleted считается отсутствующей (`422 TASK_NOT_FOUND` — ссылка из тела).
+
+#### Scenario: Родитель из другого аккаунта
+- **GIVEN** `parentId` указывает на задачу другого аккаунта
+- **WHEN** `POST /api/tasks` в текущем аккаунте
+- **THEN** `422 TASK_NOT_FOUND`; задача не создана
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testCreateChildTaskWithParentFromAnotherAccountReturnsUnprocessableEntity`
+
 ## Notes
 
-- Реализация: `parentId` проверяется под `FOR KEY SHARE` внутри транзакции; параллельное удаление родителя сериализуется локом.
+- Реализация: `parentId` ищется в текущем аккаунте и лочится `FOR KEY SHARE` внутри транзакции; задача другого аккаунта или soft-deleted не находится (`422 TASK_NOT_FOUND` — ссылка из тела); параллельное удаление родителя сериализуется локом.
 - Состав задачи в ответе — в [tasks](../spec.md); правила доступа — в [access](../access/spec.md).
 - Источники: `api/src/Presentation/Controller/Task/TaskController.php`, `api/src/Application/UseCase/Task/Action/TaskCreateUseCase.php`, `api/tests/Integration/Task/TaskControllerTest.php`.

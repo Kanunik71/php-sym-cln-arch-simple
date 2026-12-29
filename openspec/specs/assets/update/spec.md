@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Обновление и удаление
-The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `imageFileIds` заменяются целиком; `type`, задачи, владелец неизменны — `200`, `AssetViewModel`) и `DELETE /api/assets/{id}` (`204`) только владельцу; удаление вместе с изображениями выполняет удаление строк файлов и purge storage.
+The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `imageFileIds` заменяются целиком; `type`, задачи, владелец неизменны — `200`, `AssetViewModel`) и `DELETE /api/assets/{id}` (`204`) только владельцу ассета текущего аккаунта; удаление помечает ассет soft-deleted, отвязывает изображения и задачи, а отвязанные файлы без ссылок становятся soft-deleted; физическое удаление и `storage.purge` — `app:data:cleanup-deleted` по retention.
 
 #### Scenario: Обновление владельцем
 - **GIVEN** владелец ассета
@@ -18,7 +18,7 @@ The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `image
 #### Scenario: Удаление владельцем
 - **GIVEN** владелец ассета с изображениями
 - **WHEN** `DELETE /api/assets/{id}`
-- **THEN** `204`; строки файлов удалены из БД и storage
+- **THEN** `204`; ассет soft-deleted и скрыт; связи сняты; файлы без ссылок soft-deleted (объекты storage удаляются по retention)
 - **Covers:** `testDeleteAssetReturnsNoContent`
 
 #### Scenario: Изменение типа и владельца
@@ -26,9 +26,14 @@ The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `image
 - **WHEN** `PUT /api/assets/{id}` с `type` или `ownerId`
 - **THEN** тип, задачи и владелец не изменяются — значения из body игнорируются
 
+#### Scenario: Ассет другого аккаунта
+- **GIVEN** ассет принадлежит другому аккаунту
+- **WHEN** `PUT /api/assets/{id}` или `DELETE /api/assets/{id}` в текущем аккаунте
+- **THEN** `404 ASSET_NOT_FOUND`
+
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
 - Реализация: `AssetUpdateModel` хранит `price` как `MoneyVo`; проверка цены и сборка новой модели ассета (`withNameAndPrice`) выполняются в PREPARE до транзакции, в транзакции — только запись.
-- Реализация: `PUT` заменяет набор изображений в одной транзакции; повышение файлов меняет только статус (`files/{id}` иммутабелен); отвязанные файлы получают `FileDetachedEvent` в outbox, `FileDeleteUnreferencedUseCase` удаляет строку и пишет `storage.purge`, только если на файл не осталось ссылок. `DELETE` удаляет строки в транзакции и также пишет `FileDetachedEvent` на изображения.
+- Реализация: `PUT` заменяет набор изображений в одной транзакции; новые файлы лочатся глобально `FOR UPDATE` последними, под локом проверяются `account_id`/владение (исключение глобальных аватаров через `FileLockInterface`), повышение меняет только статус (`files/{id}` иммутабелен); отвязанные файлы получают `FileDetachedEvent` в outbox, `FileDeleteUnreferencedUseCase` мягко удаляет строку при отсутствии ссылок, физическое удаление и `storage.purge` — `app:data:cleanup-deleted` по retention. `DELETE` помечает ассет soft-deleted, удаляет связи и также пишет `FileDetachedEvent` на изображения.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetUpdateUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetDeleteUseCase.php`, `api/src/Application/Service/Asset/Lifecycle/AssetLifecycleService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

@@ -50,6 +50,20 @@ The API SHALL по `POST /api/files/uploads/{id}/complete` (JWT владельц
 - **THEN** `422 VALIDATION_ERROR`, сессия `Failed`, строка `files` не создана
 - **Covers:** `FileControllerTest::testCompleteRejectsMimeMismatch`, `FileUploadConfirmUseCaseTest::testConfirmFailsOnMimeMismatch`
 
+### Requirement: Загрузка в контексте аккаунта
+The API SHALL привязывать upload-сессию к текущему аккаунту: `POST /api/files/uploads` и `POST /api/files/uploads/{id}/complete` требуют JWT с активным аккаунтом; сессия создаётся с `account_id` текущего аккаунта, `complete` создаёт account-scoped файл (`files.account_id` = аккаунт сессии); завершение сессии другого аккаунта — `404 FILE_NOT_FOUND`; публичный `PUT` по подписанному URL остаётся без JWT, но работает только для существующей сессии.
+
+#### Scenario: Загрузка в аккаунте
+- **GIVEN** пользователь под аккаунтом A
+- **WHEN** `POST /api/files/uploads`, `PUT` по подписанному URL и `complete`
+- **THEN** `201`; сессия и созданный файл привязаны к аккаунту A; файл виден только в A
+- **Covers:** `tests/Integration/File/FileControllerTest::testPresignedUploadFlow`
+
+#### Scenario: Завершение сессии другого аккаунта
+- **GIVEN** upload-сессия создана в аккаунте A
+- **WHEN** `POST /api/files/uploads/{id}/complete` под аккаунтом B
+- **THEN** `404 FILE_NOT_FOUND`; файл не создан
+
 ## Notes
 
 - Ключ `tmp/{uploadId}` — staging; после подтверждения ключ `files/{id}` иммутабелен.
@@ -57,4 +71,5 @@ The API SHALL по `POST /api/files/uploads/{id}/complete` (JWT владельц
 - Контракты файлов backend-agnostic: `FileUploadTicketProviderInterface` только выдаёт тикет (без проверки подписи), `FileUploadSignatureVerifierInterface` проверяет локальный upload-URL; `FileDownloadUrlProviderInterface` только строит URL, `FileDownloadSignatureVerifierInterface` проверяет локальный download-URL. Локальные реализации — в Infrastructure; S3-адаптеры реализуют только builder/ticket/storage-порты, подпись и скачивание идут напрямую через S3. Контракт тикета поддерживает presigned POST (`fields`, `fileField`).
 - Реализация: локальный `PUT` пишет тело без ограничения размера на этапе записи; проверка размера/MIME — в `complete` через `stat()`; для S3 эти проверки будут через HeadObject/условия presigned PUT.
 - Сессии `Pending`/`Failed`/зависшие `Confirming`/старые `Completed` удаляет `app:files:cleanup-uploads` (см. [cleanup](../cleanup/spec.md)); на S3 дополнительно lifecycle-правило на `tmp/`.
+- Реализация: upload-сессия хранит `account_id NOT NULL` текущего аккаунта; `init`/`complete` работают в контексте аккаунта, `complete` создаёт account-scoped файл; публичный `PUT` проверяет только подпись, срок и статус существующей сессии.
 - Источники: `api/src/Presentation/Controller/File/FileUploadController.php`, `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/Action/FileUploadInitUseCase.php`, `FileUploadLocalReceiveUseCase.php`, `FileUploadConfirmUseCase.php`, `api/src/Application/Model/File/FileUploadModel.php`, `api/src/Infrastructure/Routing/LocalFileUploadTicketProvider.php`, `api/tests/Integration/File/FileControllerTest.php`.

@@ -2,29 +2,41 @@
 
 ## Purpose
 
-Удаление собственного аккаунта: `DELETE /api/users/{id}` мягко удаляет пользователя и удаляет его refresh-токены; связанные сущности вычищаются отдельным фоновым процессом.
+Удаление собственного профиля: `DELETE /api/users/{id}` мягко удаляет пользователя, сразу чистит технические строки, отвязывает аватар и мягко удаляет owned-аккаунты; бизнес-данные в общих аккаунтах сохраняются, физическая чистка — `app:data:cleanup-deleted` по retention.
 
 ## Requirements
 
 ### Requirement: Удаление своего аккаунта
-The API SHALL удалять только self (`DELETE /api/users/{id}`): в одной транзакции пользователь помечается soft-deleted (`deleted_at`), его refresh-токены удаляются; успех — `204`, событие не публикуется. Soft-deleted пользователь не виден в API, не может логиниться/обновлять токены/обновлять профиль. Связанные данные (owned-задачи, участия в чужих задачах, assets, preferences, files, task groups) удаляются отдельным фоновым job'ом батчами, после чего строка `users` удаляется физически.
+The API SHALL удалять только self (`DELETE /api/users/{id}`) одной транзакцией: пользователь soft-deleted, удаляются токены, участия, prefs, upload-сессии (+`storage.purge`), `task_users` снимаются, аватар отвязывается; owned-аккаунты soft-deleted с очисткой доступа участников (они остаются активными пользователями и могут логиниться accountless); `204`, событие не публикуется.
 
 #### Scenario: Удаление self
-- **GIVEN** пользователь удаляет свой аккаунт
+- **GIVEN** пользователь с выбранным аккаунтом удаляет свой профиль
 - **WHEN** `DELETE /api/users/{id}`
-- **THEN** `204`; пользователь soft-deleted и скрыт из API; refresh-токены удалены; связанные сущности остаются до фоновой очистки
+- **THEN** `204`; пользователь soft-deleted и скрыт из API; refresh-токены, участия, настройки и upload-сессии удалены; аватар отвязан (файл soft-deleted после обработки `FileDetachedEvent`); аккаунты-владельца soft-deleted; данные остаются до фоновой чистки
 - **Covers:** `tests/Integration/User/UserControllerTest::testDeleteUserReturnsNoContent`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testSoftDeletesOwnAccount`
 
+#### Scenario: Владелец единственного аккаунта удаляет профиль
+- **GIVEN** пользователь — owner единственного аккаунта
+- **WHEN** `DELETE /api/users/{id}`
+- **THEN** `204`; аккаунт soft-deleted; профиль и данные будут очищены по retention
+- **Covers:** `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testDeletesOwnerOfSingleAccount`
+
+#### Scenario: Участник owned-аккаунта остаётся без аккаунта
+- **GIVEN** owned-аккаунт удаляемого пользователя — единственный аккаунт другого участника
+- **WHEN** `DELETE /api/users/{id}`
+- **THEN** `204`; аккаунт soft-deleted; другой участник остаётся активным пользователем и может логиниться accountless
+- **Covers:** `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testMemberBecomesAccountlessAfterOwnerDeletion`
+
 #### Scenario: Фоновая очистка удалённого пользователя
-- **GIVEN** soft-deleted пользователь со связанными сущностями
-- **WHEN** выполняется job `app:users:cleanup-deleted`
-- **THEN** owned-задачи, участия в чужих задачах, assets, preferences, files и task groups удалены; чужие данные сохранены; строка `users` удалена физически
-- **Covers:** `tests/Application/UseCase/User/Action/UserDeletionCleanupUseCaseTest::testPurgesSoftDeletedUserAndKeepsForeignData`, `tests/Application/UseCase/User/Action/UserDeletionCleanupUseCaseTest::testProcessesOwnedTasksInConfiguredBatches`
+- **GIVEN** soft-deleted пользователь старше окна хранения
+- **WHEN** выполняется `app:data:cleanup-deleted`
+- **THEN** строка `users`, деревья его аккаунтов и soft-deleted файл аватара удалены физически; для файла аватара записан `storage.purge`; данные в общих аккаунтах сохранены; email освобождён
+- **Covers:** `tests/Application/UseCase/Retention/Action/DeletedCleanupUseCaseTest::testPurgesExpiredUser`
 
 #### Scenario: Откат при сбое удаления
 - **GIVEN** удаление прерывается ошибкой
 - **WHEN** выполняется `DELETE /api/users/{id}`
-- **THEN** транзакция откатывается, пользователь остаётся активным, refresh-токены восстановлены
+- **THEN** транзакция откатывается, пользователь остаётся активным, refresh-токены, участия и upload-сессии восстановлены
 - **Covers:** `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testRollsBackWhenDeleteFails`
 
 ### Requirement: Чужой аккаунт не удаляется
@@ -36,13 +48,22 @@ The API SHALL отвечать `403` с `codeId = UNAUTHORIZED_USER_ACCESS` на
 - **THEN** `403` с `codeId = UNAUTHORIZED_USER_ACCESS`
 - **Covers:** `tests/Integration/User/UserControllerTest::testCannotDeleteAnotherUser`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testThrowsWhenDeletingAnotherUser`, `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testDeniesForeignUserBeforeCheckingExistence`
 
+### Requirement: Данные удалённого пользователя в общих аккаунтах
+The API SHALL сохранять бизнес-сущности (задачи, группы, ассеты, файлы) пользователя в аккаунтах, где он не владелец, с его `ownerId`; участие в `task_users` снимается; `app:orphans:cleanup` их не удаляет; после retention строка `users` чистится, сущности в общих аккаунтах остаются.
+
+#### Scenario: Удаление пользователя сохраняет данные в общем аккаунте
+- **GIVEN** пользователь — member общего аккаунта, у него есть задача и ассет в этом аккаунте
+- **WHEN** пользователь удаляет профиль и проходит `app:data:cleanup-deleted`
+- **THEN** задача и ассет остаются в аккаунте с прежним `ownerId`; участие в `task_users` снято; строка `users` удалена физически
+- **Covers:** `tests/Application/UseCase/User/Action/UserDeleteUseCaseTest::testKeepsSharedAccountDataWithDeletedOwner`
+
 ## Notes
 
 - Событие `UserUpdatedEvent` при удалении не публикуется — см. [notifications](../../notifications/spec.md).
 - Ограничение self — см. [update](../update/spec.md); правила валидации профиля — там же.
-- Self-доступ проверяется до загрузки пользователя: чужой id даёт `403` независимо от существования аккаунта (оракул существования закрыт).
+- Self-доступ проверяется до загрузки пользователя: чужой id даёт `403` независимо от существования пользователя (оракул существования закрыт).
 - Email soft-deleted пользователя остаётся зарезервированным: `existsByEmail` проверяет таблицу целиком, поэтому повторная регистрация с тем же email до физической очистки строки — `409 USER_ALREADY_EXISTS` (см. [auth/register](../../auth/register/spec.md)).
-- Реализация: `AssetDeleteOwnedByUserUseCase` удаляет ассеты владельца keyset-батчами без пессимистичных локов: `listOwnedIdsBatch` берёт только id по индексу `IDX_ASSETS_OWNER_ID_ID` (`assets (owner_id, id)`), затем `AssetLifecycleService::deleteBatch` за батч вызывает `AssetImageLinkInterface::deleteByAssetIdsReturningFileIds` (удаляет `asset_file`, `RETURNING file_id`), `AssetTaskLinkInterface::detachByAssetIds` (явное удаление `asset_task`, без FK-каскада), `AssetRepositoryInterface::deleteByIds` (удаляет `assets`) и `FileAssignmentService::detach` (bulk-запись `FileDetachedEvent` в outbox через `addMessages`). Повторный запуск идемпотентен: уже удалённые строки дают 0 строк, дубли `FileDetachedEvent` безопасны.
-- Реализация: мягкое удаление — `SoftDeletableInterface` + `SoftDeletableTrait` (`users.deleted_at`), запросы скрывают удалённых (`SoftDeleteQueryTrait`); refresh-токены удаляются в HTTP-транзакции. Очистка сущностей — use case `UserDeletionCleanupUseCase` по расписанию (`app:users:cleanup-deleted`), keyset-батчами с отдельной короткой транзакцией на батч и jitter через `JitterUtils`; доменные операции делегируются use case'ам зон (`TaskDeleteOwnedByUserUseCase`, `TaskUnassignUserUseCase`, `AssetDeleteOwnedByUserUseCase`, `FileDeleteOwnedByUserUseCase`, `FileUploadDeleteOwnedByUserUseCase`, `TaskGroupDeleteOwnedByUserUseCase`, `NotificationPreferenceDeleteOwnedByUserUseCase`), которые вызывают lifecycle-шаги; удаление файлов из storage — интенты `storage.purge` в outbox, доставляет воркер `app:outbox:relay`. Внешних ключей нет; временных сирот при гонках чинит `app:orphans:cleanup`.
-- При soft delete `users.avatar_file_id` явно обнуляется через `UserAvatarLinkInterface::clearByFileIds()` (внешних ключей нет), чтобы фоновая очистка файлов не оставила ссылок-сирот; сам файл аватара удаляется фоновой очисткой.
-- Реализация: `UserDeleteUseCase` не берёт пессимистичную блокировку строки пользователя: soft delete (`deleted_at`) и удаление refresh-токенов идемпотентны, поэтому параллельные `DELETE` одного и того же аккаунта безопасны (оба могут получить `204`), а последовательный повторный `DELETE` по уже удалённому пользователю отвечает `404` с `codeId = USER_NOT_FOUND` (soft-deleted скрыт запросами). Блокировка здесь не нужна — отсутствие лока не ломает бизнес-результат.
+- Реализация: `UserDeleteUseCase` в одной транзакции под `FOR UPDATE` на пользователе читает его owned-аккаунты, очищает аватар (`UserAvatarLinkInterface::clearByFileIds` + `FileDetachedEvent` только `fileId`), удаляет все refresh-токены, настройки уведомлений, `task_users`, участия `account_users` и upload-сессии пользователя (+ `storage.purge` для не-`Completed`), мягко удаляет owned-аккаунты через `AccountLifecycleService` (участия/prefs/токены/upload-сессии аккаунта, сброс `lastAccountId`, `storage.purge`), затем мягко удаляет строку `users`. Бизнес-данные и `task_users`/join-строки owned-аккаунтов не трогаются до retention; данные в общих аккаунтах сохраняются.
+- Реализация: `SoftDeletableInterface` + `SoftDeletableTrait` (`users.deleted_at`), запросы скрывают удалённых (`SoftDeleteQueryTrait`). Лок `FOR UPDATE` на пользователе в `UserDeleteUseCase` сериализует удаление с `AccountCreateUseCase` (`lockForKeyShareByIds`), чтобы owned-аккаунт не создался после чтения списка owned-аккаунтов.
+- Физическая чистка — `DeletedCleanupUseCase` (`app:data:cleanup-deleted`) через `DoctrineRetentionRepository`: keyset-батчи с отдельной короткой транзакцией на батч и jitter; удаляет деревья owned-аккаунтов (задачи, группы, ассеты, account-scoped файлы, связи, upload-сессии, prefs, участия, токены) и строки пользователей; для удалённых файлов и не-`Completed` upload-сессий пишет `storage.purge`. Глобальные аватары (`account_id IS NULL`) удаление аккаунта не затрагивает; отвязанный аватар физически удаляется на фазе файлов по retention. Внешних ключей нет; технических сирот чинит `app:orphans:cleanup`.
+- Реализация: `FileDetachedEvent` (только `fileId`) обрабатывает `FileDeleteUnreferencedUseCase` после доставки outbox: глобально лочит файл по id и мягко удаляет строку при отсутствии ссылок (`asset_file`, `users.avatar_file_id`); физическое удаление объекта и `storage.purge` — только retention.

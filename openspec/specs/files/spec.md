@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Домен файлов: загрузка изображения как временного, повышение до постоянного при привязке, скачивание по подписанному URL, очистка просроченных временных файлов. Поведение разложено по use-case'ам на подразделы: [upload](upload/spec.md), [promote](promote/spec.md), [download](download/spec.md), [cleanup](cleanup/spec.md).
+Домен файлов: загрузка изображения как временного, повышение до постоянного при привязке, скачивание по подписанному URL, очистка просроченных временных файлов; account-scoped файлы и глобальные файлы пользователя (аватары). Поведение разложено по use-case'ам на подразделы: [upload](upload/spec.md), [promote](promote/spec.md), [download](download/spec.md), [cleanup](cleanup/spec.md).
 
 ## Requirements
 
@@ -40,14 +40,30 @@ The API SHALL хранить файлы в локальном каталоге �
 - **WHEN** запрос идёт через nginx без контроллера
 - **THEN** файл недоступен
 
+### Requirement: Scope файла: аккаунт или глобальный пользователь
+The API SHALL хранить у файла владельца `ownerId` и область: account-scoped файл (`account_id` заполнен) либо глобальный файл пользователя (`account_id = NULL`, например аватар). Account-scoped файлы видны только в своём аккаунте; глобальные файлы принадлежат пользователю и доступны из любого аккаунта по подписанному URL, но не видны в account-scoped операциях (не прикрепляются к ассетам/задачам). Состав файла в ответе не меняется.
+
+#### Scenario: Файл другого аккаунта не виден
+- **GIVEN** файл загружен в аккаунте A
+- **WHEN** account-scoped операция (привязка изображением, получение в ассете) выполняется в аккаунте B
+- **THEN** файл считается отсутствующим: `422 FILE_NOT_FOUND`
+
+#### Scenario: Глобальный аватар доступен из любого аккаунта
+- **GIVEN** файл назначен аватаром пользователя
+- **WHEN** профиль читается под любым аккаунтом пользователя
+- **THEN** `avatar` содержит тот же файл и подписанный URL; удаление исходного аккаунта файл не удаляет
+- **Covers:** `tests/Integration/User/UserControllerTest::testAvatarVisibleAcrossAccounts`
+
 ## Notes
 
-- storage: `LocalFileStorageAdapter` (`FileStorageInterface`: `write`, `readStream`, `delete`, `exists`, `stat`, `move`); ключ `tmp/{uploadId}` — staging, после подтверждения объект переносится в иммутабельный `files/{id}`; строки, созданные до этой схемы, могут иметь `tmp/{id}`/`permanent/{id}`; каталог `app.file_storage.path`, вне `public/`, UUID без подписи не скачивается.
-- Отвязка/удаление: при отвязке UseCase пишет `FileDetachedEvent` в outbox; обработчик (`FileDeleteUnreferencedUseCase`) в отдельной транзакции лочит строку `files` `FOR UPDATE`, проверяет `isReferenced(fileId)` (провайдеры `FileReferenceProviderInterface`: `AssetFileReferenceProvider`, `UserAvatarReferenceProvider`, без исключений) и при отсутствии ссылок удаляет строку БД + пишет `storage.purge` в outbox. Новый агрегат со ссылкой на `files` добавляет провайдер и тест «keeps file referenced by X».
+- storage: `LocalFileStorageAdapter` (`FileStorageInterface`: `write`, `readStream`, `delete`, `exists`, `stat`, `move`); ключ `tmp/{uploadId}` — staging, после подтверждения объект переносится в иммутабельный `files/{id}`; каталог `app.file_storage.path`, вне `public/`, UUID без подписи не скачивается.
+- Scope: `FileModel` хранит nullable `accountId`: account-scoped файлы имеют `account_id`, глобальные файлы пользователя (аватары) — `account_id = NULL`. Account-scoped lookup/мутации/локи идут по `(id, accountId)`; глобальные файлы доступны из любого аккаунта по подписанному URL/в профиле, но не прикрепляются к ассетам (`422 FILE_NOT_FOUND`). Удаление аккаунта глобальные аватары не затрагивает.
+- Отвязка/удаление: при отвязке UseCase пишет `FileDetachedEvent` (только `fileId`) в outbox; `FileDeleteUnreferencedUseCase` после commit'а/доставки в отдельной транзакции лочит строку `files` глобально по id (`FOR UPDATE`), проверяет `isReferenced(fileId)` (провайдеры `FileReferenceProviderInterface`: `AssetFileReferenceProvider`, `UserAvatarReferenceProvider`, без исключений) и при отсутствии ссылок мягко удаляет строку (`FileLifecycleService::deleteUnreferenced`). Физическое удаление и `storage.purge` — `app:data:cleanup-deleted` по retention. Новый агрегат со ссылкой на `files` добавляет провайдер и тест «keeps file referenced by X».
+- Блокировки: `FileLockInterface` лочит файлы глобально по id (account-scoped и глобальные аватары). `AssetCreateUseCase`/`AssetUpdateUseCase` и `UserUpdateUseCase` берут `FOR UPDATE` на `files` последними в порядке `users → tasks → task_groups → assets → files` и под локом проверяют `account_id`/владение/`isAttachedToAsset`, защищая гонку «привязка `imageFileIds` ↔ назначение аватаром». Установка аватара делает файл глобальным `Permanent` (`account_id = NULL`); файл, привязанный к `asset_file`, аватаром назначить нельзя (`422 FILE_ALREADY_ATTACHED`); глобальный файл к ассету не прикрепить (`422 FILE_NOT_FOUND`).
 - Ошибка чтения storage — `500` (отсутствующий объект — `404 FILE_NOT_FOUND`); ошибка доставки `storage.purge` запрос не роняет — интент помечается ошибкой в outbox и повторяется воркером.
 - Реализация: `MIME` при подтверждении загрузки определяется сервером по содержимому (`LocalFileStorageAdapter::stat()` через `mime_content_type`) и сравнивается с заявленным; для S3-адаптера проверка будет через HeadObject/условия presigned PUT.
-- Реализация: при очистке временных файлов строка БД удаляется в транзакции, удаление из storage — интент `storage.purge` в outbox (доставляет воркер `app:outbox:relay`).
-- Реализация: `purge` при удалении — интент `storage.purge` в outbox внутри транзакции; доставляет воркер `app:outbox:relay` (at-least-once).
+- Реализация: при очистке временных файлов активные `Temporary`-строки удаляются атомарным батчем (`deleteExpiredTemporaryBatch`, `FOR UPDATE SKIP LOCKED`) в транзакции, удаление из storage — интент `storage.purge` в outbox (доставляет воркер `app:outbox:relay`); soft-deleted файлы не трогаются до retention.
+- Реализация: физическая чистка `DeletedCleanupUseCase` (`app:data:cleanup-deleted`) удаляет soft-deleted файлы (и account-scoped деревья удалённых аккаунтов) и пишет `storage.purge` в outbox; доставляет воркер `app:outbox:relay` (at-least-once). `FileDetachedEvent` объект storage не удаляет немедленно.
 - Реализация: `Content-Disposition` строится через `HeaderUtils::makeDisposition` с санитизацией имени и `X-Content-Type-Options: nosniff`.
-- Ссылки на файл проверяются в `FileDeleteUnreferencedUseCase` после commit'а отвязки под локом `files` (`isReferenced`, провайдеры `FileReferenceProviderInterface`: `AssetFileReferenceProvider`, `UserAvatarReferenceProvider`): при наличии ссылки из другого агрегата строка и объект storage не удаляются. Загрузка идёт через upload-сессию `file_uploads`: `init` создаёт `Pending`-сессию и подписанный URL на `tmp/{id}`, `PUT` пишет staging, `complete` проверяет `stat()` (размер/MIME), переносит объект `tmp/{id} → files/{id}` и создаёт строку `files` (`Temporary`); stale-сессии удаляет `app:files:cleanup-uploads`. Привязка файлов не лочит `files`: существование и владение проверяются до транзакции; при гонке с удалением файла возможна временная сирота, её удаляет `app:orphans:cleanup`. При удалении аккаунта (`UserDeleteUseCase`) `users.avatar_file_id` явно обнуляется через `UserAvatarLinkInterface::clearByFileIds()` (внешних ключей нет), поэтому фоновая пакетная очистка файлов (`FileLifecycleService::deleteBatch()`) удаляет файлы уже без ссылок-аватаров.
-- Источники: `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/**`, `api/src/Application/Service/File/**`, `api/src/Policy/File/**`, `api/src/Infrastructure/Persistence/Doctrine/Reference/**`, `api/src/Infrastructure/Storage/LocalFileStorageAdapter.php`, `api/tests/Integration/File/FileControllerTest.php`.
+- Загрузка идёт через upload-сессию `file_uploads` (`account_id` текущего аккаунта): `init` создаёт `Pending`-сессию и подписанный URL на `tmp/{id}`, `PUT` пишет staging, `complete` проверяет `stat()` (размер/MIME), переносит объект `tmp/{id} → files/{id}` и создаёт account-scoped строку `files` (`Temporary`); stale-сессии удаляет `app:files:cleanup-uploads`. При удалении пользователя/участника/аккаунта upload-сессии удаляются сразу с `storage.purge` для не-`Completed`; глобальные аватары от удаления аккаунта не зависят.
+- Источники: `api/src/Presentation/Controller/File/LocalFileController.php`, `api/src/Application/UseCase/File/**`, `api/src/Application/Service/File/**`, `api/src/Application/Port/File/**`, `api/src/Application/Policy/File/**`, `api/src/Infrastructure/Persistence/Doctrine/Reference/**`, `api/src/Infrastructure/Storage/LocalFileStorageAdapter.php`, `api/tests/Integration/File/FileControllerTest.php`.

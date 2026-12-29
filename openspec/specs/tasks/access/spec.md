@@ -7,13 +7,19 @@
 ## Requirements
 
 ### Requirement: Доступ к задаче
-The API SHALL разрешать чтение и смену статуса, если список участников задачи пуст (задача открыта всем) или пользователь есть в `task_users` (с любым статусом, включая Declined/Finished); иначе `403 UNAUTHORIZED_TASK_ACCESS`. Владелец — только создатель, и его единственное особое право — `DELETE`: удалить задачу может только владелец, даже не будучи участником.
+The API SHALL разрешать чтение и смену статуса только для задачи текущего аккаунта: задача другого аккаунта или soft-deleted — `404 TASK_NOT_FOUND`; для задачи своего аккаунта доступ есть, если список участников пуст (открыта всем участникам аккаунта) или пользователь есть в `task_users` (с любым статусом, включая Declined/Finished), иначе `403 UNAUTHORIZED_TASK_ACCESS`. Владелец — создатель задачи, его единственное особое право — `DELETE`, даже не будучи участником.
 
 #### Scenario: Чужая задача
 - **GIVEN** задача с участниками, пользователь не среди них и не владелец
 - **WHEN** `GET /api/tasks/{id}` или `PATCH /api/tasks/{id}/status`
 - **THEN** `403 UNAUTHORIZED_TASK_ACCESS`
 - **Covers:** `testCannotChangeStatusOfAnotherUsersTask`, `TaskQueryUseCaseTest::testThrowsWhenAccessingAnotherUsersTask`
+
+#### Scenario: Задача другого аккаунта
+- **GIVEN** задача принадлежит другому аккаунту
+- **WHEN** `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}/status` или `DELETE /api/tasks/{id}`
+- **THEN** `404 TASK_NOT_FOUND`
+- **Covers:** `tests/Integration/Task/TaskControllerTest::testCannotAccessTaskOfAnotherAccount`
 
 #### Scenario: Удаление не-владельцем
 - **GIVEN** участник задачи, не являющийся владельцем
@@ -22,8 +28,8 @@ The API SHALL разрешать чтение и смену статуса, ес
 
 #### Scenario: Открытая задача
 - **GIVEN** задача без участников
-- **WHEN** любой аутентифицированный пользователь читает задачу
-- **THEN** `200` — доступ не ограничен составом участников
+- **WHEN** любой пользователь — участник аккаунта задачи читает задачу
+- **THEN** `200` — доступ не ограничен составом участников, но ограничен аккаунтом
 
 ## Notes
 

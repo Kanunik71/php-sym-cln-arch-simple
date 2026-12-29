@@ -8,35 +8,35 @@
 
 ### Requirement: Программное удаление ссылок
 
-The API SHALL поддерживать целостность ссылок явными операциями Application в транзакции изменения, без внешних ключей и каскадов БД. Удаление задачи обнуляет `parentId` детей и удаляет её `task_users`, связи с группами и ассетами; удаление группы и ассета удаляет их link-строки; удаление аккаунта пользователя снимает его `avatar_file_id`; очистка пользователя удаляет upload-сессии владельца.
+The API SHALL поддерживать целостность ссылок явными операциями Application в транзакции без FK/каскадов БД. Удаление задачи помечает её soft-deleted и сразу обнуляет `parentId` детей, удаляет `task_users` и связи; удаление группы/ассета помечает их soft-deleted и сразу удаляет link-строки; удаление пользователя снимает аватар (detach-событие → soft delete файла), участия, настройки, токены и upload-сессии; физическая чистка soft-deleted выполняется `app:data:cleanup-deleted`.
 
 #### Scenario: Удаление задачи чистит явные связи
 
 - **GIVEN** задача с подзадачей, участником, связью с группой и ассетом
 - **WHEN** владелец выполняет `DELETE /api/tasks/{id}`
-- **THEN** `204`; `task_users`, `task_group_task` и `asset_task` этой задачи удалены; у подзадачи `parentId = null`; для затронутой группы записан пересчёт
+- **THEN** `204`; задача soft-deleted; `task_users`, `task_group_task` и `asset_task` этой задачи удалены; у подзадачи `parentId = null`; для затронутой группы записан пересчёт
 
 #### Scenario: Удаление группы и ассета чистит связи
 
 - **GIVEN** группа и ассет, связанные с задачами, и изображения ассета
 - **WHEN** владелец выполняет `DELETE /api/tasks/{taskId}/task-groups/{id}` и `DELETE /api/assets/{id}`
-- **THEN** `204`; строки `task_group_task`, `asset_task` и `asset_file` удалены, файлы отвязаны событием для удаления неиспользуемых файлов
+- **THEN** `204`; группы и ассеты soft-deleted; строки `task_group_task`, `asset_task` и `asset_file` удалены, файлы отвязаны событием для удаления неиспользуемых файлов
 
 #### Scenario: Синхронизация owned-коллекций удаляет снятые строки
 
-- **GIVEN** участник задачи снят при очистке удалённого пользователя, а у ассета заменён набор изображений
-- **WHEN** выполняются фоновая очистка пользователя и обновление ассета
+- **GIVEN** участник задачи снят при обновлении задачи, а у ассета заменён набор изображений
+- **WHEN** выполняются обновление задачи и обновление ассета
 - **THEN** снятые строки `task_users` и `asset_file` удалены явно, остальные сохранены, дубликатов нет
 
 #### Scenario: Удаление пользователя с аватаром и upload-сессией не оставляет ссылок
 
-- **GIVEN** soft-deleted пользователь с файлом-аватаром и upload-сессией
-- **WHEN** выполняется `app:users:cleanup-deleted`
-- **THEN** пользователь, файл и upload-сессия удалены; для файла и незавершённой upload-сессии записан `storage.purge` в outbox (объекты удаляет воркер); ссылок на отсутствующие строки не осталось
+- **GIVEN** пользователь с файлом-аватаром (глобальный файл) и upload-сессиями
+- **WHEN** `DELETE /api/users/{id}`, затем доставка outbox и после retention `app:data:cleanup-deleted`
+- **THEN** upload-сессии удалены сразу при удалении (для не-`Completed` — `storage.purge`); аватар отвязан событием `FileDetachedEvent`, файл soft-deleted после обработки события (при отсутствии ссылок); после retention строка `users` и файл аватара удалены физически, для файла записан `storage.purge`; ссылок на отсутствующие строки не осталось
 
 ### Requirement: Идемпотентность удаления и отвязки
 
-The API SHALL обеспечивать идемпотентность операций по состоянию: повторный вызов с теми же входами после успешного завершения не меняет строки БД и вычисляемое состояние и не создаёт новых доменных эффектов или outbox-интентов. HTTP-статус повторного вызова определяется доменной спекой (например, повторный `DELETE` отсутствующего ресурса может вернуть `404`).
+The API SHALL обеспечивать идемпотентность операций по состоянию: повторный вызов с теми же входами после успешного завершения не меняет строки БД и вычисляемое состояние и не создаёт новых доменных эффектов или outbox-интентов. HTTP-статус повторного вызова определяется доменной спекой.
 
 #### Scenario: Повторная отвязка связи
 
@@ -47,20 +47,20 @@ The API SHALL обеспечивать идемпотентность опера
 #### Scenario: Повторная синхронизация набора связей
 
 - **GIVEN** набор изображений ассета или участников задачи уже совпадает с переданным
-- **WHEN** повторно выполняется синхронизация того же набора (сохранение набора изображений/участников)
+- **WHEN** повторно выполняется синхронизация того же набора
 - **THEN** ни одна строка `asset_file`/`task_users` не вставлена и не удалена, событие пересчёта не добавлено
 
 #### Scenario: Повторное удаление агрегата
 
 - **GIVEN** задача, группа, ассет или файл уже удалены
-- **WHEN** повторно вызывается доменное удаление или HTTP `DELETE`
-- **THEN** состояние БД и outbox не меняются; HTTP-ответ соответствует доменной спеке (например, `404 TASK_NOT_FOUND`)
+- **WHEN** повторно вызывается `DELETE` или доменное удаление
+- **THEN** состояние БД и outbox не меняются; HTTP-ответ соответствует доменной спеке (`404 TASK_NOT_FOUND` и т.п.)
 
 #### Scenario: Повторная фоновая очистка
 
-- **GIVEN** `app:orphans:cleanup` уже исправил сирот, а `app:users:cleanup-deleted` уже очистил пользователя
+- **GIVEN** `app:orphans:cleanup` уже исправил сирот, а `app:data:cleanup-deleted` уже очистил истёкшие удалённые строки
 - **WHEN** команды запускаются повторно
-- **THEN** `repaired = 0`, список удалённых пользователей пуст, состояние БД и outbox не меняются
+- **THEN** `repaired = 0`, `purged = 0`, состояние БД и outbox не меняются
 
 #### Scenario: Повторная доставка события outbox
 
@@ -80,19 +80,19 @@ The API SHALL допускать временное существование �
 
 ### Requirement: Фоновая очистка сирот
 
-The API SHALL по расписанию запускать `app:orphans:cleanup`, который батчами исправляет ссылки на отсутствующие строки: удаляет строки связи (`asset_file`, `asset_task`, `task_group_task`, `task_users`), обнуляет `tasks.parent_id` и `users.avatar_file_id`, удаляет осиротевшие owned-строки доменными сценариями и пишет в outbox пересчёт групп, `file.detached` и `storage.purge`.
+The API SHALL по расписанию запускать `app:orphans:cleanup`, который батчами исправляет ссылки на отсутствующие строки: удаляет строки связей, обнуляет `tasks.parent_id`/`users.avatar_file_id`, удаляет upload-сессии, настройки уведомлений и `account_users` без пользователя/аккаунта и пишет в outbox пересчёт групп, `file.detached` и `storage.purge`. Сущности с `ownerId` удалённого пользователя сиротами SHALL NOT считаться; пересчёты по группам разных аккаунтов группируются по `accountId`.
 
 #### Scenario: Удаление сиротских связей с побочными эффектами
 
 - **GIVEN** `task_group_task` ссылается на отсутствующую задачу при существующей группе, `asset_file` — на отсутствующий ассет при существующем файле, `asset_task` — на отсутствующую задачу, `task_users` — на отсутствующую задачу или пользователя
 - **WHEN** выполняется `app:orphans:cleanup`
-- **THEN** строки связей удалены; для существующей группы записан пересчёт, для файла — `file.detached`; осиротевший файл удаляется воркером с `storage.purge`
+- **THEN** строки связей удалены; для существующей группы записан пересчёт (сгруппированный по аккаунту), для файла — `file.detached`; осиротевший файл удаляется по retention
 
 #### Scenario: Очистка агрегатов удалённого пользователя
 
-- **GIVEN** задачи, ассеты, файлы, группы, preferences, refresh-токены и upload-сессии ссылаются на отсутствующего пользователя
+- **GIVEN** задачи, ассеты, файлы, группы имеют `ownerId` отсутствующего пользователя; upload-сессии, настройки уведомлений и `account_users` ссылаются на отсутствующего пользователя или аккаунт
 - **WHEN** выполняется `app:orphans:cleanup`
-- **THEN** owned-агрегаты удалены доменными сценариями; для незавершённых upload-сессий записан `storage.purge`, `Completed`-сессии удалены без него; оставшиеся ссылки удалены; команда завершается успешно
+- **THEN** бизнес-сущности с `ownerId` отсутствующего пользователя сохранены; удалены только upload-сессии, настройки и `account_users` без пользователя/аккаунта; `task_users` с отсутствующим пользователем сняты
 
 #### Scenario: Обнуление ссылок на отсутствующие строки
 
@@ -105,3 +105,10 @@ The API SHALL по расписанию запускать `app:orphans:cleanup`
 - **GIVEN** в БД нет ссылок на отсутствующие строки
 - **WHEN** выполняется `app:orphans:cleanup`
 - **THEN** состояние БД не меняется, команда выводит `Repaired 0 orphan reference(s).`, `INFO`-сводка в канал `command` не пишется
+
+## Notes
+
+- Реализация: явные удаления связей выполняют lifecycle/use case'ы и link-адаптеры (`TaskLifecycleService`, `TaskGroupLifecycleService`, `AssetLifecycleService`, `UserDeleteUseCase`, `AccountLifecycleService`, `AssetImageLinkInterface`, `AssetTaskLinkInterface`, `TaskGroupTaskLinkInterface`, `UserAvatarLinkInterface`); внешних ключей и каскадов нет (`NoForeignKeySchemaSubscriber`).
+- Реализация: `app:data:cleanup-deleted` — `DeletedCleanupUseCase` + `DoctrineRetentionRepository` (keyset-батчи по soft-deleted строкам, короткая транзакция на батч, jitter, `StoragePurgeService`); удалённый аккаунт чистится с account-scoped деревом без глобальных аватаров; удалённый пользователь — строка `users` и технические строки, бизнес-сущности в общих аккаунтах сохраняются.
+- Реализация: `app:orphans:cleanup` — `OrphanCleanupUseCase` + `DoctrineOrphanCleanupRepository` (read-only поиск отсутствующих пользователей/аккаунтов) и доменные `*CleanupOrphansUseCase`; технические сироты (`task_users`, upload-сессии, prefs, `account_users`) чистятся без удаления бизнес-сущностей с отсутствующим `ownerId`; пересчёты группируются по `accountId`.
+- Источники: `api/src/Application/Service/**/Lifecycle/**`, `api/src/Application/UseCase/{Asset,Task,TaskGroup,User}/Action/*CleanupOrphansUseCase.php`, `api/src/Application/UseCase/Integrity/Action/OrphanCleanupUseCase.php`, `api/src/Application/UseCase/Retention/Action/DeletedCleanupUseCase.php`, `api/src/Infrastructure/Persistence/Doctrine/Repository/{DoctrineRetentionRepository,DoctrineOrphanCleanupRepository}.php`, `api/migrations/Version20261227090000.php`.

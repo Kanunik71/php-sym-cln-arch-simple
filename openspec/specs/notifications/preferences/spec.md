@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Чтение и обновление настроек уведомлений пользователя: `GET` и `PUT /api/users/me/notification-preferences`.
+Чтение и обновление настроек уведомлений пары пользователь+текущий аккаунт: `GET` и `PUT /api/users/me/notification-preferences`.
 
 ## Requirements
 
@@ -87,9 +87,33 @@ The API SHALL отвечать `500` при отсутствии строки н
 - **THEN** `200`, `user_updated` — включён, каналы `[email, sms]`
 - **Covers:** `NotificationQueryUseCaseTest::testReturnsCatalogDefaultWhenTypeMissingFromSnapshot`
 
+### Requirement: Настройки уведомлений принадлежат паре пользователь+аккаунт
+The API SHALL выполнять `GET`/`PUT /api/users/me/notification-preferences` в контексте текущего аккаунта и читать/обновлять снимок пары текущий пользователь+текущий аккаунт; у пары одна строка настроек (unique `user_id`+`account_id`); настройки разных аккаунтов независимы; при удалении участника/аккаунта настройки пары удаляются.
+
+#### Scenario: Настройки независимы между аккаунтами
+- **GIVEN** пользователь состоит в аккаунтах A и B и отключил `user_updated` в аккаунте A
+- **WHEN** он читает настройки в аккаунте B
+- **THEN** `200`, `user_updated` в аккаунте B остаётся включённым с каналами `[email, sms]`
+
+#### Scenario: Изменение в текущем аккаунте
+- **GIVEN** пользователь под аккаунтом A
+- **WHEN** `PUT /api/users/me/notification-preferences` с `{"preferences":[{"type":"user_updated","enabled":false,"channels":["email"]}]}`
+- **THEN** `200`; изменены настройки только пары пользователь+A; настройки пары пользователь+B не изменены
+- **Covers:** `tests/Integration/Notification/NotificationPreferenceControllerTest::testPreferencesAreScopedToCurrentAccount`
+
+#### Scenario: Удалённый участник не имеет настроек
+- **GIVEN** участник удалён из аккаунта
+- **WHEN** проверяется строка настроек этой пары
+- **THEN** строка удалена hard delete; бизнес-данные участника в аккаунте не затронуты
+
+#### Scenario: Отсутствие строки у участника аккаунта
+- **GIVEN** у существующего участника аккаунта нет строки настроек пары
+- **WHEN** `GET` или `PUT /api/users/me/notification-preferences`
+- **THEN** `500` (в debug `codeId = NOTIFICATION_PREFERENCES_NOT_FOUND`), строка не создаётся
+
 ## Notes
 
 - Типы, каналы и каталог дефолтов — в [notifications](../spec.md); отправка — в [delivery](../delivery/spec.md).
-- Реализация: `GET` читает строку настроек по `user_id` (`NotificationPreferenceRepositoryInterface::findByOwnerId`) и отдаёт `NotificationPreferencesModel::resolved()` — сохранённые значения поверх дефолтов каталога; пустой снимок `{}` валиден. Нет строки у существующего пользователя — `NotificationPreferencesNotFoundException::afterGet` (`500`, `NOTIFICATION_PREFERENCES_NOT_FOUND`; в prod маскируется в `VALIDATION_ERROR`); снимок не по формату — `LogicException` (`500`).
-- Реализация: `PUT` в одной транзакции (`TransactionManagerInterface::run`) вызывает `merge($ownerId, defaults, updates)` — одну raw-SQL инструкцию `UPDATE … SET preferences = (CAST(:defaults AS jsonb) || preferences) || CAST(:updates AS jsonb), updated_at = :now WHERE user_id = :ownerId RETURNING id`; строка БД не создаётся (`merge() === null` → `NOTIFICATION_PREFERENCES_NOT_FOUND`), поля `preferences[]` валидируются `UpdateNotificationPreferencesPolicy` (transactional-тип → `422 VALIDATION_ERROR`), повтор типа — последнее вхождение. Каналы нормализуются в `NotificationPreferenceModel` (без дублей, `email → sms`).
-- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Model/Notification/**`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/src/Infrastructure/Persistence/Doctrine/Repository/DoctrineNotificationPreferenceRepository.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.
+- Реализация: ключ снимка — `(user_id, account_id)` (`UserNotificationPreferencesEntity`, unique); `GET` читает `NotificationPreferenceRepositoryInterface::findByOwnerId($currentUserId, $accountId)` и отдаёт `NotificationPreferencesModel::resolved()` — сохранённые значения поверх дефолтов каталога; пустой снимок `{}` валиден. Нет строки у участника аккаунта — `NotificationPreferencesNotFoundException::afterGet` (`500`, `NOTIFICATION_PREFERENCES_NOT_FOUND`; в prod маскируется в `VALIDATION_ERROR`); снимок не по формату — `LogicException` (`500`).
+- Реализация: `PUT` в одной транзакции (`TransactionManagerInterface::run`) вызывает `merge($currentUserId, $accountId, defaults, updates)` — одну raw-SQL инструкцию `UPDATE … SET preferences = (CAST(:defaults AS jsonb) || preferences) || CAST(:updates AS jsonb), updated_at = :now WHERE user_id = :ownerId AND account_id = :accountId RETURNING id`; строка БД не создаётся (`merge() === null` → `NOTIFICATION_PREFERENCES_NOT_FOUND`), поля `preferences[]` валидируются `UpdateNotificationPreferencesPolicy` (transactional-тип → `422 VALIDATION_ERROR`), повтор типа — последнее вхождение. Каналы нормализуются в `NotificationPreferenceModel` (без дублей, `email → sms`). При удалении участника/аккаунта/пользователя строки удаляются hard delete через `deleteByOwnerIdAndAccountId`/`deleteAllForAccount`/`deleteAllForUser`.
+- Источники: `api/src/Presentation/Controller/Notification/NotificationPreferenceController.php`, `api/src/Application/UseCase/Notification/Action/NotificationUpdateUseCase.php`, `api/src/Application/UseCase/Notification/Query/NotificationQueryUseCase.php`, `api/src/Application/Model/Notification/**`, `api/src/Application/Policy/Notification/UpdateNotificationPreferencesPolicy.php`, `api/src/Application/Service/Notification/Lifecycle/NotificationPreferenceLifecycleService.php`, `api/src/Infrastructure/Persistence/Doctrine/Repository/DoctrineNotificationPreferenceRepository.php`, `api/tests/Integration/Notification/NotificationPreferenceControllerTest.php`.

@@ -1,8 +1,8 @@
-﻿# Users Specification
+# Users Specification
 
 ## Purpose
 
-Домен пользователей: профиль (чтение, обновление, аватар, смена пароля), поиск с фильтрами и сортировкой, удаление аккаунта. Читать можно всех; менять — только себя. Поведение разложено по use-case'ам на подразделы: [list](list/spec.md), [get](get/spec.md), [query](query/spec.md), [query-meta](query-meta/spec.md), [update](update/spec.md), [delete](delete/spec.md).
+Домен пользователей: профиль (чтение, обновление, аватар, смена пароля), поиск с фильтрами и сортировкой, удаление аккаунта. Читать можно только участников текущего аккаунта; менять — только себя. Поведение разложено по use-case'ам на подразделы: [list](list/spec.md), [get](get/spec.md), [query](query/spec.md), [query-meta](query-meta/spec.md), [update](update/spec.md), [delete](delete/spec.md).
 
 ## Requirements
 
@@ -45,4 +45,5 @@ The API SHALL возвращать профиль пользователя в JS
 - Хранимые, но не наблюдаемые в ответе поля: `password` (хэш, ≤255 симв.), `updatedAt` (date-time ATOM), `avatarFileId` (uuid, nullable).
 - Домен `users` не содержит операции создания: регистрация живёт в [auth](../auth/spec.md).
 - Маршрут `/api/users/me/notification-preferences` относится к домену [notifications](../notifications/spec.md), а не к `users`.
+- Профиль не содержит данных аккаунтов; `GET /api/users`, `GET /api/users/{id}` и поиск возвращают только участников текущего аккаунта (чужие и soft-deleted скрыты).
 - Источники: `api/src/Presentation/Controller/User/UserController.php`, `api/src/Application/UseCase/User/**`, `api/src/Application/Service/User/**`, `api/src/Infrastructure/Persistence/Doctrine/Query/User/**`, `api/tests/Integration/User/UserControllerTest.php`.
