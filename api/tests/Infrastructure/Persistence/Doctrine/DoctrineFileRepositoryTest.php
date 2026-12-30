@@ -82,7 +82,7 @@ final class DoctrineFileRepositoryTest extends DatabaseTestCase
 
         self::assertTrue($repository->isReferenced($file->id));
 
-        $this->bed->run(fn () => $this->bed->assetImageLink()->replace($asset->id, []));
+        $this->bed->run(fn () => $this->bed->assetImageLink()->replaceFiles($asset->id, []));
 
         self::assertFalse($repository->isReferenced($file->id));
     }

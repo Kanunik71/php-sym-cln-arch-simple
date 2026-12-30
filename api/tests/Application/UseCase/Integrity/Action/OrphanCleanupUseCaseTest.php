@@ -48,7 +48,7 @@ final class OrphanCleanupUseCaseTest extends DatabaseTestCase
         $file = $this->createFile($accountId, $owner->getId());
         $asset = $this->createAsset($accountId, $owner->getId());
         $this->bed->run(fn () => $this->bed->assetTaskLink()->attach($asset->id, $task->id));
-        $this->bed->run(fn () => $this->bed->assetImageLink()->replace($asset->id, [$file->id]));
+        $this->bed->run(fn () => $this->bed->assetImageLink()->replaceFiles($asset->id, [$file->id]));
         $child = $this->createTask($accountId, $owner->getId(), 'Child task');
         $missingId = UidUtils::generateString();
 

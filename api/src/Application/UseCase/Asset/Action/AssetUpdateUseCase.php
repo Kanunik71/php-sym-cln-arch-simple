@@ -78,15 +78,15 @@ final readonly class AssetUpdateUseCase
             $userId,
         );
 
-        // TRANSACTION: replace() owns the link diff inside the repeatable
-        // closure (a deadlock retry must re-read the current link set); an
+        // TRANSACTION: apply() owns the link diff inside the repeatable
+        // closure (a deadlock retry must re-read the current link set and queue
+        // FileDetachedEvent for what the replacement actually removed); an
         // optimistic lock conflict rolls this attempt back and the whole
         // attempt is retried by ConflictRetryUtils, then surfaced as 409.
         return $this->transactionManager->run(
             function () use ($updated, $fileChanges): AssetModel {
                 $saved = $this->assetRepository->update($updated);
-                $removedFileIds = $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);
-                $this->fileAssignmentService->detach($removedFileIds);
+                $this->fileAssignmentService->apply($this->assetImageLink, $saved->id, $fileChanges->newFileIds);
 
                 return $saved;
             },

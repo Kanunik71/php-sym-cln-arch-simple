@@ -550,7 +550,7 @@ final class OutboxRelayUseCaseTest extends DatabaseTestCase
             createdAt: $now,
             updatedAt: $now,
         )));
-        $this->bed->run(fn () => $this->bed->assetImageLink()->replace($asset->id, [$file->id]));
+        $this->bed->run(fn () => $this->bed->assetImageLink()->replaceFiles($asset->id, [$file->id]));
 
         $this->bed->get(AssetDeleteUseCase::class)->execute(
             userId: $user->getId(),

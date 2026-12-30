@@ -14,12 +14,9 @@ use App\Application\Model\Account\Action\AccountMemberAddModel;
 use App\Application\UseCase\Account\Action\AccountMemberAddUseCase;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Tests\DatabaseTestCase;
-use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 
 final class AccountMemberAddUseCaseTest extends DatabaseTestCase
 {
-    use SqlQueryCaptureTrait;
-
     public function testAddsMemberByEmail(): void
     {
         $owner = $this->bed->createUser(email: 'owner@example.com');
@@ -40,27 +37,6 @@ final class AccountMemberAddUseCaseTest extends DatabaseTestCase
         $membership = $this->bed->accountRepository()->findActiveMembership($target->getId(), $accountId);
         self::assertNotNull($membership);
         self::assertSame(AccountRoleEnum::Admin, $membership->role);
-    }
-
-    public function testLocksUserBeforeInsertingMembershipAndPreferences(): void
-    {
-        $owner = $this->bed->createUser(email: 'owner@example.com');
-        $accountId = $this->bed->createOwnedAccount($owner, 'Team');
-        $this->bed->createUser(email: 'target@example.com');
-
-        $add = $this->bed->get(AccountMemberAddUseCase::class);
-
-        $statements = $this->captureSql(fn () => $add->execute(
-            new AccountMemberAddModel(new EmailVo('target@example.com')),
-            accountId: $accountId,
-            currentUserId: $owner->getId(),
-        ));
-
-        $this->assertSqlOrder($statements, [
-            'FOR UPDATE',
-            'INSERT INTO account_users',
-            'INSERT INTO user_notification_preferences',
-        ]);
     }
 
     public function testCreatesDefaultPreferences(): void

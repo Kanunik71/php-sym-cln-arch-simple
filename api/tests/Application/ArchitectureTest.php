@@ -207,6 +207,36 @@ final class ArchitectureTest extends TestCase
         );
     }
 
+    public function testFileLinkMutationsGoThroughFileAssignmentService(): void
+    {
+        $allowed = 'App\\Application\\Service\\File\\Lifecycle\\FileAssignmentService';
+        $fileLinkImports = [
+            'App\\Application\\Port\\File\\FileLinkInterface',
+            'App\\Application\\Port\\Asset\\AssetImageLinkInterface',
+        ];
+        $violations = [];
+
+        foreach (self::sources() as $class => $source) {
+            if ($class === $allowed || !str_starts_with($class, 'App\\Application\\')) {
+                continue;
+            }
+
+            if (array_intersect($fileLinkImports, self::importsOf($source)) === []) {
+                continue;
+            }
+
+            if (str_contains($source, '->replaceFiles(') || str_contains($source, '->deleteByEntityIds(')) {
+                $violations[] = $class;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $violations,
+            'File link mutations are applied only through FileAssignmentService::apply()/applyDelete(): the link port returns detached file ids and the service queues FileDetachedEvent.',
+        );
+    }
+
     public function testPresentationDoesNotDependOnInfrastructure(): void
     {
         self::assertNoImports(

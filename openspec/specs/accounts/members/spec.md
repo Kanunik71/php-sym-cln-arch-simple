@@ -59,3 +59,7 @@ The API SHALL по `DELETE /api/accounts/{id}/members/{userId}` (JWT с акка
 - **GIVEN** цель не участник, аккаунт чужой/удалён, пользователь — `member` или нет выбранного аккаунта
 - **WHEN** `DELETE /api/accounts/{id}/members/{userId}`
 - **THEN** `404 ACCOUNT_MEMBER_NOT_FOUND`/`404 ACCOUNT_NOT_FOUND`, `403 UNAUTHORIZED_ACCOUNT_ACCESS` или `403 ACCOUNT_REQUIRED` соответственно
+
+## Notes
+
+- Реализация: `AccountMemberAddUseCase` проверяет активного пользователя по email и отсутствие участия в PREPARE без локов; `UNIQ_ACCOUNT_USER (account_id, user_id)` остаётся страховкой от дубля — при гонке между проверкой и вставкой возможен `500` вместо `409 ACCOUNT_MEMBER_ALREADY_EXISTS`; гонка с `UserDeleteUseCase` (креды отозваны в момент транзакции) допустима — участие и prefs могут остаться с soft-deleted пользователем. `AccountMemberRemoveUseCase` лочит целевого пользователя `FOR UPDATE` (корень раньше подсущностей, под локом читается и сбрасывается `lastAccountId`).

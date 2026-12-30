@@ -31,7 +31,6 @@ final readonly class AssetLifecycleService
     {
         $this->assetRepository->deleteByIds($assetIds);
         $this->assetTaskLink->detachByAssetIds($assetIds);
-        $fileIds = $this->assetImageLink->deleteByAssetIdsReturningFileIds($assetIds);
-        $this->fileAssignmentService->detach($fileIds);
+        $this->fileAssignmentService->applyDelete($this->assetImageLink, $assetIds);
     }
 }

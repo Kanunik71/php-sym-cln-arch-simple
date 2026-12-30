@@ -47,10 +47,9 @@ final readonly class UserDeleteUseCase
         $this->transactionManager->run(function () use ($userId): void {
             // Stages follow the row lock order: users -> refresh_tokens ->
             // user_notification_preferences -> file_uploads -> accounts ->
-            // account_users -> task_users. The user is locked FOR UPDATE before
-            // owned accounts are read, so an owned account created concurrently
-            // (AccountCreateUseCase holds FOR KEY SHARE until commit) is included.
-            // A deadlock retry re-reads everything inside this closure.
+            // account_users -> task_users. The user row being deleted is locked
+            // FOR UPDATE before its subrows are touched; a deadlock retry re-reads
+            // everything inside this closure.
             $user = $this->userLock->lockForUpdateByIds([$userId])[$userId]
                 ?? throw UserNotFoundException::forResource($userId);
             $ownedAccounts = $this->accountRepository->listOwnedByUserId($user->id);

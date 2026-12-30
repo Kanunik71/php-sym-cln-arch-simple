@@ -84,7 +84,7 @@ final class DeletedCleanupUseCaseTest extends DatabaseTestCase
         $scopedFile = $this->createFile($accountId, $user->getId());
         $asset = $this->createAsset($accountId, $user->getId());
         $this->bed->run(fn () => $this->bed->assetTaskLink()->attach($asset->id, $task->id));
-        $this->bed->run(fn () => $this->bed->assetImageLink()->replace($asset->id, [$scopedFile->id]));
+        $this->bed->run(fn () => $this->bed->assetImageLink()->replaceFiles($asset->id, [$scopedFile->id]));
         $globalFile = $this->createGlobalFile($user->getId());
         $this->savePreferencesFor($user->getId(), $accountId);
 

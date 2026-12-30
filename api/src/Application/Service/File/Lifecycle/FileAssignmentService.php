@@ -12,6 +12,7 @@ use App\Application\Model\File\FileChangesModel;
 use App\Application\Model\File\FileModel;
 use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Policy\File\AttachFilePolicy;
+use App\Application\Port\File\FileLinkInterface;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Utils\Collection\CollectionUtils;
@@ -23,7 +24,12 @@ use App\Shared\Utils\ArrayUtils;
  * - diff() compares the stored and requested file id sets;
  * - prepare() diffs and validates that newly added files are attachable;
  * - assertAttachable() validates active files passed as facts;
- * - detach() queues FileDetachedEvent for files removed from an aggregate.
+ * - apply() replaces a file link set through a FileLinkInterface port and
+ *   queues FileDetachedEvent for the file ids the link adapter detached;
+ * - applyDelete() removes every file link of the entities and queues
+ *   FileDetachedEvent for the detached file ids;
+ * - detach() queues FileDetachedEvent for file ids removed outside a file link
+ *   port (column-based avatar diff, known aggregate file ids, orphan batch).
  *   Deletion of orphaned files is done asynchronously by
  *   FileDeleteUnreferencedUseCase.
  */
@@ -98,6 +104,32 @@ final readonly class FileAssignmentService
                 throw UnauthorizedFileAccessException::forPayload($file->id, $userId);
             }
         }
+    }
+
+    /**
+     * Replaces the aggregate's file link set through the link port and queues
+     * FileDetachedEvent for every file id the replacement removed. Call it
+     * inside the transaction closure (MUTATE phase) after the aggregate row
+     * exists: the link adapter writes immediately and a retry re-reads the
+     * current link set.
+     *
+     * @param list<string> $fileIds
+     */
+    public function apply(FileLinkInterface $link, string $entityId, array $fileIds): void
+    {
+        $this->detach($link->replaceFiles($entityId, $fileIds));
+    }
+
+    /**
+     * Deletes every file link of the entities through the link port and queues
+     * FileDetachedEvent for the detached file ids. Call it inside the
+     * transaction closure (MUTATE phase) after the aggregate delete.
+     *
+     * @param list<string> $entityIds
+     */
+    public function applyDelete(FileLinkInterface $link, array $entityIds): void
+    {
+        $this->detach($link->deleteByEntityIds($entityIds));
     }
 
     /**

@@ -113,8 +113,9 @@ Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
   подготовка запроса (разбор, VO, проверки по одним id, Policy, проверка
   привязываемых файлов, сборка persistence Model) остаётся в `PREPARE`; в
   `run()` остаются мутации и те чтения, от которых зависит повторяемый план
-  (в `AssetUpdateUseCase` — `AssetImageLinkInterface::replace()` сам пересчитывает
-  состав ссылок и возвращает отвязанные file ids).
+  (в `AssetUpdateUseCase` — `FileAssignmentService::apply()` вызывает
+  `FileLinkInterface::replaceFiles()`, который сам пересчитывает состав ссылок
+  и возвращает отвязанные file ids).
   Состояние, захваченное замыканием и изменяемое внутри, не должно переживать
   откат (не мутировать внешние переменные по ссылке; возвращать итог из
   `run()`). Исчерпание попыток пробрасывает исходное исключение (`500`/retry
@@ -271,9 +272,10 @@ $repo->save($model);
 - Модели с файлами реализуют `Common\HasFilesInterface::getFileIds()` — модель
   сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
   Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
-  (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
-  `AssetImageLinkInterface::replace()` для `asset_file`, возвращает file ids
-  отвязанных ссылок). UseCase не объединяет поля вручную: в PREPARE
+  (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт
+  (`FileLinkInterface::replaceFiles()`/`deleteByEntityIds()`, для `asset_file` это
+  `AssetImageLinkInterface`; возвращают file ids отвязанных ссылок). UseCase не
+  объединяет поля вручную: в PREPARE
   `FileAssignmentService::prepare(storedFileIds, requestedFileIds, userId)`
   считает `FileChangesModel` (`newFileIds`/`addedFileIds`/`removedFileIds`) и
   через `FileRepositoryInterface::listByIds` + `assertAttachable` с
@@ -281,13 +283,16 @@ $repo->save($model);
   файла (один файл MAY иметь несколько ссылок), без локов; уже привязанные файлы
   не перепроверяются (их мог загрузить другой пользователь). Для создания
   хранимое множество пустое, поэтому проверяются все переданные файлы.
-  В MUTATE link-порт `replace($changes->newFileIds)`
-  сам удаляет/добавляет/переставляет ссылки и возвращает отвязанные file ids;
-  UseCase передаёт их в `FileAssignmentService::detach($fileIds)`
-  (`FileDetachedEvent` на удалённые; promote/status у файла отсутствуют). При
-  удалении агрегата UseCase передаёт факт его file ids в Service, а тот вызывает
-  `FileAssignmentService::detach($fileIds)`. Сам `FileAssignmentService` локи не
-  берёт. `FileDetachedEvent` несёт только `fileId`; `FileDeleteUnreferencedUseCase`
+  В MUTATE UseCase не вызывает мутирующие методы link-порта напрямую: он
+  передаёт порт в `FileAssignmentService::apply($link, $entityId, $changes->newFileIds)`
+  (или `applyDelete($link, $entityIds)` при удалении агрегата). Сервис вызывает
+  `replaceFiles()`/`deleteByEntityIds()`, которые удаляют/добавляют/переставляют
+  ссылки и возвращает отвязанные file ids, и сразу пишет на них
+  `FileDetachedEvent` (`detach($fileIds)`; promote/status у файла отсутствуют).
+  `detach($fileIds)` остаётся публичным для отвязанных id, известных вне
+  link-порта: diff колонки-аватара (`prepare`), удаление агрегата с известным
+  набором файлов, orphan-очистка. Сам `FileAssignmentService` локи не берёт.
+  `FileDetachedEvent` несёт только `fileId`; `FileDeleteUnreferencedUseCase`
   мягко удаляет файл, физическая чистка и `storage.purge` — по retention.
 - Поле с инвариантом в Model — **VO** (`EmailVo`, `PhoneVo`), без инварианта —
   скаляр. Union «VO|string» в сигнатуре запрещён: у входа один контракт.
@@ -344,9 +349,13 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 - Один `*RepositoryInterface` на агрегат: persist, lookup, search.
 - Межагрегатные M2M-связи — отдельный порт (`AssetImageLinkInterface`,
   `AssetTaskLinkInterface`, `TaskGroupTaskLinkInterface`), а не `save` агрегата:
-  `replace(ids)` задаёт полный набор связей (для файлов возвращает отвязанные
-  file ids как факт для `FileDetachedEvent`), `attach`/`detach` — идемпотентные
-  операции над одной связью. В UseCase любая связь — явный шаг `link->replace`.
+  `replace(ids)` задаёт полный набор связей, `attach`/`detach` — идемпотентные
+  операции над одной связью. Link-порт, меняющий file-связи, реализует
+  `FileLinkInterface`: `replaceFiles()`/`deleteByEntityIds()` возвращают отвязанные
+  file ids как факт для `FileDetachedEvent`, а UseCase вызывает их только через
+  `FileAssignmentService::apply()`/`applyDelete()` (прямой вызов мутатора —
+  нарушение, проверяется `ArchitectureTest`). Остальные связи в UseCase — явный
+  шаг `link->replace`.
 - Lookup по id — `findById(): ?Model`; read-модели — `findView()` / `findDetail()`
   тоже nullable: «не найдено» — это `null`, а смысл отказа (404 для ресурса
   маршрута, 400 для ссылки из тела, 500 для инварианта после записи) выбирает
@@ -536,11 +545,13 @@ $policy->assertEmailAvailable($email, $exists);
   (+ `storage.purge`) → мягко удаляет аккаунт (raw immediate `UPDATE accounts`)
   → участия `account_users`, не трогая бизнес-данные и файлы-аватары.
   `UserDeleteUseCase` одной транзакцией сначала лочит `users` (`FOR UPDATE`) и
-  только потом читает owned-аккаунты (сериализация с `AccountCreateUseCase`),
-  затем стадиями по типам (`users → refresh_tokens →
-  user_notification_preferences → file_uploads → accounts → account_users →
-  task_users`, см. `transactions` spec) мягко удаляет профиль, чистит его
-  технические строки и owned-аккаунты; данные в общих аккаунтах сохраняются.
+  только потом читает owned-аккаунты, затем стадиями по типам (`users →
+  refresh_tokens → user_notification_preferences → file_uploads → accounts →
+  account_users → task_users`, см. `transactions` spec) мягко удаляет профиль,
+  чистит его технические строки и owned-аккаунты; данные в общих аккаунтах
+  сохраняются. `AccountCreateUseCase` и `AccountMemberAddUseCase` проверяют
+  активного пользователя в PREPARE без локов: гонка с удалением профиля (креды
+  отозваны в момент транзакции) допустима, новых локов ради ссылок не берём.
   `UseCase/Retention/Action/DeletedCleanupUseCase` (`app:data:cleanup-deleted`)
   батчами физически чистит soft-deleted (`accounts`, `files`, `tasks`,
   `task_groups`, `assets`, `users`) по `app.retention.deleted_days` и пишет
@@ -587,7 +598,7 @@ $policy->assertEmailAvailable($email, $exists);
   по `app.retention.deleted_days`; удаление аккаунта сохраняет файлы-аватары,
   на которые ссылаются пользователи.
 - Ссылки на файлы: `FileDetachedEvent` (только `fileId`) ставит
-  `FileAssignmentService::detach`; `FileDeleteUnreferencedUseCase` после доставки
+  `FileAssignmentService::apply`/`applyDelete`/`detach`; `FileDeleteUnreferencedUseCase` после доставки
   outbox лочит файл по id и мягко удаляет строку при отсутствии ссылок;
   `storage.purge` и физическое удаление — по retention. Файл-аватар — обычная
   ссылка `users.avatar_file_id`; удаление аккаунта его не затрагивает, пока на

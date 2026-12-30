@@ -76,7 +76,7 @@ final readonly class AssetCreateUseCase
             function () use ($asset, $taskIds, $fileChanges): AssetModel {
                 // MUTATE
                 $saved = $this->assetRepository->save($asset);
-                $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);
+                $this->fileAssignmentService->apply($this->assetImageLink, $saved->id, $fileChanges->newFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
 
                 return $saved;

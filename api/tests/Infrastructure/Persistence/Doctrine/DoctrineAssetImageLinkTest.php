@@ -34,7 +34,7 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
         self::assertSame([], $link->listImageFileIds(UidUtils::generateString()));
     }
 
-    public function testDeleteByAssetIdsReturningFileIdsDeletesOnlyGivenLinks(): void
+    public function testDeleteByEntityIdsDeletesOnlyGivenLinks(): void
     {
         $user = $this->bed->seedDefaultUser();
         $accountId = $this->bed->createAccountFor($user->getId());
@@ -59,7 +59,7 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
 
         $link = $this->bed->get(AssetImageLinkInterface::class);
         $fileIds = $this->bed->run(
-            fn (): array => $link->deleteByAssetIdsReturningFileIds([$first->id, $secondAsset->id]),
+            fn (): array => $link->deleteByEntityIds([$first->id, $secondAsset->id]),
         );
 
         sort($fileIds);
@@ -85,20 +85,20 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
         );
 
         $link = $this->bed->get(AssetImageLinkInterface::class);
-        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$second->id, $third->id]));
+        $removed = $this->bed->run(fn (): array => $link->replaceFiles($asset->id, [$second->id, $third->id]));
 
         self::assertSame([$first->id], $removed);
         self::assertSame([$second->id, $third->id], $link->listImageFileIds($asset->id));
         self::assertSame([0, 1], $this->assetFilePositions($asset->id, [$second->id, $third->id]));
         self::assertSame(2, $this->assetFileRowCount($asset->id));
 
-        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$second->id, $third->id]));
+        $removed = $this->bed->run(fn (): array => $link->replaceFiles($asset->id, [$second->id, $third->id]));
 
         self::assertSame([], $removed);
         self::assertSame([$second->id, $third->id], $link->listImageFileIds($asset->id));
         self::assertSame(2, $this->assetFileRowCount($asset->id));
 
-        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$third->id, $second->id]));
+        $removed = $this->bed->run(fn (): array => $link->replaceFiles($asset->id, [$third->id, $second->id]));
 
         self::assertSame([], $removed);
         self::assertSame([$third->id, $second->id], $link->listImageFileIds($asset->id));

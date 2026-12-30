@@ -58,7 +58,7 @@ trait AssetTestBedTrait
             );
 
             if ($imageFileIds !== []) {
-                $this->assetImageLink()->replace($saved->id, $imageFileIds);
+                $this->assetImageLink()->replaceFiles($saved->id, $imageFileIds);
             }
 
             return $saved;

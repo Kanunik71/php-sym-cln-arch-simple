@@ -13,25 +13,25 @@ use App\Application\Model\Account\Action\AccountCreateModel;
 use App\Application\Model\Account\Read\AccountViewModel;
 use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Transaction\TransactionManagerInterface;
-use App\Application\Port\User\UserLockInterface;
+use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Notification\Lifecycle\NotificationPreferenceLifecycleService;
 
 final readonly class AccountCreateUseCase
 {
     public function __construct(
         private AccountRepositoryInterface $accountRepository,
+        private UserRepositoryInterface $userRepository,
         private NotificationPreferenceLifecycleService $preferenceLifecycleService,
-        private UserLockInterface $userLock,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
 
     public function execute(AccountCreateModel $model, string $currentUserId): AccountViewModel
     {
-        $account = $this->transactionManager->run(function () use ($model, $currentUserId): AccountModel {
-            $this->userLock->lockForKeyShareByIds([$currentUserId])[$currentUserId]
-                ?? throw InvalidCredentialsException::create();
+        $this->userRepository->findById($currentUserId)
+            ?? throw InvalidCredentialsException::create();
 
+        $account = $this->transactionManager->run(function () use ($model, $currentUserId): AccountModel {
             $saved = $this->accountRepository->save(AccountModel::create($model->name->toString(), $currentUserId));
             $this->accountRepository->addMember(AccountMemberModel::create(
                 $saved->id,

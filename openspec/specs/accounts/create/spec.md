@@ -30,3 +30,7 @@ The API SHALL по `POST /api/accounts` (`name` обязателен) с JWT п�
 - **GIVEN** невалидный JSON или отсутствует `name`
 - **WHEN** `POST /api/accounts`
 - **THEN** `400 VALIDATION_ERROR`; без JWT — `401 INVALID_CREDENTIALS`
+
+## Notes
+
+- Реализация: активность пользователя проверяется в PREPARE без лока (`UserRepositoryInterface::findById`; soft-deleted скрыт — `401 INVALID_CREDENTIALS`), транзакция только создаёт аккаунт, участие owner и дефолтные prefs. Гонка с `UserDeleteUseCase` (креды отозваны в момент транзакции) допустима: owned-аккаунт может остаться с soft-deleted владельцем.
