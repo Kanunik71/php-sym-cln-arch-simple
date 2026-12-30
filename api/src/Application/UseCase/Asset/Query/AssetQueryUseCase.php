@@ -23,7 +23,7 @@ final readonly class AssetQueryUseCase
         $detail = $this->assetRepository->findDetail($assetId, $accountId)
             ?? throw AssetNotFoundException::forResource($assetId);
 
-        if (!$this->assetAccessPolicy->canAccess($detail->ownerId, $userId)) {
+        if (!$this->assetAccessPolicy->canAccess($detail->owner->id, $userId)) {
             throw UnauthorizedAssetAccessException::create();
         }
 

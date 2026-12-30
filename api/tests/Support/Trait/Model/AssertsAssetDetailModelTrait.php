@@ -8,12 +8,10 @@ use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Task\TaskModel;
 use App\Shared\Utils\DateUtils;
-use App\Tests\Support\TestBed;
 
 trait AssertsAssetDetailModelTrait
 {
-    /** @var TestBed */
-    protected $bed;
+    use AssertsUserLightModelTrait;
 
     private function assertAssetDetailModelMatches(
         AssetModel $asset,
@@ -21,7 +19,7 @@ trait AssertsAssetDetailModelTrait
         TaskModel ...$expectedTasks,
     ): void {
         $this->assertSame($asset->id, $model->id);
-        $this->assertSame($asset->ownerId, $model->ownerId);
+        $this->assertUserLightModelMatches($asset->ownerId, $model->owner);
         $this->assertSame($asset->name, $model->name);
         $this->assertSame($asset->price->toFloat(), $model->price);
         $this->assertSame($asset->type, $model->type);

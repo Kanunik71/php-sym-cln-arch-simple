@@ -17,6 +17,7 @@ use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserRegisterModel;
+use App\Application\Model\User\Action\UserUpdateModel;
 use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Application\ValueObject\Account\AccountNameVo;
@@ -49,10 +50,22 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        $page = $this->decodeModel($this->client, AssetPageModel::class);
+        $json = $this->decodeJsonResponse($this->client);
+        $page = AssetPageModel::fromArray($json);
         $this->assertSame(1, $page->page);
         $this->assertSame(20, $page->perPage);
         $this->assertSame(1, $page->total);
+        $items = $json['items'] ?? null;
+        self::assertIsArray($items);
+        $firstItem = $items[0] ?? null;
+        self::assertIsArray($firstItem);
+        self::assertArrayNotHasKey('ownerId', $firstItem);
+        $owner = $page->items[0]->owner;
+        self::assertSame($this->demoUser->getId(), $owner->id);
+        self::assertSame('Demo User', $owner->displayName);
+        self::assertSame($this->demoUser->getEmail()->toString(), $owner->email);
+        self::assertNull($owner->avatar);
+        self::assertFalse($owner->deleted);
     }
 
     public function testListRejectsInvalidPerPage(): void
@@ -78,6 +91,46 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $json = $this->decodeJsonResponse($this->client);
+        $detail = AssetDetailModel::fromArray($json);
+        self::assertArrayNotHasKey('ownerId', $json);
+        $owner = $detail->owner;
+        self::assertSame($this->demoUser->getId(), $owner->id);
+        self::assertSame('Demo User', $owner->displayName);
+        self::assertSame($this->demoUser->getEmail()->toString(), $owner->email);
+        self::assertNull($owner->avatar);
+        self::assertFalse($owner->deleted);
+    }
+
+    public function testGetAssetOwnerCardUsesEmailFallbackAndAvatar(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $this->demoUser->getId(), name: 'Laptop');
+        $file = $this->bed->uploadTmpImage($accountId, $this->demoUser->getId());
+
+        $this->requestJson(
+            $this->client,
+            'PUT',
+            '/api/users/'.$this->demoUser->getId(),
+            (new UserUpdateModel(fname: null, lname: null, avatarFileId: $file->id))->toArray(),
+            server: $this->demoAuthorizedServer(),
+        );
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('GET', '/api/assets/'.$asset->id, server: $this->demoAuthorizedServer());
+
+        $status = $this->client->getResponse()->getStatusCode();
+        self::assertSame(Response::HTTP_OK, $status);
+        $detail = $this->decodeModel($this->client, AssetDetailModel::class);
+        $owner = $detail->owner;
+        $email = $this->demoUser->getEmail()->toString();
+        self::assertSame($this->demoUser->getId(), $owner->id);
+        self::assertSame($email, $owner->displayName);
+        self::assertSame($email, $owner->email);
+        self::assertFalse($owner->deleted);
+        self::assertNotNull($owner->avatar);
+        self::assertSame($file->id, $owner->avatar->id);
+        self::assertStringContainsString($file->id, $owner->avatar->url);
     }
 
     public function testGetAssetWithMissingImageFileReturnsOkAndDownloadNotFound(): void

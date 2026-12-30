@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Mapper;
 
 use App\Application\Mapper\Common\FileItemModelMapper;
+use App\Application\Mapper\User\UserLightModelMapper;
 use App\Application\Model\Asset\AssetModel;
 use App\Application\Model\Asset\Read\AssetDetailModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
+use App\Application\Model\User\Read\UserLightModel;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Application\ValueObject\Common\MoneyVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
@@ -15,6 +17,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineAssociationAssertUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineCollectionAssertUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\UidUtils;
@@ -25,6 +28,7 @@ final readonly class AssetMapper
     public function __construct(
         private EntityReferenceAdapter $entityReference,
         private TaskMapper $taskMapper,
+        private UserMapper $userMapper,
     ) {
     }
 
@@ -78,7 +82,7 @@ final readonly class AssetMapper
     ): AssetViewModel {
         return new AssetViewModel(
             id: UidUtils::toString($entity->getId()),
-            ownerId: UidUtils::toString($entity->getOwnerId()),
+            owner: $this->ownerCard($entity, $urlProvider),
             name: $entity->getName(),
             taskIds: $this->extractTaskIds($entity),
             price: MoneyVo::fromStorage($entity->getPrice())->toFloat(),
@@ -129,7 +133,7 @@ final readonly class AssetMapper
 
         return new AssetDetailModel(
             id: UidUtils::toString($entity->getId()),
-            ownerId: UidUtils::toString($entity->getOwnerId()),
+            owner: $this->ownerCard($entity, $urlProvider),
             name: $entity->getName(),
             tasks: $tasks,
             price: MoneyVo::fromStorage($entity->getPrice())->toFloat(),
@@ -221,5 +225,23 @@ final readonly class AssetMapper
         }
 
         return false;
+    }
+
+    private function ownerCard(
+        AssetEntity $entity,
+        FileDownloadUrlProviderInterface $urlProvider,
+    ): UserLightModel {
+        $owner = $entity->getOwner();
+
+        DoctrineAssociationAssertUtils::assertInitialized(
+            $owner,
+            AssetEntity::class.'::'.AssetEntity::FIELD_OWNER,
+        );
+
+        if ($owner === null || $owner->isDeleted()) {
+            return UserLightModelMapper::deleted(UidUtils::toString($entity->getOwnerId()));
+        }
+
+        return UserLightModelMapper::fromModel($this->userMapper->toModel($owner), $urlProvider);
     }
 }

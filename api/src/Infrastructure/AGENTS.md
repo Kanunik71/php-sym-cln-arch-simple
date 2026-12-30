@@ -121,7 +121,7 @@ scope явного запроса/метода порта (`EXISTS` semi-join в
 
 | Модель | Fetcher | Что загружено |
 |--------|---------|----------------|
-| Asset | `AssetEntityFetcher` | light: корень (`ownerId` scalar); view / detail: `tasks`, `assetFiles` |
+| Asset | `AssetEntityFetcher` | light: корень (`ownerId` scalar); view / detail: `tasks`, `assetFiles`, `owner` |
 | Task | `TaskEntityFetcher` | light: корень (`parentId` scalar); view: `taskUsers` (`userId` scalar) |
 | User | `UserEntityFetcher` | корень (`avatarFileId` scalar) |
 | File | `FileEntityFetcher` | корень (`ownerId` scalar) |

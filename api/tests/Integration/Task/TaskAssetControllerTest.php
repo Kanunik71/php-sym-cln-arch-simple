@@ -8,6 +8,7 @@ use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Read\AssetDetailModel;
+use App\Application\Model\Asset\Read\AssetViewModel;
 use App\Application\Model\Task\Read\TaskLightModel;
 use App\Application\Model\User\Action\UserLoginModel;
 use App\Application\Model\User\Action\UserRegisterModel;
@@ -36,6 +37,61 @@ final class TaskAssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $json = $this->decodeJsonListResponse($this->client);
+        $assets = $this->decodeModelList($this->client, AssetViewModel::class);
+        self::assertCount(1, $assets);
+        $firstItem = $json[0] ?? null;
+        self::assertIsArray($firstItem);
+        self::assertArrayNotHasKey('ownerId', $firstItem);
+        $owner = $assets[0]->owner;
+        self::assertSame($this->demoUser->getId(), $owner->id);
+        self::assertSame('Demo User', $owner->displayName);
+        self::assertSame($this->demoUser->getEmail()->toString(), $owner->email);
+        self::assertFalse($owner->deleted);
+    }
+
+    public function testTaskAssetsShowDeletedOwnerTombstone(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $task = $this->bed->createActiveTask($accountId, $this->demoUser->getId(), 'Build feature');
+        $activeAsset = $this->bed->createAssetForTask($accountId, $task->getId(), $this->demoUser->getId(), 'Active asset');
+        $deletedOwner = $this->bed->createUser(email: 'deleted@example.com', fname: 'Old', lname: 'Owner');
+        $deletedOwnerAsset = $this->bed->createAssetForTask($accountId, $task->getId(), $deletedOwner->getId(), 'Deleted owner asset');
+        $missingOwnerId = UidUtils::generateString();
+        $missingOwnerAsset = $this->bed->createAssetForTask($accountId, $task->getId(), $missingOwnerId, 'Missing owner asset');
+        $this->bed->run(fn () => $this->bed->userRepository()->delete($deletedOwner));
+        $this->bed->clear();
+
+        $this->client->request(
+            'GET',
+            '/api/tasks/'.$task->getId().'/assets',
+            server: $this->demoAuthorizedServer(),
+        );
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $assets = $this->decodeModelList($this->client, AssetViewModel::class);
+        $assetsById = [];
+        foreach ($assets as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+
+        $active = $assetsById[$activeAsset->id] ?? self::fail('Active owner asset not found.');
+        self::assertSame($this->demoUser->getId(), $active->owner->id);
+        self::assertFalse($active->owner->deleted);
+
+        $expectedTombstones = [
+            $deletedOwnerAsset->id => $deletedOwner->getId(),
+            $missingOwnerAsset->id => $missingOwnerId,
+        ];
+
+        foreach ($expectedTombstones as $assetId => $ownerId) {
+            $asset = $assetsById[$assetId] ?? self::fail(sprintf('Asset "%s" not found.', $assetId));
+            self::assertSame($ownerId, $asset->owner->id);
+            self::assertSame('Deleted', $asset->owner->displayName);
+            self::assertNull($asset->owner->email);
+            self::assertNull($asset->owner->avatar);
+            self::assertTrue($asset->owner->deleted);
+        }
     }
 
     public function testCreateAssetReturnsCreated(): void

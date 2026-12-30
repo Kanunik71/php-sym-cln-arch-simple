@@ -7,6 +7,7 @@ namespace App\Application\Model\Asset\Read;
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\Common\FileItemModel;
+use App\Application\Model\User\Read\UserLightModel;
 use App\Application\Utils\Wire\InputAssertUtils;
 
 final readonly class AssetViewModel implements ArrayableModelInterface
@@ -16,7 +17,7 @@ final readonly class AssetViewModel implements ArrayableModelInterface
      */
     public function __construct(
         public string $id,
-        public string $ownerId,
+        public UserLightModel $owner,
         public string $name,
         public array $taskIds,
         public float $price,
@@ -32,7 +33,11 @@ final readonly class AssetViewModel implements ArrayableModelInterface
     {
         return new self(
             id: InputAssertUtils::requiredString($data['id'] ?? null, 'id'),
-            ownerId: InputAssertUtils::requiredString($data['ownerId'] ?? null, 'ownerId'),
+            owner: InputAssertUtils::requiredNestedModel(
+                $data['owner'] ?? null,
+                'owner',
+                UserLightModel::fromArray(...),
+            ),
             name: InputAssertUtils::requiredString($data['name'] ?? null, 'name'),
             taskIds: InputAssertUtils::optionalUuidList($data['taskIds'] ?? null, 'taskIds') ?? [],
             price: InputAssertUtils::requiredFloat($data['price'] ?? null, 'price'),
@@ -52,7 +57,7 @@ final readonly class AssetViewModel implements ArrayableModelInterface
     {
         return [
             'id' => $this->id,
-            'ownerId' => $this->ownerId,
+            'owner' => $this->owner->toArray(),
             'name' => $this->name,
             'taskIds' => $this->taskIds,
             'price' => $this->price,

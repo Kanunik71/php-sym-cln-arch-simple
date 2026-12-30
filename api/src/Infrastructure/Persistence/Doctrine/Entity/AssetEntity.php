@@ -67,7 +67,7 @@ class AssetEntity implements SoftDeletableInterface
 
     #[ORM\ManyToOne(targetEntity: UserEntity::class)]
     #[ORM\JoinColumn(name: self::COLUMN_OWNER_ID, referencedColumnName: 'id', nullable: false)]
-    private UserEntity $owner;
+    private ?UserEntity $owner = null;
 
     /** Read-only mirror of owner_id — hydrates without joining users. */
     #[ORM\Column(name: self::COLUMN_OWNER_ID, type: 'uuid', insertable: false, updatable: false)]
@@ -165,7 +165,7 @@ class AssetEntity implements SoftDeletableInterface
         return $this;
     }
 
-    public function getOwner(): UserEntity
+    public function getOwner(): ?UserEntity
     {
         return $this->owner;
     }

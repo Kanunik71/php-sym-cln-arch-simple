@@ -7,10 +7,13 @@ namespace App\Tests\Application\UseCase\Asset\Query;
 use App\Application\Model\Common\PaginationModel;
 use App\Application\UseCase\Asset\Query\AssetListQueryUseCase;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
 use DateTimeImmutable;
 
 final class AssetListQueryUseCaseTest extends DatabaseTestCase
 {
+    use AssertsAssetModelTrait;
+
     public function testReturnsAssetsForUser(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -33,6 +36,7 @@ final class AssetListQueryUseCaseTest extends DatabaseTestCase
         $this->assertSame(20, $page->perPage);
         $this->assertCount(1, $page->items);
         $this->assertSame($asset->id, $page->items[0]->id);
+        $this->assertAssetModelMatches($asset, $page->items[0], [$task->getId()]);
     }
 
     public function testPaginatesByCreatedAtThenId(): void

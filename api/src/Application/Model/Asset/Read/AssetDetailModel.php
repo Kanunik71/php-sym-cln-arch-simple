@@ -8,6 +8,7 @@ use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Model\Common\ArrayableModelInterface;
 use App\Application\Model\Common\FileItemModel;
 use App\Application\Model\Task\Read\TaskLightModel;
+use App\Application\Model\User\Read\UserLightModel;
 use App\Application\Utils\Wire\InputAssertUtils;
 
 final readonly class AssetDetailModel implements ArrayableModelInterface
@@ -18,7 +19,7 @@ final readonly class AssetDetailModel implements ArrayableModelInterface
      */
     public function __construct(
         public string $id,
-        public string $ownerId,
+        public UserLightModel $owner,
         public string $name,
         public array $tasks,
         public float $price,
@@ -34,7 +35,11 @@ final readonly class AssetDetailModel implements ArrayableModelInterface
     {
         return new self(
             id: InputAssertUtils::requiredString($data['id'] ?? null, 'id'),
-            ownerId: InputAssertUtils::requiredString($data['ownerId'] ?? null, 'ownerId'),
+            owner: InputAssertUtils::requiredNestedModel(
+                $data['owner'] ?? null,
+                'owner',
+                UserLightModel::fromArray(...),
+            ),
             name: InputAssertUtils::requiredString($data['name'] ?? null, 'name'),
             tasks: InputAssertUtils::nestedModelList(
                 $data['tasks'] ?? null,
@@ -58,7 +63,7 @@ final readonly class AssetDetailModel implements ArrayableModelInterface
     {
         return [
             'id' => $this->id,
-            'ownerId' => $this->ownerId,
+            'owner' => $this->owner->toArray(),
             'name' => $this->name,
             'tasks' => array_map(
                 static fn (TaskLightModel $item): array => $item->toArray(),

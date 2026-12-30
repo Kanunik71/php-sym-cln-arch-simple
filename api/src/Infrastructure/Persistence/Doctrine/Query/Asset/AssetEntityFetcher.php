@@ -20,7 +20,7 @@ use Symfony\Component\Uid\Uuid;
  * Loads AssetEntity with the associations the caller needs (no lazy follow-up for Mapper).
  *
  * - Light (`findById`): root only — accountId/ownerId are scalar columns.
- * - View (`findViewById` / `listViewPageByOwnerId` / `listViewByTaskId`): tasks + assetFiles.
+ * - View (`findViewById` / `listViewPageByOwnerId` / `listViewByTaskId`): tasks + assetFiles + owner.
  * - Detail (`findDetailById`): same as view (task.parentId is scalar on Task).
  *
  * Soft-deleted assets are hidden from all regular queries.
@@ -34,6 +34,8 @@ final readonly class AssetEntityFetcher
     private const ALIAS_TASK = 't';
 
     private const ALIAS_ASSET_FILE = 'af';
+
+    private const ALIAS_OWNER = 'o';
 
     private const ALIAS_FILTER_TASK = 'ft';
 
@@ -246,9 +248,10 @@ final readonly class AssetEntityFetcher
     private function viewQuery(): QueryBuilder
     {
         return $this->baseQuery()
-            ->addSelect(self::ALIAS_TASK, self::ALIAS_ASSET_FILE)
+            ->addSelect(self::ALIAS_TASK, self::ALIAS_ASSET_FILE, self::ALIAS_OWNER)
             ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_TASKS, self::ALIAS_TASK)
-            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_ASSET_FILES, self::ALIAS_ASSET_FILE);
+            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_ASSET_FILES, self::ALIAS_ASSET_FILE)
+            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_OWNER, self::ALIAS_OWNER);
     }
 
     /**
