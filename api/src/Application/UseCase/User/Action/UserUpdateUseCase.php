@@ -14,15 +14,13 @@ use App\Application\Model\User\UserModel;
 use App\Application\Policy\User\PasswordPolicy;
 use App\Application\Policy\User\UserAccessPolicy;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
-use App\Application\Port\File\FileRepositoryInterface;
-use App\Application\Port\PasswordHasherInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Security\PasswordHasherInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
-use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
 
 final readonly class UserUpdateUseCase
@@ -37,7 +35,6 @@ final readonly class UserUpdateUseCase
         private UserLifecycleService $userLifecycleService,
         private RefreshTokenService $refreshTokenService,
         private FileAssignmentService $fileAssignmentService,
-        private FileRepositoryInterface $fileRepository,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -82,19 +79,14 @@ final readonly class UserUpdateUseCase
             phone: $model->phone,
         );
 
-        $newAvatarId = $model->avatarFileId;
-        $oldAvatarIds = $user->avatarFileId !== null ? [$user->avatarFileId] : [];
-
-        if ($newAvatarId !== null) {
-            $this->fileAssignmentService->assertAttachable(
-                [$newAvatarId],
-                CollectionUtils::keyById($this->fileRepository->listByIds([$newAvatarId])),
-                $userId,
-            );
-        }
+        $fileChanges = $this->fileAssignmentService->prepare(
+            $user->getFileIds(),
+            $model->getFileIds(),
+            $userId,
+        );
 
         $updatedUser = $this->transactionManager->run(
-            function () use ($profile, $userId, $changePassword, $newAvatarId, $oldAvatarIds, $accountId): UserModel {
+            function () use ($profile, $userId, $changePassword, $fileChanges, $accountId): UserModel {
                 $this->userLock->lockForUpdateByIds([$userId])[$userId]
                     ?? throw UserNotFoundException::forResource($userId);
 
@@ -104,8 +96,7 @@ final readonly class UserUpdateUseCase
                     $this->refreshTokenService->revokeAllForUser($userId);
                 }
 
-                $removedAvatarIds = array_values(array_diff($oldAvatarIds, $newAvatarId !== null ? [$newAvatarId] : []));
-                $this->fileAssignmentService->detach($removedAvatarIds);
+                $this->fileAssignmentService->detach($fileChanges->removedFileIds);
 
                 $this->userLifecycleService->afterUserPersisted($saved, created: false, accountId: $accountId);
 

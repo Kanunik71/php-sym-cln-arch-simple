@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application;
 
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 

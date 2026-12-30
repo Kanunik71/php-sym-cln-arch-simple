@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Port;
+namespace App\Application\Port\Mutex;
 
 /**
  * A held mutex handle. Only its owner can release it.

@@ -16,12 +16,14 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\AssertMessengerTrait;
 use App\Tests\Support\Trait\Common\IntValueTrait;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class TaskDeleteUseCaseTest extends DatabaseTestCase
 {
     use AssertMessengerTrait;
     use IntValueTrait;
+    use SqlQueryCaptureTrait;
 
     public function testOwnerDeletesTaskWithoutBeingParticipant(): void
     {
@@ -47,6 +49,39 @@ final class TaskDeleteUseCaseTest extends DatabaseTestCase
         $this->assertNull($this->bed->findTaskById($taskId, $accountId));
         self::assertSame(1, $this->rawTaskRowCount($taskId));
         self::assertNotNull($this->rawDeletedAt($taskId));
+    }
+
+    public function testLocksTaskRootBeforeLinks(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $participant = $this->bed->createUser(email: 'participant-order@example.com');
+        $this->bed->addAccountMember($accountId, $participant->getId());
+        $task = $this->bed->createTask(
+            accountId: $accountId,
+            ownerId: $owner->getId(),
+            name: 'Ordered delete',
+            users: [TaskUserModel::create($participant->getId(), TaskUserStatusEnum::Active)],
+        );
+        $this->bed->createTaskGroupForTask($accountId, $task->getId(), $owner->getId(), 'Release');
+        $this->bed->createAsset($accountId, $owner->getId(), 'Laptop', [$task->getId()]);
+
+        $delete = $this->bed->get(TaskDeleteUseCase::class);
+
+        $statements = $this->captureSql(fn () => $delete->execute(
+            taskId: $task->getId(),
+            userId: $owner->getId(),
+            accountId: $accountId,
+        ));
+
+        $this->assertSqlOrder($statements, [
+            'FOR UPDATE',
+            'UPDATE tasks',
+            'DELETE FROM task_users',
+            'DELETE FROM task_group_task',
+            'DELETE FROM asset_task',
+            'SET deleted_at',
+        ]);
     }
 
     public function testParticipantWhoIsNotOwnerCannotDelete(): void

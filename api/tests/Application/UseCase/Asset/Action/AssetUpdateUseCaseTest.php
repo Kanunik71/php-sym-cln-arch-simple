@@ -6,8 +6,11 @@ namespace App\Tests\Application\UseCase\Asset\Action;
 
 use App\Application\Enum\Asset\AssetTypeEnum;
 use App\Application\Exception\Asset\AssetNotFoundException;
+use App\Application\Exception\Asset\AssetUpdateConflictException;
+use App\Application\Exception\ErrorCodeEnum;
 use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\File\FileNotFoundException;
+use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Model\Asset\Action\AssetCreateModel;
 use App\Application\Model\Asset\Action\AssetUpdateModel;
 use App\Application\Model\Asset\Read\AssetViewModel;
@@ -17,12 +20,22 @@ use App\Application\UseCase\Asset\Action\AssetCreateUseCase;
 use App\Application\UseCase\Asset\Action\AssetUpdateUseCase;
 use App\Application\UseCase\File\Action\FileDeleteUnreferencedUseCase;
 use App\Application\ValueObject\Common\MoneyVo;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Model\AssertsAssetModelTrait;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
+use LogicException;
+use PDO;
 
 final class AssetUpdateUseCaseTest extends DatabaseTestCase
 {
     use AssertsAssetModelTrait;
+    use SqlQueryCaptureTrait;
 
     public function testUpdatesAsset(): void
     {
@@ -47,6 +60,35 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         $persisted = $this->bed->findAssetById($asset->id, $accountId);
         $this->assertNotNull($persisted);
         $this->assertAssetModelMatches($persisted, $result, [$task->getId()]);
+    }
+
+    public function testLocksAssetRootBeforeExistingImageRows(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            imageFileIds: [$first->id, $second->id],
+        );
+
+        $updateAsset = $this->bed->get(AssetUpdateUseCase::class);
+
+        $statements = $this->captureSql(fn () => $updateAsset->execute(
+            new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99), imageFileIds: [$second->id]),
+            userId: $user->getId(),
+            assetId: $asset->id,
+            accountId: $accountId,
+        ));
+
+        $this->assertSqlOrder($statements, [
+            'UPDATE assets',
+            'UPDATE asset_file',
+            'DELETE FROM asset_file',
+        ]);
     }
 
     public function testKeepsImageSharedWithAnotherAsset(): void
@@ -159,6 +201,79 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame($second->id, $detail->images[1]->id);
     }
 
+    public function testChecksOwnerOnlyForAddedImagesAndKeepsExistingForeignImage(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
+        $ownFile = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            imageFileIds: [$foreignFile->id],
+        );
+
+        $result = $this->bed->get(AssetUpdateUseCase::class)->execute(
+            new AssetUpdateModel(
+                name: 'Desktop',
+                price: new MoneyVo(1299.99),
+                imageFileIds: [$foreignFile->id, $ownFile->id],
+            ),
+            userId: $user->getId(),
+            assetId: $asset->id,
+            accountId: $accountId,
+        );
+
+        self::assertSame('Desktop', $result->name);
+        self::assertNotNull($result->mainImage);
+        self::assertSame($foreignFile->id, $result->mainImage->id);
+
+        $this->bed->clear();
+        self::assertSame(
+            [$foreignFile->id, $ownFile->id],
+            $this->bed->assetImageLink()->listImageFileIds($asset->id),
+        );
+    }
+
+    public function testRejectsNewForeignImageFileBeforeUpdate(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+        );
+
+        try {
+            $this->bed->get(AssetUpdateUseCase::class)->execute(
+                new AssetUpdateModel(
+                    name: 'Desktop',
+                    price: new MoneyVo(1299.99),
+                    imageFileIds: [$foreignFile->id],
+                ),
+                userId: $user->getId(),
+                assetId: $asset->id,
+                accountId: $accountId,
+            );
+            self::fail('Attach of a foreign image must fail.');
+        } catch (UnauthorizedFileAccessException $exception) {
+            self::assertSame(FailureRoleEnum::UnprocessablePayload, $exception->getRole());
+        }
+
+        $this->bed->clear();
+        $persisted = $this->bed->findAssetById($asset->id, $accountId);
+        self::assertNotNull($persisted);
+        self::assertSame('Laptop', $persisted->name);
+        self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+    }
+
     public function testRejectsSoftDeletedImageFileBeforeUpdate(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -190,6 +305,227 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame([], $this->bed->assetImageLink()->listImageFileIds($asset->id));
     }
 
+    public function testRetriesOnOptimisticLockAndAppliesUpdateAfterConflict(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $third = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            imageFileIds: [$first->id, $second->id],
+        );
+
+        $entityManager = $this->bed->get(EntityManagerInterface::class);
+        $pdo = $this->openExternalPdo($entityManager->getConnection());
+        $attempts = 0;
+        $listener = function (OnFlushEventArgs $args) use (&$attempts, $pdo, $asset, $second, $third): void {
+            ++$attempts;
+
+            if ($attempts > 1) {
+                return;
+            }
+
+            $pdo->beginTransaction();
+            $this->executeExternal($pdo, strtr(
+                'UPDATE {table} SET name = :name, {version} = {version} + 1 WHERE {id} = CAST(:id AS UUID)',
+                [
+                    '{table}' => AssetEntity::TABLE,
+                    '{version}' => AssetEntity::COLUMN_VERSION,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ), ['name' => 'Concurrent', 'id' => $asset->id]);
+            $this->executeExternal($pdo, strtr(
+                'DELETE FROM {table} WHERE {asset_id} = CAST(:assetId AS UUID) AND {file_id} = CAST(:fileId AS UUID)',
+                [
+                    '{table}' => AssetFileEntity::TABLE,
+                    '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                    '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                ],
+            ), ['assetId' => $asset->id, 'fileId' => $second->id]);
+            $this->executeExternal($pdo, strtr(
+                'INSERT INTO {table} ({asset_id}, {file_id}, {position}) VALUES (CAST(:assetId AS UUID), CAST(:fileId AS UUID), :position)',
+                [
+                    '{table}' => AssetFileEntity::TABLE,
+                    '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                    '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                    '{position}' => AssetFileEntity::COLUMN_POSITION,
+                ],
+            ), ['assetId' => $asset->id, 'fileId' => $third->id, 'position' => 1]);
+            $pdo->commit();
+        };
+        $entityManager->getEventManager()->addEventListener(Events::onFlush, $listener);
+
+        try {
+            $result = $this->bed->get(AssetUpdateUseCase::class)->execute(
+                new AssetUpdateModel(
+                    name: 'Desktop',
+                    price: new MoneyVo(1299.99),
+                    imageFileIds: [$second->id],
+                ),
+                userId: $user->getId(),
+                assetId: $asset->id,
+                accountId: $accountId,
+            );
+        } finally {
+            $entityManager->getEventManager()->removeEventListener(Events::onFlush, $listener);
+        }
+
+        self::assertSame(2, $attempts);
+        self::assertSame('Desktop', $result->name);
+        self::assertSame(1299.99, $result->price);
+        self::assertNotNull($result->mainImage);
+        self::assertSame($second->id, $result->mainImage->id);
+
+        $this->bed->clear();
+        $persisted = $this->bed->findAssetById($asset->id, $accountId);
+        self::assertNotNull($persisted);
+        self::assertSame('Desktop', $persisted->name);
+        self::assertSame(1299.99, $persisted->price->toFloat());
+        self::assertSame([$second->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+        self::assertSame(2, $this->bed->outboxRowsCount());
+    }
+
+    public function testExhaustsRetriesOnPersistentOptimisticLockAndReturnsConflict(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $first = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $second = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $third = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            imageFileIds: [$first->id, $second->id],
+        );
+
+        $entityManager = $this->bed->get(EntityManagerInterface::class);
+        $pdo = $this->openExternalPdo($entityManager->getConnection());
+        $attempts = 0;
+        $listener = function (OnFlushEventArgs $args) use (&$attempts, $pdo, $asset, $second, $third): void {
+            ++$attempts;
+            $pdo->beginTransaction();
+
+            if ($attempts === 1) {
+                $this->executeExternal($pdo, strtr(
+                    'UPDATE {table} SET name = :name, {version} = {version} + 1 WHERE {id} = CAST(:id AS UUID)',
+                    [
+                        '{table}' => AssetEntity::TABLE,
+                        '{version}' => AssetEntity::COLUMN_VERSION,
+                        '{id}' => AssetEntity::COLUMN_ID,
+                    ],
+                ), ['name' => 'Concurrent', 'id' => $asset->id]);
+                $this->executeExternal($pdo, strtr(
+                    'DELETE FROM {table} WHERE {asset_id} = CAST(:assetId AS UUID) AND {file_id} = CAST(:fileId AS UUID)',
+                    [
+                        '{table}' => AssetFileEntity::TABLE,
+                        '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                        '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                    ],
+                ), ['assetId' => $asset->id, 'fileId' => $second->id]);
+                $this->executeExternal($pdo, strtr(
+                    'INSERT INTO {table} ({asset_id}, {file_id}, {position}) VALUES (CAST(:assetId AS UUID), CAST(:fileId AS UUID), :position)',
+                    [
+                        '{table}' => AssetFileEntity::TABLE,
+                        '{asset_id}' => AssetFileEntity::COLUMN_ASSET_ID,
+                        '{file_id}' => AssetFileEntity::COLUMN_FILE_ID,
+                        '{position}' => AssetFileEntity::COLUMN_POSITION,
+                    ],
+                ), ['assetId' => $asset->id, 'fileId' => $third->id, 'position' => 1]);
+            } else {
+                $this->executeExternal($pdo, strtr(
+                    'UPDATE {table} SET {version} = {version} + 1 WHERE {id} = CAST(:id AS UUID)',
+                    [
+                        '{table}' => AssetEntity::TABLE,
+                        '{version}' => AssetEntity::COLUMN_VERSION,
+                        '{id}' => AssetEntity::COLUMN_ID,
+                    ],
+                ), ['id' => $asset->id]);
+            }
+
+            $pdo->commit();
+        };
+        $entityManager->getEventManager()->addEventListener(Events::onFlush, $listener);
+
+        try {
+            $this->bed->get(AssetUpdateUseCase::class)->execute(
+                new AssetUpdateModel(
+                    name: 'Desktop',
+                    price: new MoneyVo(1299.99),
+                    imageFileIds: [$second->id],
+                ),
+                userId: $user->getId(),
+                assetId: $asset->id,
+                accountId: $accountId,
+            );
+            self::fail('An optimistic lock conflict must be returned after all retries are exhausted.');
+        } catch (AssetUpdateConflictException $exception) {
+            self::assertSame(FailureRoleEnum::StateConflict, $exception->getRole());
+            self::assertSame(ErrorCodeEnum::AssetUpdateConflict, $exception->getCodeId());
+        } finally {
+            $entityManager->getEventManager()->removeEventListener(Events::onFlush, $listener);
+        }
+
+        self::assertSame(4, $attempts);
+        $this->bed->clear();
+        $persisted = $this->bed->findAssetById($asset->id, $accountId);
+        self::assertNotNull($persisted);
+        self::assertSame('Concurrent', $persisted->name);
+        self::assertSame(100.0, $persisted->price->toFloat());
+        self::assertSame([$first->id, $third->id], $this->bed->assetImageLink()->listImageFileIds($asset->id));
+        self::assertSame(0, $this->bed->outboxRowsCount());
+    }
+
+    public function testRetriesOnConcurrentSoftDeleteThenReturnsNotFound(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $user->getId(), name: 'Laptop');
+
+        $entityManager = $this->bed->get(EntityManagerInterface::class);
+        $pdo = $this->openExternalPdo($entityManager->getConnection());
+        $attempts = 0;
+        $listener = function (OnFlushEventArgs $args) use (&$attempts, $pdo, $asset): void {
+            ++$attempts;
+            $pdo->beginTransaction();
+            $this->executeExternal($pdo, strtr(
+                'UPDATE {table} SET {deleted_at} = NOW(), {version} = {version} + 1 WHERE {id} = CAST(:id AS UUID)',
+                [
+                    '{table}' => AssetEntity::TABLE,
+                    '{deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
+                    '{version}' => AssetEntity::COLUMN_VERSION,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ), ['id' => $asset->id]);
+            $pdo->commit();
+        };
+        $entityManager->getEventManager()->addEventListener(Events::onFlush, $listener);
+
+        try {
+            $this->bed->get(AssetUpdateUseCase::class)->execute(
+                new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)),
+                userId: $user->getId(),
+                assetId: $asset->id,
+                accountId: $accountId,
+            );
+            self::fail('Update of a concurrently soft-deleted asset must fail.');
+        } catch (AssetNotFoundException $exception) {
+            self::assertSame(FailureRoleEnum::TargetResourceMissing, $exception->getRole());
+            self::assertSame(ErrorCodeEnum::AssetNotFound, $exception->getCodeId());
+        } finally {
+            $entityManager->getEventManager()->removeEventListener(Events::onFlush, $listener);
+        }
+
+        self::assertSame(1, $attempts);
+        $this->bed->clear();
+        self::assertNull($this->bed->findAssetById($asset->id, $accountId));
+        self::assertSame(0, $this->bed->outboxRowsCount());
+    }
+
     public function testDoesNotFindAssetFromAnotherAccount(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -204,6 +540,38 @@ final class AssetUpdateUseCaseTest extends DatabaseTestCase
             userId: $user->getId(),
             assetId: $asset->id,
             accountId: $accountId,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    private function executeExternal(PDO $pdo, string $sql, array $params): void
+    {
+        $statement = $pdo->prepare($sql);
+
+        if ($statement === false) {
+            throw new LogicException('Failed to prepare external SQL statement.');
+        }
+
+        $statement->execute($params);
+    }
+
+    private function openExternalPdo(Connection $connection): PDO
+    {
+        $params = $connection->getParams();
+        $dsn = sprintf(
+            'pgsql:host=%s;port=%s;dbname=%s',
+            $params['host'] ?? '127.0.0.1',
+            $params['port'] ?? 5432,
+            $params['dbname'] ?? '',
+        );
+
+        return new PDO(
+            $dsn,
+            $params['user'] ?? '',
+            $params['password'] ?? '',
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );
     }
 

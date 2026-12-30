@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Cache\TaskGroup;
 
 use App\Application\Model\TaskGroup\Read\TaskGroupSummaryModel;
-use App\Application\Port\CacheInterface;
+use App\Application\Port\Cache\CacheInterface;
 
 /**
  * Read-through cache for the task group summary of a single account.

@@ -8,7 +8,6 @@ use App\Application\Exception\FailureRoleEnum;
 use App\Application\Exception\File\FileNotFoundException;
 use App\Application\Exception\File\UnauthorizedFileAccessException;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
-use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 
@@ -23,6 +22,41 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         self::assertSame(['c', 'b'], $changes->newFileIds);
         self::assertSame(['c'], $changes->addedFileIds);
         self::assertSame(['a'], $changes->removedFileIds);
+    }
+
+    public function testPrepareChecksOwnerOnlyForAddedFiles(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
+        $ownFile = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $assignment = $this->bed->get(FileAssignmentService::class);
+
+        $changes = $assignment->prepare(
+            [$foreignFile->id],
+            [$foreignFile->id, $ownFile->id],
+            $user->getId(),
+        );
+
+        self::assertSame([$foreignFile->id, $ownFile->id], $changes->newFileIds);
+        self::assertSame([$ownFile->id], $changes->addedFileIds);
+        self::assertSame([], $changes->removedFileIds);
+    }
+
+    public function testPrepareRejectsAddedForeignFile(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
+        $assignment = $this->bed->get(FileAssignmentService::class);
+
+        $this->expectException(UnauthorizedFileAccessException::class);
+
+        $assignment->prepare([], [$foreignFile->id], $user->getId());
     }
 
     public function testDetachQueuesSingleEventPerUniqueFileId(): void
@@ -59,7 +93,7 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         try {
             $assignment->assertAttachable(
                 [$foreignFile->id],
-                [$foreignFile->id => $foreignFile],
+                [$foreignFile],
                 $user->getId(),
             );
             self::fail('Foreign file must be rejected.');
@@ -74,10 +108,10 @@ final class FileAssignmentServiceTest extends DatabaseTestCase
         $accountId = $this->bed->createAccountFor($user->getId());
         $file = $this->bed->uploadTmpImage($accountId, $user->getId());
         $assignment = $this->bed->get(FileAssignmentService::class);
-        $filesById = CollectionUtils::keyById($this->bed->fileRepository()->listByIds([$file->id]));
+        $files = $this->bed->fileRepository()->listByIds([$file->id]);
 
-        $assignment->assertAttachable([$file->id], $filesById, $user->getId());
+        $assignment->assertAttachable([$file->id], $files, $user->getId());
 
-        self::assertArrayHasKey($file->id, $filesById);
+        self::assertCount(1, $files);
     }
 }

@@ -20,7 +20,7 @@ use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class TaskGroupRemoveTaskUseCase
 {

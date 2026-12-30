@@ -15,6 +15,7 @@ enum ErrorCodeEnum: string
     case UnauthorizedTaskAccess = 'UNAUTHORIZED_TASK_ACCESS';
     case InvalidTaskStatusTransition = 'INVALID_TASK_STATUS_TRANSITION';
     case AssetNotFound = 'ASSET_NOT_FOUND';
+    case AssetUpdateConflict = 'ASSET_UPDATE_CONFLICT';
     case UnauthorizedAssetAccess = 'UNAUTHORIZED_ASSET_ACCESS';
     case FileNotFound = 'FILE_NOT_FOUND';
     case UnauthorizedFileAccess = 'UNAUTHORIZED_FILE_ACCESS';

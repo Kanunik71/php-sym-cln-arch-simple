@@ -17,7 +17,7 @@ use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\File\FileUploadLockInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Shared\Utils\DateUtils;
 use DateTimeImmutable;
 

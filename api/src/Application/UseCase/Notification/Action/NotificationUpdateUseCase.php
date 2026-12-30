@@ -13,7 +13,7 @@ use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Model\Notification\Read\NotificationPreferenceViewModel;
 use App\Application\Policy\Notification\UpdateNotificationPreferencesPolicy;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class NotificationUpdateUseCase
 {

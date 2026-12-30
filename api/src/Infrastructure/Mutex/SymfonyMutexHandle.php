@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mutex;
 
-use App\Application\Port\MutexHandleInterface;
+use App\Application\Port\Mutex\MutexHandleInterface;
 use Symfony\Component\Lock\LockInterface as SymfonyLock;
 
 final readonly class SymfonyMutexHandle implements MutexHandleInterface

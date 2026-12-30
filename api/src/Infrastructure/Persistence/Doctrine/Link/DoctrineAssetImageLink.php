@@ -122,7 +122,7 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
         return DoctrineUuidUtils::binaryToStringArray($binaryIds, $platform);
     }
 
-    public function replace(string $assetId, array $imageFileIds): void
+    public function replace(string $assetId, array $imageFileIds): array
     {
         $asset = $this->entityManager->find(AssetEntity::class, Uuid::fromString($assetId));
 
@@ -144,8 +144,11 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
             $existingByFileId[UidUtils::toString($assetFile->getFileId())] = $assetFile;
         }
 
+        $removedFileIds = [];
+
         foreach ($existingByFileId as $fileId => $assetFile) {
             if (!isset($desiredPositions[$fileId])) {
+                $removedFileIds[] = $fileId;
                 $asset->getAssetFiles()->removeElement($assetFile);
                 $this->entityManager->remove($assetFile);
             }
@@ -163,5 +166,7 @@ final readonly class DoctrineAssetImageLink implements AssetImageLinkInterface
 
             $assetFile->setPosition($position);
         }
+
+        return ArrayUtils::uniquePreservingOrder($removedFileIds);
     }
 }

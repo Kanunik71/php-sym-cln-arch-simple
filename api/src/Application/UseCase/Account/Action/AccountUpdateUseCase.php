@@ -12,7 +12,7 @@ use App\Application\Model\Account\Action\AccountUpdateModel;
 use App\Application\Model\Account\Read\AccountViewModel;
 use App\Application\Policy\Account\AccountAccessPolicy;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class AccountUpdateUseCase
 {

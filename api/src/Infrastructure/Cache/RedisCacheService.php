@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Cache;
 
-use App\Application\Port\CacheInterface;
+use App\Application\Port\Cache\CacheInterface;
 use Symfony\Contracts\Cache\CacheInterface as SymfonyCacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 

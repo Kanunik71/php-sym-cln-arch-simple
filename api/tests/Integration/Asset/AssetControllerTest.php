@@ -22,10 +22,15 @@ use App\Application\Model\User\UserModel;
 use App\Application\ValueObject\Account\AccountNameVo;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Application\ValueObject\Common\MoneyVo;
+use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Shared\Utils\UidUtils;
 use App\Tests\AuthenticatedWebTestCase;
 use App\Tests\Support\TestBed;
 use DateTimeImmutable;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Presentation: HTTP status + error codeId. Use-case — Application Command/Query + TestBed. */
@@ -196,6 +201,46 @@ final class AssetControllerTest extends AuthenticatedWebTestCase
         );
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testUpdateAssetOnVersionConflictReturnsConflict(): void
+    {
+        $accountId = $this->authenticateWithAccount();
+        $this->client->disableReboot();
+        $asset = $this->bed->createAsset(accountId: $accountId, ownerId: $this->demoUser->getId(), name: 'Laptop');
+        $entityManager = $this->bed->get(EntityManagerInterface::class);
+        $externalConnection = DriverManager::getConnection($entityManager->getConnection()->getParams());
+        $attempts = 0;
+        $listener = function (OnFlushEventArgs $args) use (&$attempts, $externalConnection, $asset): void {
+            ++$attempts;
+            $externalConnection->beginTransaction();
+            $externalConnection->executeStatement(strtr(
+                'UPDATE {table} SET {version} = {version} + 1 WHERE {id} = CAST(:id AS UUID)',
+                [
+                    '{table}' => AssetEntity::TABLE,
+                    '{version}' => AssetEntity::COLUMN_VERSION,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ), ['id' => $asset->id]);
+            $externalConnection->commit();
+        };
+        $entityManager->getEventManager()->addEventListener(Events::onFlush, $listener);
+
+        try {
+            $this->requestJson(
+                $this->client,
+                'PUT',
+                '/api/assets/'.$asset->id,
+                (new AssetUpdateModel(name: 'Desktop', price: new MoneyVo(1299.99)))->toArray(),
+                server: $this->demoAuthorizedServer(),
+            );
+        } finally {
+            $entityManager->getEventManager()->removeEventListener(Events::onFlush, $listener);
+        }
+
+        $this->assertSame(4, $attempts);
+        $this->assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(ErrorCodeEnum::AssetUpdateConflict, $this->decodeErrorModel($this->client)->codeId);
     }
 
     public function testCreateAssetWithUnknownTaskReturnsUnprocessableEntity(): void

@@ -6,7 +6,7 @@ namespace App\Application\UseCase\Asset\Action;
 
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\JitterUtils;

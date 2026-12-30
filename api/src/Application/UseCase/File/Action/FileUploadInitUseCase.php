@@ -11,7 +11,7 @@ use App\Application\Model\File\Read\FileUploadTicketModel;
 use App\Application\Policy\File\UploadFilePolicy;
 use App\Application\Port\File\FileUploadRepositoryInterface;
 use App\Application\Port\File\FileUploadTicketProviderInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Shared\Utils\DateUtils;
 use DateTimeImmutable;
 

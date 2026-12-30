@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Retention\Action;
 
 use App\Application\Port\Retention\RetentionRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\JitterUtils;

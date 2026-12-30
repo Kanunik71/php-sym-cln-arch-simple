@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Presentation\Console\Retention;
 
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\UseCase\Retention\Action\DeletedCleanupUseCase;
 use App\Infrastructure\Persistence\Doctrine\Entity\FileEntity;

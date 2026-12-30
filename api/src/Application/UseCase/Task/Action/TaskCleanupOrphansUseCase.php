@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\Task\Action;
 
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Shared\Utils\JitterUtils;
 

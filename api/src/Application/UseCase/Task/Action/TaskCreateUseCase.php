@@ -10,7 +10,7 @@ use App\Application\Model\Task\Read\TaskViewModel;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 
 final readonly class TaskCreateUseCase

@@ -118,11 +118,12 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($assetIds, $platform, 'deleteAssetId');
 
         $sql = strtr(
-            'UPDATE {table} SET {deleted_at} = :deletedAt WHERE {id} IN ({placeholders}) AND {deleted_at} IS NULL',
+            'UPDATE {table} SET {deleted_at} = :deletedAt, {version} = {version} + 1 WHERE {id} IN ({placeholders}) AND {deleted_at} IS NULL',
             [
                 '{table}' => AssetEntity::TABLE,
                 '{id}' => AssetEntity::COLUMN_ID,
                 '{deleted_at}' => AssetEntity::COLUMN_DELETED_AT,
+                '{version}' => AssetEntity::COLUMN_VERSION,
                 '{placeholders}' => implode(', ', $placeholders),
             ],
         );

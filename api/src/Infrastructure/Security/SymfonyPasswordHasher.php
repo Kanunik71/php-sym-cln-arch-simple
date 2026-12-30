@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Security;
 
-use App\Application\Port\PasswordHasherInterface;
+use App\Application\Port\Security\PasswordHasherInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final readonly class SymfonyPasswordHasher implements PasswordHasherInterface

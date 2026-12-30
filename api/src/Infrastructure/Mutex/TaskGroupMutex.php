@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mutex;
 
-use App\Application\Port\MutexHandleInterface;
+use App\Application\Port\Mutex\MutexHandleInterface;
 use App\Application\Port\TaskGroup\TaskGroupMutexInterface;
 use App\Shared\Utils\CacheKeyUtils;
 use Symfony\Component\Lock\LockFactory;

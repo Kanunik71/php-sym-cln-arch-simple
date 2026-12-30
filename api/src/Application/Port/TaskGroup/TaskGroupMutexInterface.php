@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Port\TaskGroup;
 
-use App\Application\Port\MutexHandleInterface;
+use App\Application\Port\Mutex\MutexHandleInterface;
 
 /**
  * TaskGroup recalculation mutex.

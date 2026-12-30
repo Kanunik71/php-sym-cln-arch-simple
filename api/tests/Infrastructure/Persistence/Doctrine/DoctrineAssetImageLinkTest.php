@@ -85,19 +85,22 @@ final class DoctrineAssetImageLinkTest extends DatabaseTestCase
         );
 
         $link = $this->bed->get(AssetImageLinkInterface::class);
-        $this->bed->run(fn () => $link->replace($asset->id, [$second->id, $third->id]));
+        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$second->id, $third->id]));
 
+        self::assertSame([$first->id], $removed);
         self::assertSame([$second->id, $third->id], $link->listImageFileIds($asset->id));
         self::assertSame([0, 1], $this->assetFilePositions($asset->id, [$second->id, $third->id]));
         self::assertSame(2, $this->assetFileRowCount($asset->id));
 
-        $this->bed->run(fn () => $link->replace($asset->id, [$second->id, $third->id]));
+        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$second->id, $third->id]));
 
+        self::assertSame([], $removed);
         self::assertSame([$second->id, $third->id], $link->listImageFileIds($asset->id));
         self::assertSame(2, $this->assetFileRowCount($asset->id));
 
-        $this->bed->run(fn () => $link->replace($asset->id, [$third->id, $second->id]));
+        $removed = $this->bed->run(fn (): array => $link->replace($asset->id, [$third->id, $second->id]));
 
+        self::assertSame([], $removed);
         self::assertSame([$third->id, $second->id], $link->listImageFileIds($asset->id));
         self::assertSame([0, 1], $this->assetFilePositions($asset->id, [$third->id, $second->id]));
         self::assertSame(2, $this->assetFileRowCount($asset->id));

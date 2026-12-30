@@ -14,7 +14,7 @@ use App\Application\Model\Account\Action\AccountMemberAddModel;
 use App\Application\Model\Account\Read\AccountMemberViewModel;
 use App\Application\Policy\Account\AccountAccessPolicy;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Notification\Lifecycle\NotificationPreferenceLifecycleService;

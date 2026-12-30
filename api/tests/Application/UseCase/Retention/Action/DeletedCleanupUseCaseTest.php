@@ -22,7 +22,7 @@ use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Model\User\Action\UserRegisterModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\File\FileStorageInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\UseCase\Retention\Action\DeletedCleanupUseCase;
 use App\Application\UseCase\User\Action\UserRegisterUseCase;

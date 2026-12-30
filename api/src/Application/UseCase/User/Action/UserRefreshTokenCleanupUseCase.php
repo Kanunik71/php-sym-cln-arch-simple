@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\User\Action;
 
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
 use DateTimeImmutable;

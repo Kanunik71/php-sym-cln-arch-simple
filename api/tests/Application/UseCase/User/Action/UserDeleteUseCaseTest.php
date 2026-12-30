@@ -7,6 +7,7 @@ namespace App\Tests\Application\UseCase\User\Action;
 use App\Application\Enum\Task\TaskUserStatusEnum;
 use App\Application\Exception\User\UnauthorizedUserAccessException;
 use App\Application\Exception\User\UserNotFoundException;
+use App\Application\Model\File\FileUploadModel;
 use App\Application\Model\Notification\NotificationPreferencesModel;
 use App\Application\Model\Task\TaskUserModel;
 use App\Application\Service\Auth\RefreshTokenService;
@@ -17,6 +18,8 @@ use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
@@ -24,6 +27,8 @@ use RuntimeException;
 
 final class UserDeleteUseCaseTest extends DatabaseTestCase
 {
+    use SqlQueryCaptureTrait;
+
     public function testSoftDeletesOwnAccount(): void
     {
         $user = $this->bed->createUser(email: 'john@example.com');
@@ -269,6 +274,59 @@ final class UserDeleteUseCaseTest extends DatabaseTestCase
             currentUserId: UidUtils::generateString(),
             accountId: UidUtils::generateString(),
         );
+    }
+
+    public function testDeletesInRowLockOrder(): void
+    {
+        $user = $this->bed->createUser(email: 'owner@example.com');
+        $accountId = $this->bed->createOwnedAccount($user, 'Owned');
+        $member = $this->bed->createUser(email: 'member@example.com');
+        $this->bed->addAccountMember($accountId, $member->getId());
+        $this->setLastAccountId($member->getId(), $accountId);
+        $this->createPreferences($member->getId(), $accountId);
+        $this->bed->createTask(
+            accountId: $accountId,
+            ownerId: $member->getId(),
+            name: 'Member task',
+            users: [TaskUserModel::create($user->getId(), TaskUserStatusEnum::Active)],
+        );
+        $avatar = $this->bed->uploadGlobalTmpImage($user->getId());
+        $this->setAvatarFileId($user->getId(), $avatar->id);
+        $this->bed->run(function () use ($user, $accountId): void {
+            $this->bed->get(RefreshTokenService::class)->create($user->getId(), $accountId);
+            $this->bed->fileUploadRepository()->save(FileUploadModel::createPending(
+                accountId: $accountId,
+                ownerId: $user->getId(),
+                originalName: 'photo.jpg',
+                mimeType: 'image/jpeg',
+                sizeBytes: strlen(TestBed::minimalJpeg()),
+                expiresAt: new DateTimeImmutable('+15 minutes'),
+            ));
+        });
+        $this->bed->clear();
+        $userId = $user->getId();
+
+        $delete = $this->bed->get(UserDeleteUseCase::class);
+
+        $statements = $this->captureSql(fn () => $delete->execute(
+            userId: $userId,
+            currentUserId: $userId,
+            accountId: $accountId,
+        ));
+
+        $this->assertSqlOrder($statements, [
+            'FOR UPDATE',
+            'FROM accounts',
+            'UPDATE users SET last_account_id',
+            'UPDATE users SET avatar_file_id',
+            'DELETE FROM refresh_tokens',
+            'DELETE FROM user_notification_preferences',
+            'DELETE FROM file_uploads',
+            'UPDATE accounts',
+            'DELETE FROM account_users',
+            'DELETE FROM task_users',
+            'UPDATE users SET deleted_at',
+        ]);
     }
 
     private function createPreferences(string $userId, string $accountId): void

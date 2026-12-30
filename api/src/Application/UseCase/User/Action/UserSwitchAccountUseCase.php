@@ -9,7 +9,7 @@ use App\Application\Exception\User\InvalidCredentialsException;
 use App\Application\Model\User\Action\UserSwitchAccountModel;
 use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\UserTokenPairService;
 use App\Shared\Utils\UidUtils;

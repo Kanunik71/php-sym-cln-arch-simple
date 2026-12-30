@@ -8,10 +8,13 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
+use App\Tests\Support\Trait\Common\IntValueTrait;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class DoctrineAssetRepositoryTest extends DatabaseTestCase
 {
+    use IntValueTrait;
+
     public function testDeleteByIdsSoftDeletesOnlyGivenAssets(): void
     {
         $user = $this->bed->seedDefaultUser();
@@ -59,6 +62,19 @@ final class DoctrineAssetRepositoryTest extends DatabaseTestCase
             ['id' => DoctrineUuidUtils::bindingType()],
         );
         self::assertNotNull($deletedAt);
+        $version = $connection->fetchOne(
+            strtr(
+                'SELECT {version} FROM {table} WHERE {id} = :id',
+                [
+                    '{version}' => AssetEntity::COLUMN_VERSION,
+                    '{table}' => AssetEntity::TABLE,
+                    '{id}' => AssetEntity::COLUMN_ID,
+                ],
+            ),
+            ['id' => DoctrineUuidUtils::toDatabaseValue($first->id, $platform)],
+            ['id' => DoctrineUuidUtils::bindingType()],
+        );
+        self::assertSame(2, self::intValue($version));
     }
 
     public function testScopesLookupsAndListsByAccount(): void

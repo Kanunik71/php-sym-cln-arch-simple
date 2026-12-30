@@ -13,7 +13,7 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class AssetAttachToTaskUseCase
 {
@@ -32,10 +32,7 @@ final readonly class AssetAttachToTaskUseCase
         $this->taskRepository->findById($taskId, $accountId)
             ?? throw TaskNotFoundException::forResource($taskId);
 
-        if (!$this->taskAccessPolicy->canAccess(
-            $this->taskRepository->listUsersByTaskIds([$taskId])[$taskId] ?? [],
-            $userId,
-        )) {
+        if (!$this->taskAccessPolicy->canAccess($this->taskRepository->listUsers($taskId), $userId)) {
             throw UnauthorizedTaskAccessException::create();
         }
 

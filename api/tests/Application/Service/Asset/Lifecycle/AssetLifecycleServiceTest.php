@@ -10,12 +10,14 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\IntValueTrait;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 
 final class AssetLifecycleServiceTest extends DatabaseTestCase
 {
     use IntValueTrait;
+    use SqlQueryCaptureTrait;
 
     public function testDeletesLockedAsset(): void
     {
@@ -75,5 +77,36 @@ final class AssetLifecycleServiceTest extends DatabaseTestCase
             ['id' => DoctrineUuidUtils::bindingType()],
         );
         self::assertNotNull($deletedAt);
+    }
+
+    public function testLocksAssetRootBeforeLinkRows(): void
+    {
+        $user = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($user->getId());
+        $task = $this->bed->createTask($accountId, $user->getId(), 'Build feature');
+        $file = $this->bed->uploadTmpImage($accountId, $user->getId());
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $user->getId(),
+            name: 'Laptop',
+            taskIds: [$task->getId()],
+            imageFileIds: [$file->id],
+        );
+        $assetId = $asset->id;
+
+        $lifecycle = $this->bed->get(AssetLifecycleService::class);
+
+        $statements = $this->bed->run(
+            fn (): array => $this->captureSql(
+                fn () => $lifecycle->deleteBatch([$assetId]),
+            ),
+        );
+
+        $this->assertSqlOrder($statements, [
+            'UPDATE assets',
+            'DELETE FROM asset_task',
+            'DELETE FROM asset_file',
+            'INSERT INTO outbox_messages',
+        ]);
     }
 }

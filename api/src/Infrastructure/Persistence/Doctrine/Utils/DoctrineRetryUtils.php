@@ -19,8 +19,9 @@ final class DoctrineRetryUtils
     /**
      * DBAL marks deadlocks, serialization failures and lock wait timeouts as
      * RetryableException. ORM OptimisticLockException with an entity means a
-     * version/lock conflict; the commit-failed wrapper has no entity and is
-     * classified by its previous exception.
+     * version conflict: it is not retried (see isOptimisticLockConflict()).
+     * The commit-failed wrapper has no entity and is classified by its
+     * previous exception.
      *
      * Lock wait timeout is separated from other conflicts: the transaction
      * has already waited for the full lock timeout, so it gets fewer attempts.
@@ -35,13 +36,24 @@ final class DoctrineRetryUtils
             if ($current instanceof RetryableException) {
                 return DoctrineRetryKindEnum::Conflict;
             }
-
-            if ($current instanceof OptimisticLockException && $current->getEntity() !== null) {
-                return DoctrineRetryKindEnum::Conflict;
-            }
         }
 
         return null;
+    }
+
+    /**
+     * ORM throws OptimisticLockException with the entity on a version mismatch.
+     * Such a conflict is surfaced to the use case immediately, never retried.
+     */
+    public static function isOptimisticLockConflict(Throwable $exception): bool
+    {
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof OptimisticLockException && $current->getEntity() !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

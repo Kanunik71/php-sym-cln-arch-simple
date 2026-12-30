@@ -9,7 +9,7 @@ use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Integrity\OrphanCleanupRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\UseCase\Asset\Action\AssetCleanupOrphansUseCase;
 use App\Application\UseCase\Task\Action\TaskCleanupOrphansUseCase;

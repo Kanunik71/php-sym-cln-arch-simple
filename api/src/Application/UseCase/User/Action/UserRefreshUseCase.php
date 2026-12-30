@@ -10,7 +10,7 @@ use App\Application\Model\User\Action\UserRefreshModel;
 use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\Service\Auth\UserTokenPairService;

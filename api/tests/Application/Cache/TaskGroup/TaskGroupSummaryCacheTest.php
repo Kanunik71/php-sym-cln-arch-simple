@@ -7,7 +7,7 @@ namespace App\Tests\Application\Cache\TaskGroup;
 use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Model\TaskGroup\Read\TaskGroupSummaryModel;
 use App\Application\Model\TaskGroup\Read\TaskStatusCountsModel;
-use App\Application\Port\CacheInterface;
+use App\Application\Port\Cache\CacheInterface;
 use PHPUnit\Framework\TestCase;
 
 /**

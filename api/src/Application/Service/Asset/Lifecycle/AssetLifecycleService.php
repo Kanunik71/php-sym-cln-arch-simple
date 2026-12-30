@@ -20,16 +20,18 @@ final readonly class AssetLifecycleService
     }
 
     /**
-     * Soft-deletes a batch of assets together with their image/task links and queues
-     * detached image files for orphan cleanup in the outbox.
+     * Soft-deletes a batch of assets together with their task/image links and queues
+     * detached image files for orphan cleanup in the outbox. The asset root row is
+     * locked first (soft delete + version increment), then link rows, matching the
+     * row lock order in the transactions spec.
      *
      * @param list<string> $assetIds
      */
     public function deleteBatch(array $assetIds): void
     {
-        $fileIds = $this->assetImageLink->deleteByAssetIdsReturningFileIds($assetIds);
-        $this->assetTaskLink->detachByAssetIds($assetIds);
         $this->assetRepository->deleteByIds($assetIds);
+        $this->assetTaskLink->detachByAssetIds($assetIds);
+        $fileIds = $this->assetImageLink->deleteByAssetIdsReturningFileIds($assetIds);
         $this->fileAssignmentService->detach($fileIds);
     }
 }

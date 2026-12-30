@@ -101,14 +101,24 @@ Query — `*QueryUseCase`. `Application/Service/**` — **Service**,
   активной транзакции — no-op.
 - **Повторяемость `run()`**: внешний вызов может быть повторён целиком после
   отката при retryable-конфликте БД (дедлок, serialization failure, lock wait
-  timeout, optimistic lock conflict; лимит и задержки — `app.db.retry_*`).
-  Вложенные вызовы повторяются только в составе внешнего. Поэтому замыкание
-  `run()` обязано быть повторяемым: только БД-мутации и outbox-интенты; никаких
-  внешних эффектов (storage, messenger, cache, HTTP), `PREPARE` и `PRESENT` —
-  вне `run()`. Состояние, захваченное замыканием и изменяемое внутри, не должно
-  переживать откат (не мутировать внешние переменные по ссылке; возвращать
-  итог из `run()`). Исчерпание попыток пробрасывает исходное исключение
-  (`500`/retry Messenger), контракт ошибок не меняется.
+  timeout; лимит и задержки — `app.db.retry_*`). Конфликт оптимистичной версии
+  менеджер транзакций не повторяет: транзакция откатывается, порт бросает
+  `TransactionConflictException`; повтор всего сценария — политика UseCase
+  (`ConflictRetryUtils::run()` перезапускает PREPARE + транзакцию после
+  отката, по умолчанию до 3 повторов; `AssetUpdateUseCase` после исчерпания
+  маппит конфликт в `AssetUpdateConflictException`, `409`). Вложенные вызовы
+  повторяются только в составе внешнего. Поэтому замыкание `run()` обязано быть
+  повторяемым: только БД-мутации и outbox-интенты; никаких внешних эффектов
+  (storage, messenger, cache, HTTP) и `PRESENT` — вне `run()`. Статическая
+  подготовка запроса (разбор, VO, проверки по одним id, Policy, проверка
+  привязываемых файлов, сборка persistence Model) остаётся в `PREPARE`; в
+  `run()` остаются мутации и те чтения, от которых зависит повторяемый план
+  (в `AssetUpdateUseCase` — `AssetImageLinkInterface::replace()` сам пересчитывает
+  состав ссылок и возвращает отвязанные file ids).
+  Состояние, захваченное замыканием и изменяемое внутри, не должно переживать
+  откат (не мутировать внешние переменные по ссылке; возвращать итог из
+  `run()`). Исчерпание попыток пробрасывает исходное исключение (`500`/retry
+  Messenger), контракт ошибок не меняется.
 - Длинная транзакция на весь батч-обход запрещена: batch use case открывает
   отдельную короткую транзакцию на батч и делает jitter через `JitterUtils`.
 - У метода Service один класс входов: если его зовут из use case, его не
@@ -160,7 +170,9 @@ $repo->save($model);
    value objects, `id`, время, дорогие вычисления (хеширование пароля), проверки
    по одним id (`UserAccessPolicy::isSelf`) и проверки прав/существования ресурсов, если
    они не входят в строгую гарантию (см. политику ниже). Всё, что не зависит от
-   залоченного состояния, живёт здесь.
+   залоченного/версионируемого состояния, живёт здесь; state-dependent часть
+   use case с оптимистичной версией — в повторяемом `run()` (см. «Повторяемость
+   `run()`»).
 2. **TRANSACTION** — ровно один `transactionManager->run()` на write-UseCase:
    - **LOCK** — только когда без лока ломается бизнес-результат: конкурентная
      запись может нарушить инвариант, потерять данные, дать неверный ответ или
@@ -175,18 +187,35 @@ $repo->save($model);
      временная сирота при гонке допустима и чинится job'ом. Новых локов «ради
      ссылок» не добавляем. Локи «на всякий случай» не ставим. Если лок нужен — все блокировки
      одним блоком в начале, через `*LockInterface`-порты (не через репозитории),
-     в глобальном порядке
-     `users → tasks → task_groups → assets → files` (внутри типа — по id,
-     репозиторий сортирует сам). Режим лока по назначению: строку меняем/
+     в порядке типов строк из `openspec/specs/transactions/spec.md`
+     («Единый порядок типов строк»): `users → refresh_tokens →
+     user_notification_preferences → file_uploads → accounts → account_users →
+     tasks → task_users → task_groups → task_group_task → assets → asset_task →
+     files → asset_file` (внутри типа явные локи — по возрастанию id, репозиторий
+     сортирует сам). Корень сущности блокируется раньше её подсущностей: явным
+     локом или первой мутацией существующей строки корня (raw `UPDATE`/`DELETE`);
+     изменение/удаление существующих подсущностей до лока корня недопустимо.
+     Owned-подсущности идут после своего корня, связь двух корней — после обоих
+     (в блоке более позднего); `INSERT` новых строк порядок не нарушает.
+     Фоновые чистки (`app:data:cleanup-deleted`, `app:orphans:cleanup`) вне
+     порядка. Режим лока по назначению: строку меняем/
      удаляем — `lockForUpdateByIds` (`FOR UPDATE`); только ссылаемся (не дать
      удалить) — `lockForKeyShareByIds` (`FOR KEY SHARE`), который блокирует
      `DELETE`/смену PK и конфликтует с `FOR UPDATE` писателей. Привязка файлов
-     к ассету/аватару локи не берёт: владение и активность файла проверяются в
-     PREPARE (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable`),
-     редкая гонка с удалением файла даёт временную сироту до
-     `app:orphans:cleanup`. Когда лок взят, существование проверяется
+     к ассету/аватару локи не берёт: владение и активность добавляемых файлов
+     проверяются без локов (`FileAssignmentService::prepare` → `listByIds` +
+     `assertAttachable`), редкая гонка с удалением файла даёт временную сироту
+     до `app:orphans:cleanup`. Когда лок взят, существование проверяется
      сразу после лока (`forResource` / `forPayload`), никаких проверок «до
-     лока» как источника истины.
+     лока» как источника истины. Вместо пессимистичного лока корень агрегата
+     может иметь оптимистичную версию (`#[ORM\Version]` на Entity): конфликт
+     обнаруживается на `flush`, менеджер транзакций его не повторяет и отдаёт
+     наружу как `TransactionConflictException` порта; UseCase может повторить
+     попытку целиком через `ConflictRetryUtils` (свежий PREPARE + транзакция)
+     и после исчерпания маппит конфликт в coded-исключение с ролью `StateConflict`
+     (`409`, `AssetUpdateConflictException`). Версия не
+     выносится в Application Model; любой писатель корня, включая raw
+     soft-delete, обязан её инкрементировать. Эталон — `AssetUpdateUseCase`.
    - **CHECK** — Policy по фактам состояния (под локом, если он взят), до первой
      мутации; Policy не делает I/O, UseCase передаёт ей факты (например,
      `existsByEmail`, `isReferenced`).
@@ -243,11 +272,18 @@ $repo->save($model);
   сама собирает все свои file-поля (`avatarFileId`, `someFileId`, списки id).
   Старый набор файлов сущности даёт владелец набора: file-поля строки — модель
   (`HasFilesInterface::getFileIds()`), link-таблица — её link-порт (например
-  `AssetImageLinkInterface::listImageFileIds()` для `asset_file`). UseCase не
-  объединяет поля вручную: в PREPARE — `diff(old, new)`,
-  `FileRepositoryInterface::listByIds` и `assertAttachable(newFileIds, filesById, userId)` с
-  `AttachFilePolicy`: проверяются только владелец и активность файла (один файл
-  MAY иметь несколько ссылок), без локов; в MUTATE — `apply($changes)`
+  `AssetImageLinkInterface::replace()` для `asset_file`, возвращает file ids
+  отвязанных ссылок). UseCase не объединяет поля вручную: в PREPARE
+  `FileAssignmentService::prepare(storedFileIds, requestedFileIds, userId)`
+  считает `FileChangesModel` (`newFileIds`/`addedFileIds`/`removedFileIds`) и
+  через `FileRepositoryInterface::listByIds` + `assertAttachable` с
+  `AttachFilePolicy` проверяет только `addedFileIds` — владелец и активность
+  файла (один файл MAY иметь несколько ссылок), без локов; уже привязанные файлы
+  не перепроверяются (их мог загрузить другой пользователь). Для создания
+  хранимое множество пустое, поэтому проверяются все переданные файлы.
+  В MUTATE link-порт `replace($changes->newFileIds)`
+  сам удаляет/добавляет/переставляет ссылки и возвращает отвязанные file ids;
+  UseCase передаёт их в `FileAssignmentService::detach($fileIds)`
   (`FileDetachedEvent` на удалённые; promote/status у файла отсутствуют). При
   удалении агрегата UseCase передаёт факт его file ids в Service, а тот вызывает
   `FileAssignmentService::detach($fileIds)`. Сам `FileAssignmentService` локи не
@@ -308,7 +344,8 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { ... }
 - Один `*RepositoryInterface` на агрегат: persist, lookup, search.
 - Межагрегатные M2M-связи — отдельный порт (`AssetImageLinkInterface`,
   `AssetTaskLinkInterface`, `TaskGroupTaskLinkInterface`), а не `save` агрегата:
-  `replace(ids)` задаёт полный набор связей, `attach`/`detach` — идемпотентные
+  `replace(ids)` задаёт полный набор связей (для файлов возвращает отвязанные
+  file ids как факт для `FileDetachedEvent`), `attach`/`detach` — идемпотентные
   операции над одной связью. В UseCase любая связь — явный шаг `link->replace`.
 - Lookup по id — `findById(): ?Model`; read-модели — `findView()` / `findDetail()`
   тоже nullable: «не найдено» — это `null`, а смысл отказа (404 для ресурса
@@ -488,15 +525,21 @@ $policy->assertEmailAvailable($email, $exists);
   и `status`; привязки живут в отдельных таблицах/колонках (`asset_file`,
   `users.avatar_file_id`). Привязка проверяет только владельца активного файла;
   один файл MAY быть привязан к нескольким сущностям (аватар и ассеты). Account
-  определяется сущностью-целью. `UserUpdateUseCase` проверяет владельца и
-  активность аватара в PREPARE без локов
-  (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable`),
-  строку файла не меняет; гонка с удалением файла даёт временную сироту до
-  `app:orphans:cleanup`.
+  определяется сущностью-целью. `UserUpdateUseCase` передаёт в PREPARE
+  `FileAssignmentService::prepare($user->getFileIds(), $model->getFileIds(), $userId)`:
+  проверяются только добавляемые файлы (при смене аватара; совпадающий с текущим
+  аватар не перепроверяется), без локов; строку файла не меняет; гонка с
+  удалением файла даёт временную сироту до `app:orphans:cleanup`.
 - **Удаление и retention**: `AccountLifecycleService::softDeleteAndDetachAccess`
-  мягко удаляет аккаунт и чистит участия/prefs/токены/не-`Completed`
-  upload-сессии (+ `storage.purge`), не трогая бизнес-данные и файлы-аватары.
-  `UserDeleteUseCase` одной транзакцией мягко удаляет профиль, чистит его
+  в порядке блокировок строк чистит `users.last_account_id` → `refresh_tokens` →
+  `user_notification_preferences` → не-`Completed` upload-сессии
+  (+ `storage.purge`) → мягко удаляет аккаунт (raw immediate `UPDATE accounts`)
+  → участия `account_users`, не трогая бизнес-данные и файлы-аватары.
+  `UserDeleteUseCase` одной транзакцией сначала лочит `users` (`FOR UPDATE`) и
+  только потом читает owned-аккаунты (сериализация с `AccountCreateUseCase`),
+  затем стадиями по типам (`users → refresh_tokens →
+  user_notification_preferences → file_uploads → accounts → account_users →
+  task_users`, см. `transactions` spec) мягко удаляет профиль, чистит его
   технические строки и owned-аккаунты; данные в общих аккаунтах сохраняются.
   `UseCase/Retention/Action/DeletedCleanupUseCase` (`app:data:cleanup-deleted`)
   батчами физически чистит soft-deleted (`accounts`, `files`, `tasks`,
@@ -619,6 +662,7 @@ BatchUtils::each($ids, fn (array $chunk) => $service->recalculate($repo->listByI
 |-------|-----|---------|
 | `Wire/` | разбор и whitelist wire-значений (`array` → скаляр/enum), форма `filter` / `sort` | `InputAssertUtils`, `StringAssertUtils`, `FilterFieldUtils` |
 | `Collection/` | структуры данных: доменные срезы коллекций, батчи и keyset, значения enum | `CollectionUtils`, `BatchUtils`, `EnumUtils` |
+| `Retry/` | повтор повторяемой операции при конфликте оптимистичной версии | `ConflictRetryUtils` |
 
 `Utils` — не пятая роль входа и не место для логики:
 

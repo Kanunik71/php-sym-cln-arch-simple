@@ -8,7 +8,7 @@ use App\Application\Enum\Task\TaskStatusEnum;
 use App\Application\Model\Task\TaskModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\Task\TaskLockInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Infrastructure\Persistence\Doctrine\DoctrineTransactionManager;
 use App\Infrastructure\Persistence\Doctrine\ResettableEntityManager;

@@ -14,7 +14,7 @@ use App\Application\Policy\TaskGroup\TaskGroupAccessPolicy;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\TaskGroup\Lifecycle\TaskGroupLifecycleService;
 
 final readonly class TaskGroupDeleteUseCase

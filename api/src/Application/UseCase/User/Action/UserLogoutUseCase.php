@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\User\Action;
 
 use App\Application\Model\User\Action\UserLogoutModel;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 
 final readonly class UserLogoutUseCase

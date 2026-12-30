@@ -9,7 +9,7 @@ use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
 use App\Application\Model\TaskGroup\TaskGroupMembershipFactsModel;
 use App\Application\Model\TaskGroup\TaskGroupModel;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Utils\Collection\BatchUtils;
 use App\Application\Utils\Collection\CollectionUtils;
 

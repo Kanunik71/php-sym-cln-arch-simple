@@ -14,7 +14,8 @@ use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
 use App\Application\Port\Notification\NotificationPreferenceRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
+use App\Application\Port\User\UserLockInterface;
 use App\Application\Port\User\UserRepositoryInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Shared\Utils\UidUtils;
@@ -24,6 +25,7 @@ final readonly class AccountMemberRemoveUseCase
     public function __construct(
         private AccountRepositoryInterface $accountRepository,
         private UserRepositoryInterface $userRepository,
+        private UserLockInterface $userLock,
         private AccountAccessPolicy $accountAccessPolicy,
         private RefreshTokenRepositoryInterface $refreshTokenRepository,
         private NotificationPreferenceRepositoryInterface $notificationPreferenceRepository,
@@ -36,6 +38,7 @@ final readonly class AccountMemberRemoveUseCase
     public function execute(string $accountId, string $targetUserId, string $currentUserId): void
     {
         $accountId = UidUtils::canonicalString($accountId);
+        $targetUserId = UidUtils::canonicalString($targetUserId);
         $this->accountRepository->findById($accountId)
             ?? throw AccountNotFoundException::forResource($accountId);
         $actorMembership = $this->accountRepository->findActiveMembership($currentUserId, $accountId)
@@ -56,13 +59,13 @@ final readonly class AccountMemberRemoveUseCase
             throw UnauthorizedAccountAccessException::create();
         }
 
-        $targetUser = $this->userRepository->findById($targetUserId);
+        $this->transactionManager->run(function () use ($accountId, $targetUserId): void {
+            $targetUser = $this->userLock->lockForUpdateByIds([$targetUserId])[$targetUserId] ?? null;
 
-        $this->transactionManager->run(function () use ($accountId, $targetUserId, $targetUser): void {
-            $this->accountRepository->removeMember($accountId, $targetUserId);
-            $this->notificationPreferenceRepository->deleteByOwnerIdAndAccountId($targetUserId, $accountId);
             $this->refreshTokenRepository->deleteAllForUserAndAccount($targetUserId, $accountId);
+            $this->notificationPreferenceRepository->deleteByOwnerIdAndAccountId($targetUserId, $accountId);
             $this->storagePurgeService->deleteUploadsByOwnerIdAndAccountId($targetUserId, $accountId);
+            $this->accountRepository->removeMember($accountId, $targetUserId);
             $this->taskRepository->deleteUsersByUserIdAndAccountId($targetUserId, $accountId);
 
             if ($targetUser !== null && $targetUser->lastAccountId === $accountId) {

@@ -8,7 +8,7 @@ use App\Application\Exception\Account\AccountNotFoundException;
 use App\Application\Exception\Account\UnauthorizedAccountAccessException;
 use App\Application\Policy\Account\AccountAccessPolicy;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Account\Lifecycle\AccountLifecycleService;
 use DateTimeImmutable;
 

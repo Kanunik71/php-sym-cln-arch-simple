@@ -8,8 +8,9 @@ namespace App\Application\Port\Asset;
  * Association between the Asset aggregate and its image Files (asset_file).
  *
  * Not part of AssetModel: replace() sets the full ordered set of image links
- * (the array index is the position). The stored set is read through this port
- * as well: listImageFileIds() for one asset.
+ * (the array index is the position) and returns the file ids detached by this
+ * replacement. The stored set is read through this port as well:
+ * listImageFileIds() for one asset.
  */
 interface AssetImageLinkInterface
 {
@@ -38,6 +39,13 @@ interface AssetImageLinkInterface
      */
     public function deleteOrphanedBatch(int $limit): array;
 
-    /** @param list<string> $imageFileIds ordered image file ids */
-    public function replace(string $assetId, array $imageFileIds): void;
+    /**
+     * Sets the full ordered set of image links and returns the file ids whose
+     * links were removed.
+     *
+     * @param list<string> $imageFileIds ordered image file ids
+     *
+     * @return list<string>
+     */
+    public function replace(string $assetId, array $imageFileIds): array;
 }

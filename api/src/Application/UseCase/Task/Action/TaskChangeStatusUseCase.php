@@ -18,7 +18,7 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Account\AccountRepositoryInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 use App\Application\Service\Task\Lifecycle\TaskUserListService;

@@ -171,10 +171,10 @@ services:
         arguments:
             $ttlSeconds: '%app.cache.task_group_summary_ttl_seconds%'
 
-    App\Application\Port\PasswordHasherInterface:
+    App\Application\Port\Security\PasswordHasherInterface:
         alias: App\Infrastructure\Security\SymfonyPasswordHasher
 
-    App\Application\Port\TransactionManagerInterface:
+    App\Application\Port\Transaction\TransactionManagerInterface:
         alias: App\Infrastructure\Persistence\Doctrine\DoctrineTransactionManager
 
     App\Infrastructure\Persistence\Doctrine\ResettableEntityManager:
@@ -193,7 +193,7 @@ services:
             $maxDelayMs: '%app.db.retry_max_delay_ms%'
             $lockWaitMaxAttempts: '%app.db.retry_lock_wait_max_attempts%'
 
-    App\Application\Port\CacheInterface:
+    App\Application\Port\Cache\CacheInterface:
         alias: App\Infrastructure\Cache\RedisCacheService
 
     App\Application\Port\Messaging\MessageBusInterface:

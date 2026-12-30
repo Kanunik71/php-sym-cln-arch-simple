@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Port;
+namespace App\Application\Port\Transaction;
 
 interface TransactionManagerInterface
 {
@@ -16,12 +16,16 @@ interface TransactionManagerInterface
      *
      * The outermost call may be re-executed from scratch when the database
      * rejects the transaction with a retryable conflict (deadlock,
-     * serialization failure, lock wait timeout, optimistic lock conflict):
-     * the transaction is rolled back and $operation runs again. Nested calls
-     * are retried only as part of the outer unit. Therefore $operation must be
-     * repeatable: only DB mutations and outbox intents; external side effects
-     * (storage, messenger, cache, HTTP) and state captured from outside that
-     * survives rollback must stay outside run().
+     * serialization failure, lock wait timeout): the transaction is rolled
+     * back and $operation runs again. Nested calls are retried only as part of
+     * the outer unit. Therefore $operation must be repeatable: only DB
+     * mutations and outbox intents; external side effects (storage, messenger,
+     * cache, HTTP) and state captured from outside that survives rollback must
+     * stay outside run().
+     *
+     * An optimistic lock version conflict is not retried by the manager: the
+     * transaction is rolled back, TransactionConflictException is thrown
+     * immediately, and the caller may re-run the whole attempt from scratch.
      *
      * @template T
      *

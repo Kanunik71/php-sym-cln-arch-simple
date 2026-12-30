@@ -28,13 +28,18 @@ final readonly class AccountLifecycleService
     ) {
     }
 
+    /**
+     * Soft-deletes the account and cleans its access rows in the row lock order:
+     * users -> refresh_tokens -> user_notification_preferences -> file_uploads ->
+     * accounts -> account_users.
+     */
     public function softDeleteAndDetachAccess(AccountModel $account, DateTimeImmutable $now): void
     {
+        $this->userRepository->clearLastAccountIdByAccountId($account->id);
+        $this->refreshTokenRepository->deleteAllForAccount($account->id);
+        $this->notificationPreferenceRepository->deleteAllForAccount($account->id);
+        $this->storagePurgeService->deleteUploadsByAccountId($account->id);
         $this->accountRepository->softDelete($account);
         $this->accountRepository->deleteAllMembersByAccountId($account->id);
-        $this->notificationPreferenceRepository->deleteAllForAccount($account->id);
-        $this->refreshTokenRepository->deleteAllForAccount($account->id);
-        $this->userRepository->clearLastAccountIdByAccountId($account->id);
-        $this->storagePurgeService->deleteUploadsByAccountId($account->id);
     }
 }

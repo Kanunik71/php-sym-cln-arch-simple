@@ -8,7 +8,7 @@ use App\Application\Enum\File\FileUploadStatusEnum;
 use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\File\FileUploadRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\Utils\Collection\BatchUtils;

@@ -18,7 +18,7 @@ use App\Application\Port\Outbox\OutboxWriterInterface;
 use App\Application\Port\Task\TaskLockInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
 use App\Application\Port\TaskGroup\TaskGroupTaskLinkInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class TaskGroupCreateUseCase
 {
@@ -44,7 +44,8 @@ final readonly class TaskGroupCreateUseCase
         string $accountId,
         ?string $taskId = null,
     ): TaskGroupViewModel {
-        $taskIds = $taskId === null ? $model->taskIds : [$taskId];
+        $taskFromRoute = $taskId !== null;
+        $taskIds = $taskFromRoute ? [$taskId] : $model->taskIds;
         $taskGroup = TaskGroupModel::create(
             accountId: $accountId,
             name: $model->name,
@@ -52,7 +53,7 @@ final readonly class TaskGroupCreateUseCase
         );
 
         $savedTaskGroup = $this->transactionManager->run(
-            function () use ($taskGroup, $taskIds, $taskId, $userId, $accountId): TaskGroupModel {
+            function () use ($taskGroup, $taskIds, $taskFromRoute, $userId, $accountId): TaskGroupModel {
                 // --- LOCK ---
                 $tasksById = $this->taskLock->lockForKeyShareByIds($taskIds, $accountId);
                 $usersByTaskId = $this->taskLock->lockUsersForKeyShareByTaskIds($taskIds, $accountId);
@@ -60,12 +61,12 @@ final readonly class TaskGroupCreateUseCase
                 // --- CHECK ---
                 foreach ($taskIds as $id) {
                     if (!isset($tasksById[$id])) {
-                        throw $id === $taskId ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
+                        throw $taskFromRoute ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
                     }
                 }
 
                 if (!$this->taskAccessPolicy->canAccessAll($taskIds, $usersByTaskId, $userId)) {
-                    throw $taskId === null ? UnauthorizedTaskAccessException::forPayload() : UnauthorizedTaskAccessException::create();
+                    throw $taskFromRoute ? UnauthorizedTaskAccessException::create() : UnauthorizedTaskAccessException::forPayload();
                 }
 
                 // --- MUTATE ---

@@ -31,9 +31,27 @@ The API SHALL разрешать `PUT /api/assets/{id}` (`name`, `price`, `image
 - **WHEN** `PUT /api/assets/{id}` или `DELETE /api/assets/{id}` в текущем аккаунте
 - **THEN** `404 ASSET_NOT_FOUND`
 
+#### Scenario: Конкурентное обновление
+- **GIVEN** два одновременных `PUT /api/assets/{id}` и один из них успел изменить ассет или его изображения первым
+- **WHEN** второй запрос конфликтует по версии ассета на записи
+- **THEN** попытка второго запроса откатывается, он повторяется с PREPARE на актуальном состоянии (ассет, версия, текущий набор изображений), применяет свой `PUT` и получает `200`; последний запрос побеждает, outbox содержит отвязанные относительно актуального набора файлы
+- **Covers:** `AssetUpdateUseCaseTest::testRetriesOnOptimisticLockAndAppliesUpdateAfterConflict`
+
+#### Scenario: Исчерпание повторов при конфликте
+- **GIVEN** обновление конфликтует по версии на каждой попытке
+- **WHEN** все попытки (первая и три повтора) исчерпаны
+- **THEN** каждая попытка откатывается без применения, изменения победителя остаются целиком, outbox пуст, запрос получает `409 ASSET_UPDATE_CONFLICT`
+- **Covers:** `testUpdateAssetOnVersionConflictReturnsConflict`, `AssetUpdateUseCaseTest::testExhaustsRetriesOnPersistentOptimisticLockAndReturnsConflict`
+
+#### Scenario: Конкурентное удаление
+- **GIVEN** `PUT /api/assets/{id}` и одновременное удаление того же ассета
+- **WHEN** удаление побеждает в конфликте версии до записи обновления
+- **THEN** первая попытка обновления откатывается, на повторной PREPARE не находит ассет, запрос получает `404 ASSET_NOT_FOUND`, ассет остаётся soft-deleted, отвязанные события не пишутся
+- **Covers:** `AssetUpdateUseCaseTest::testRetriesOnConcurrentSoftDeleteThenReturnsNotFound`
+
 ## Notes
 
 - Состав ассета — в [assets](../spec.md); изображения — в [images](../images/spec.md).
-- Реализация: `AssetUpdateModel` хранит `price` как `MoneyVo`; проверка цены и сборка новой модели ассета (`withNameAndPrice`) выполняются в PREPARE до транзакции, в транзакции — только запись.
-- Реализация: `PUT` заменяет набор изображений в одной транзакции; привязываемые файлы проверяются в PREPARE без локов (`FileRepositoryInterface::listByIds` + `FileAssignmentService::assertAttachable` — владение/активность); строка `files` при привязке не меняется (`files/{id}` иммутабелен); отвязанные файлы получают `FileDetachedEvent` в outbox, `FileDeleteUnreferencedUseCase` мягко удаляет строку при отсутствии ссылок, физическое удаление и `storage.purge` — `app:data:cleanup-deleted` по retention. `DELETE` помечает ассет soft-deleted, удаляет связи и также пишет `FileDetachedEvent` на изображения.
+- Реализация: `AssetUpdateModel` хранит `price` как `MoneyVo`; проверка цены — в VO. В PREPARE без локов: загрузка ассета, Policy, `withNameAndPrice`, `FileAssignmentService::prepare($currentImageFileIds, $model->getFileIds(), $userId)` — diff и проверка только добавляемых файлов (`addedFileIds`; уже привязанные файлы не перепроверяются). Внутри `transactionManager->run()`: `update`, `AssetImageLinkInterface::replace($changes->newFileIds)` (сам удаляет/добавляет/переставляет ссылки и возвращает отвязанные file ids — повтор на дедлоке перечитывает состояние) и передача отвязанных file ids в `FileAssignmentService::detach()` для outbox-интентов. Конфликт оптимистичной версии (`assets.version`, `#[ORM\Version]`) не ретраится на уровне `DoctrineTransactionManager` (`TransactionConflictException` порта после отката и восстановления EntityManager). `AssetUpdateUseCase` оборачивает попытку целиком (PREPARE + транзакция) в `ConflictRetryUtils::run()` с `retries = 3` (всего до 4 попыток): каждая повторная попытка заново читает ассет и текущий набор изображений в PREPARE, пересчитывает diff и пишет outbox внутри транзакции, поэтому откатанные попытки не оставляют следов; при исчерпании `AssetUpdateConflictException` (`StateConflict`, `409`, `ASSET_UPDATE_CONFLICT`). `DoctrineAssetRepository::deleteByIds()` инкрементирует версию вместе с `deleted_at`, поэтому update vs delete тоже даёт конфликт, а повторная попытка получает `404 ASSET_NOT_FOUND`.
+- Реализация: `PUT` заменяет набор изображений в одной транзакции; добавляемые файлы проверяются без локов (`FileAssignmentService::prepare` — владение/активность); строка `files` при привязке не меняется (`files/{id}` иммутабелен); отвязанные файлы получают `FileDetachedEvent` в outbox, `FileDeleteUnreferencedUseCase` мягко удаляет строку при отсутствии ссылок, физическое удаление и `storage.purge` — `app:data:cleanup-deleted` по retention. `DELETE` помечает ассет soft-deleted, удаляет связи и также пишет `FileDetachedEvent` на изображения.
 - Источники: `api/src/Presentation/Controller/Asset/AssetController.php`, `api/src/Application/UseCase/Asset/Action/AssetUpdateUseCase.php`, `api/src/Application/UseCase/Asset/Action/AssetDeleteUseCase.php`, `api/src/Application/Service/Asset/Lifecycle/AssetLifecycleService.php`, `api/tests/Integration/Asset/AssetControllerTest.php`.

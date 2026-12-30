@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\UseCase\File\Action;
 
 use App\Application\Port\File\FileLockInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileLifecycleService;
 
 /**

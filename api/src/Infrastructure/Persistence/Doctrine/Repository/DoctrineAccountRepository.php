@@ -9,10 +9,13 @@ use App\Application\Model\Account\AccountMemberModel;
 use App\Application\Model\Account\AccountModel;
 use App\Application\Model\Account\Read\AccountViewModel;
 use App\Application\Port\Account\AccountRepositoryInterface;
+use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\AccountEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\AccountUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AccountMapper;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use DateTimeImmutable;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -21,6 +24,7 @@ final readonly class DoctrineAccountRepository implements AccountRepositoryInter
     public function __construct(
         private EntityManagerInterface $entityManager,
         private AccountMapper $mapper,
+        private DoctrineIdentityMap $identityMap,
     ) {
     }
 
@@ -155,14 +159,31 @@ final readonly class DoctrineAccountRepository implements AccountRepositoryInter
 
     public function softDelete(AccountModel $account): void
     {
-        $entity = $this->findEntity($account->id);
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
 
-        if ($entity === null) {
-            return;
-        }
+        $sql = strtr(
+            'UPDATE {table} SET {deleted_at} = :deletedAt WHERE {id} = :id AND {deleted_at} IS NULL',
+            [
+                '{table}' => AccountEntity::TABLE,
+                '{id}' => AccountEntity::COLUMN_ID,
+                '{deleted_at}' => AccountEntity::COLUMN_DELETED_AT,
+            ],
+        );
 
-        $entity->markDeleted(new DateTimeImmutable());
-        $this->entityManager->persist($entity);
+        $connection->executeStatement(
+            $sql,
+            [
+                'deletedAt' => new DateTimeImmutable(),
+                'id' => DoctrineUuidUtils::toDatabaseValue($account->id, $platform),
+            ],
+            [
+                'deletedAt' => Types::DATETIME_IMMUTABLE,
+                'id' => DoctrineUuidUtils::bindingType(),
+            ],
+        );
+
+        $this->identityMap->forget(AccountEntity::class, $account->id);
     }
 
     private function findEntity(string $id): ?AccountEntity

@@ -6,7 +6,7 @@ namespace App\Tests\Application\UseCase\TaskGroup\Action;
 
 use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Enum\TaskGroup\TaskGroupStatusEnum;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
 use App\Tests\DatabaseTestCase;
 

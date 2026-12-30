@@ -17,7 +17,7 @@ use App\Application\Model\File\FileModel;
 use App\Application\Port\File\FileStorageInterface;
 use App\Application\Port\Outbox\OutboxDispatcherInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\StoragePurgeService;
 use App\Application\Service\User\Lifecycle\UserLifecycleService;
 use App\Application\UseCase\Asset\Action\AssetCreateUseCase;

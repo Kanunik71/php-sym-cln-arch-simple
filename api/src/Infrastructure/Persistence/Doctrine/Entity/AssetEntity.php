@@ -30,6 +30,7 @@ class AssetEntity implements SoftDeletableInterface
     public const COLUMN_ID = 'id';
     public const COLUMN_ACCOUNT_ID = 'account_id';
     public const COLUMN_OWNER_ID = 'owner_id';
+    public const COLUMN_VERSION = 'version';
     public const COLUMN_DELETED_AT = 'deleted_at';
 
     public const JOIN_TABLE_TASK = 'asset_task';
@@ -43,6 +44,7 @@ class AssetEntity implements SoftDeletableInterface
     public const FIELD_OWNER_ID = 'ownerId';
     public const FIELD_TASKS = 'tasks';
     public const FIELD_ASSET_FILES = 'assetFiles';
+    public const FIELD_VERSION = 'version';
     public const FIELD_CREATED_AT = 'createdAt';
     public const FIELD_UPDATED_AT = 'updatedAt';
     public const FIELD_DELETED_AT = 'deletedAt';
@@ -82,6 +84,10 @@ class AssetEntity implements SoftDeletableInterface
     #[ORM\OneToMany(mappedBy: 'asset', targetEntity: AssetFileEntity::class, cascade: ['persist'])]
     #[ORM\OrderBy(['position' => 'ASC'])]
     private Collection $assetFiles;
+
+    #[ORM\Version]
+    #[ORM\Column(name: self::COLUMN_VERSION, type: 'integer')]
+    private int $version = 1;
 
     #[ORM\Column(name: 'created_at')]
     private DateTimeImmutable $createdAt;
@@ -181,6 +187,11 @@ class AssetEntity implements SoftDeletableInterface
     public function getTasks(): Collection
     {
         return $this->tasks;
+    }
+
+    public function getVersion(): int
+    {
+        return $this->version;
     }
 
     public function getCreatedAt(): DateTimeImmutable

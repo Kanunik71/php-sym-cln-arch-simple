@@ -47,10 +47,6 @@ final readonly class StoragePurgeService
      */
     public function queueStoragePurge(array $storageKeys): void
     {
-        if ($storageKeys === []) {
-            return;
-        }
-
         $this->outbox->addMessages(array_map(
             static fn (string $storageKey): OutboxMessageModel => new OutboxMessageModel(
                 OutboxTypeEnum::StoragePurge,

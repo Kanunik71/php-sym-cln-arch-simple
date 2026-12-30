@@ -16,6 +16,10 @@ interface OutboxWriterInterface
 {
     public function addMessage(OutboxTypeEnum $type, object $payload): void;
 
-    /** @param list<OutboxMessageModel> $messages */
+    /**
+     * Records a batch of effects; an empty list is a no-op.
+     *
+     * @param list<OutboxMessageModel> $messages
+     */
     public function addMessages(array $messages): void;
 }

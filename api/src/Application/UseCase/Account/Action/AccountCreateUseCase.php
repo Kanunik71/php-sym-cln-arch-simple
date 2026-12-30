@@ -12,7 +12,7 @@ use App\Application\Model\Account\AccountModel;
 use App\Application\Model\Account\Action\AccountCreateModel;
 use App\Application\Model\Account\Read\AccountViewModel;
 use App\Application\Port\Account\AccountRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Port\User\UserLockInterface;
 use App\Application\Service\Notification\Lifecycle\NotificationPreferenceLifecycleService;
 

@@ -9,7 +9,7 @@ use App\Application\Model\Outbox\OutboxClaimModel;
 use App\Application\Model\Outbox\OutboxIntentModel;
 use App\Application\Port\Outbox\OutboxDispatcherInterface;
 use App\Application\Port\Outbox\OutboxRelayRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\JitterUtils;
 use DateTimeImmutable;

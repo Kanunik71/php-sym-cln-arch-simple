@@ -14,9 +14,8 @@ use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Asset\AssetImageLinkInterface;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Task\TaskRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\File\Lifecycle\FileAssignmentService;
 use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\UidUtils;
@@ -31,7 +30,6 @@ final readonly class AssetCreateUseCase
         private AssetImageLinkInterface $assetImageLink,
         private AssetTaskLinkInterface $assetTaskLink,
         private FileAssignmentService $fileAssignmentService,
-        private FileRepositoryInterface $fileRepository,
         private TransactionManagerInterface $transactionManager,
     ) {
     }
@@ -42,20 +40,21 @@ final readonly class AssetCreateUseCase
         string $accountId,
         ?string $taskId = null,
     ): AssetViewModel {
-        $taskIds = $taskId === null ? $model->taskIds : [$taskId];
+        $taskFromRoute = $taskId !== null;
+        $taskIds = $taskFromRoute ? [$taskId] : $model->taskIds;
 
         // PREPARE: no locks, checks on immutable facts.
         $tasksById = CollectionUtils::keyById($this->taskRepository->listByIds($taskIds, $accountId));
 
         foreach ($taskIds as $id) {
             if (!isset($tasksById[$id])) {
-                throw $id === $taskId ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
+                throw $taskFromRoute ? TaskNotFoundException::forResource($id) : TaskNotFoundException::forPayload($id);
             }
         }
 
         $usersByTaskId = $this->taskRepository->listUsersByTaskIds($taskIds);
         if (!$this->taskAccessPolicy->canAccessAll($taskIds, $usersByTaskId, $userId)) {
-            throw $taskId === null ? UnauthorizedTaskAccessException::forPayload() : UnauthorizedTaskAccessException::create();
+            throw $taskFromRoute ? UnauthorizedTaskAccessException::create() : UnauthorizedTaskAccessException::forPayload();
         }
 
         $now = new DateTimeImmutable();
@@ -70,22 +69,15 @@ final readonly class AssetCreateUseCase
             updatedAt: $now,
         );
 
-        $fileChanges = $this->fileAssignmentService->diff([], $model->getFileIds());
-        $filesById = CollectionUtils::keyById($this->fileRepository->listByIds($model->getFileIds()));
-        $this->fileAssignmentService->assertAttachable(
-            $model->getFileIds(),
-            $filesById,
-            $userId,
-        );
+        $fileChanges = $this->fileAssignmentService->prepare([], $model->getFileIds(), $userId);
 
         // TRANSACTION
         $savedAsset = $this->transactionManager->run(
-            function () use ($asset, $taskIds, $model, $fileChanges): AssetModel {
+            function () use ($asset, $taskIds, $fileChanges): AssetModel {
                 // MUTATE
                 $saved = $this->assetRepository->save($asset);
-                $this->assetImageLink->replace($saved->id, $model->imageFileIds);
+                $this->assetImageLink->replace($saved->id, $fileChanges->newFileIds);
                 $this->assetTaskLink->replace($saved->id, $taskIds);
-                $this->fileAssignmentService->apply($fileChanges);
 
                 return $saved;
             },

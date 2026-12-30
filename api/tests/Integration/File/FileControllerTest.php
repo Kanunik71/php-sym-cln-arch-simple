@@ -20,7 +20,7 @@ use App\Application\Model\User\Read\UserLoginSuccessModel;
 use App\Application\Model\User\UserModel;
 use App\Application\Port\File\FileDownloadUrlProviderInterface;
 use App\Application\Port\File\FileStorageInterface;
-use App\Application\Port\PasswordHasherInterface;
+use App\Application\Port\Security\PasswordHasherInterface;
 use App\Application\ValueObject\Account\AccountNameVo;
 use App\Application\ValueObject\Common\EmailVo;
 use App\Infrastructure\Persistence\Doctrine\Entity\AccountEntity;

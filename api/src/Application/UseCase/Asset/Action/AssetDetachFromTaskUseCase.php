@@ -9,7 +9,7 @@ use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
 use App\Application\Port\Asset\AssetTaskLinkInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 
 final readonly class AssetDetachFromTaskUseCase
 {

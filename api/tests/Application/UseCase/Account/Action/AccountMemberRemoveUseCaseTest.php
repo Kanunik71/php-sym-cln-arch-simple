@@ -21,10 +21,13 @@ use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 use DateTimeImmutable;
 
 final class AccountMemberRemoveUseCaseTest extends DatabaseTestCase
 {
+    use SqlQueryCaptureTrait;
+
     public function testRemovesAdminMember(): void
     {
         $owner = $this->bed->createUser(email: 'owner@example.com');
@@ -105,6 +108,59 @@ final class AccountMemberRemoveUseCaseTest extends DatabaseTestCase
         self::assertNotNull($this->bed->accountRepository()->findById($accountId));
     }
 
+    public function testRemovesMemberInRowLockOrder(): void
+    {
+        $owner = $this->bed->createUser(email: 'owner@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner, 'Team');
+        $member = $this->bed->createUser(email: 'member@example.com');
+        $this->bed->addAccountMember($accountId, $member->getId());
+        $this->bed->createTask(
+            accountId: $accountId,
+            ownerId: $owner->getId(),
+            name: 'Member task',
+            users: [TaskUserModel::create($member->getId(), TaskUserStatusEnum::Initial)],
+        );
+        $this->bed->run(function () use ($member, $accountId): void {
+            $this->bed->userRepository()->updateLastAccountId($member->getId(), $accountId);
+            $this->bed->notificationPreferenceRepository()->save(
+                NotificationPreferencesModel::default($member->getId(), $accountId),
+            );
+            $this->bed->refreshTokenRepository()->save(RefreshTokenModel::create(
+                userId: $member->getId(),
+                accountId: $accountId,
+                tokenHash: hash('sha256', 'order-token'),
+                familyId: UidUtils::generateString(),
+                expiresAt: new DateTimeImmutable('+1 hour'),
+            ));
+            $this->bed->fileUploadRepository()->save(FileUploadModel::createPending(
+                accountId: $accountId,
+                ownerId: $member->getId(),
+                originalName: 'photo.jpg',
+                mimeType: 'image/jpeg',
+                sizeBytes: strlen(TestBed::minimalJpeg()),
+                expiresAt: new DateTimeImmutable('+15 minutes'),
+            ));
+        });
+
+        $remove = $this->bed->get(AccountMemberRemoveUseCase::class);
+
+        $statements = $this->captureSql(fn () => $remove->execute(
+            accountId: $accountId,
+            targetUserId: $member->getId(),
+            currentUserId: $owner->getId(),
+        ));
+
+        $this->assertSqlOrder($statements, [
+            'FOR UPDATE',
+            'DELETE FROM refresh_tokens',
+            'DELETE FROM user_notification_preferences',
+            'DELETE FROM file_uploads',
+            'DELETE FROM account_users',
+            'DELETE FROM task_users',
+            'UPDATE users',
+        ]);
+    }
+
     public function testRemovesMemberWithUppercaseAccountIdResetsLastAccountId(): void
     {
         $owner = $this->bed->createUser(email: 'owner@example.com');
@@ -116,6 +172,25 @@ final class AccountMemberRemoveUseCaseTest extends DatabaseTestCase
         $this->bed->get(AccountMemberRemoveUseCase::class)->execute(
             accountId: strtoupper($accountId),
             targetUserId: $member->getId(),
+            currentUserId: $owner->getId(),
+        );
+
+        $this->bed->clear();
+        self::assertNull($this->bed->accountRepository()->findActiveMembership($member->getId(), $accountId));
+        self::assertNull($this->bed->findUserById($member->getId())?->lastAccountId);
+    }
+
+    public function testRemovesMemberWithUppercaseTargetUserIdResetsLastAccountId(): void
+    {
+        $owner = $this->bed->createUser(email: 'owner@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner, 'Team');
+        $member = $this->bed->createUser(email: 'member@example.com');
+        $this->bed->addAccountMember($accountId, $member->getId());
+        $this->bed->run(fn () => $this->bed->userRepository()->updateLastAccountId($member->getId(), $accountId));
+
+        $this->bed->get(AccountMemberRemoveUseCase::class)->execute(
+            accountId: $accountId,
+            targetUserId: strtoupper($member->getId()),
             currentUserId: $owner->getId(),
         );
 

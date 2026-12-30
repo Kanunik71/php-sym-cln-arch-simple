@@ -17,10 +17,13 @@ use App\Application\ValueObject\Common\EmailVo;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\TestBed;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 use DateTimeImmutable;
 
 final class AccountDeleteUseCaseTest extends DatabaseTestCase
 {
+    use SqlQueryCaptureTrait;
+
     public function testSoftDeletesAccountAndRevokesAccess(): void
     {
         $owner = $this->bed->createUser(email: 'owner@example.com');
@@ -88,6 +91,52 @@ final class AccountDeleteUseCaseTest extends DatabaseTestCase
         $storedAvatar = $this->bed->findFileById($globalAvatar->id);
         self::assertNotNull($storedAvatar);
         self::assertSame($globalAvatar->id, $this->bed->findUserById($owner->getId())?->avatarFileId);
+    }
+
+    public function testDeletesInRowLockOrder(): void
+    {
+        $owner = $this->bed->createUser(email: 'owner@example.com');
+        $accountId = $this->bed->createOwnedAccount($owner, 'Shared');
+        $member = $this->bed->createUser(email: 'member@example.com');
+        $this->bed->addAccountMember($accountId, $member->getId(), AccountRoleEnum::Admin);
+        $upload = FileUploadModel::createPending(
+            accountId: $accountId,
+            ownerId: $member->getId(),
+            originalName: 'photo.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: strlen(TestBed::minimalJpeg()),
+            expiresAt: new DateTimeImmutable('+15 minutes'),
+        );
+        $this->bed->run(function () use ($member, $accountId, $upload): void {
+            $this->bed->userRepository()->updateLastAccountId($member->getId(), $accountId);
+            $this->bed->notificationPreferenceRepository()->save(
+                NotificationPreferencesModel::default($member->getId(), $accountId),
+            );
+            $this->bed->refreshTokenRepository()->save(RefreshTokenModel::create(
+                userId: $member->getId(),
+                accountId: $accountId,
+                tokenHash: hash('sha256', 'order-token'),
+                familyId: UidUtils::generateString(),
+                expiresAt: new DateTimeImmutable('+1 hour'),
+            ));
+            $this->bed->fileUploadRepository()->save($upload);
+        });
+
+        $delete = $this->bed->get(AccountDeleteUseCase::class);
+
+        $statements = $this->captureSql(fn () => $delete->execute(
+            accountId: $accountId,
+            currentUserId: $owner->getId(),
+        ));
+
+        $this->assertSqlOrder($statements, [
+            'UPDATE users',
+            'DELETE FROM refresh_tokens',
+            'DELETE FROM user_notification_preferences',
+            'DELETE FROM file_uploads',
+            'UPDATE accounts',
+            'DELETE FROM account_users',
+        ]);
     }
 
     public function testDeletesLastAccountLeavingUserAccountless(): void

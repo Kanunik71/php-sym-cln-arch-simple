@@ -6,11 +6,11 @@ namespace App\Tests\Infrastructure\Messaging\TaskGroup\Handler;
 
 use App\Application\Cache\TaskGroup\TaskGroupSummaryCache;
 use App\Application\Event\TaskGroup\TaskGroupRecalculationByGroupIdsRequestedEvent;
-use App\Application\Port\CacheInterface;
-use App\Application\Port\MutexHandleInterface;
+use App\Application\Port\Cache\CacheInterface;
+use App\Application\Port\Mutex\MutexHandleInterface;
 use App\Application\Port\TaskGroup\TaskGroupMutexInterface;
 use App\Application\Port\TaskGroup\TaskGroupRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\UseCase\TaskGroup\Action\TaskGroupRecalculationUseCase;
 use App\Infrastructure\Messaging\TaskGroup\Handler\RecalculateTaskGroupsByGroupIdsMessageHandler;
 use PHPUnit\Framework\MockObject\MockObject;

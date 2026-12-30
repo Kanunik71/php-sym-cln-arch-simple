@@ -34,11 +34,12 @@ final class DoctrineRetryUtilsTest extends TestCase
         );
     }
 
-    public function testOptimisticLockVersionMismatchIsConflict(): void
+    public function testOptimisticLockVersionMismatchIsNotRetryable(): void
     {
         $exception = OptimisticLockException::lockFailedVersionMismatch(new stdClass(), 1, 2);
 
-        self::assertSame(DoctrineRetryKindEnum::Conflict, DoctrineRetryUtils::classify($exception));
+        self::assertNull(DoctrineRetryUtils::classify($exception));
+        self::assertTrue(DoctrineRetryUtils::isOptimisticLockConflict($exception));
     }
 
     public function testWrappedRetryableExceptionIsConflict(): void
@@ -93,7 +94,10 @@ final class DoctrineRetryUtilsTest extends TestCase
 
     public function testNotVersionedOptimisticLockIsNotRetryable(): void
     {
-        self::assertNull(DoctrineRetryUtils::classify(OptimisticLockException::notVersioned('Entity')));
+        $exception = OptimisticLockException::notVersioned('Entity');
+
+        self::assertNull(DoctrineRetryUtils::classify($exception));
+        self::assertFalse(DoctrineRetryUtils::isOptimisticLockConflict($exception));
     }
 
     public function testArbitraryExceptionIsNotRetryable(): void

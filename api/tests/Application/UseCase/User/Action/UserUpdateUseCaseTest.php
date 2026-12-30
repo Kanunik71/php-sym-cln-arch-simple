@@ -376,6 +376,41 @@ final class UserUpdateUseCaseTest extends DatabaseTestCase
         self::assertSame($file->id, $storedUser?->avatarFileId);
     }
 
+    public function testSkipsForeignAvatarOwnerCheckWhenAvatarIsUnchanged(): void
+    {
+        $user = $this->bed->createUser(email: 'keep-foreign-avatar@example.com');
+        $accountId = $this->bed->createOwnedAccount($user);
+        $otherUser = $this->bed->createUser(email: 'other@example.com');
+        $this->bed->addAccountMember($accountId, $otherUser->getId());
+        $foreignFile = $this->bed->uploadTmpImage($accountId, $otherUser->getId());
+        $this->bed->run(fn () => $this->bed->userRepository()->update($user->withProfile(
+            fname: $user->getFname(),
+            lname: $user->getLname(),
+            email: $user->getEmail(),
+            passwordHash: $user->getPasswordHash(),
+            city: $user->getCity(),
+            avatarFileId: $foreignFile->id,
+            phone: $user->getPhone(),
+        )));
+
+        $result = $this->bed->get(UserUpdateUseCase::class)->execute(
+            new UserUpdateModel(
+                fname: 'Jane',
+                lname: $user->getLname(),
+                avatarFileId: $foreignFile->id,
+            ),
+            userId: $user->getId(),
+            currentUserId: $user->getId(),
+            accountId: $accountId,
+        );
+
+        self::assertSame('Jane', $result->fname);
+        self::assertSame($foreignFile->id, $result->avatar?->id);
+
+        $this->bed->clear();
+        self::assertSame($foreignFile->id, $this->bed->findUserById($user->getId())?->avatarFileId);
+    }
+
     public function testRejectsSoftDeletedAvatarFileBeforeUpdate(): void
     {
         $user = $this->bed->createUser(email: 'avatar-deleted@example.com');

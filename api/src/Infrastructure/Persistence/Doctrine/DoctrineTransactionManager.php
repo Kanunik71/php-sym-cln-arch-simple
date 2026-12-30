@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Doctrine;
 
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionConflictException;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineRetryUtils;
 use App\Shared\Utils\JitterUtils;
 use Closure;
@@ -19,10 +20,12 @@ use Throwable;
  * joins the active transaction.
  *
  * The outermost call retries the whole unit of work on retryable database
- * conflicts: deadlocks, serialization failures and optimistic lock conflicts
- * use the configured attempts/delay policy, lock wait timeouts get fewer
- * attempts. Before a retry the transaction is rolled back and the
- * EntityManager is recovered (Doctrine closes it when flush fails).
+ * conflicts: deadlocks and serialization failures use the configured
+ * attempts/delay policy, lock wait timeouts get fewer attempts. An optimistic
+ * lock version conflict is not retried by this manager: it is rolled back and
+ * surfaced as TransactionConflictException for the caller to handle. Before a
+ * retry the transaction is rolled back and the EntityManager is recovered
+ * (Doctrine closes it when flush fails).
  *
  * Repositories and link adapters only persist/remove and never flush (see
  * Doctrine*Repository, Doctrine*Link), so this is the single flush of a unit
@@ -65,6 +68,10 @@ final readonly class DoctrineTransactionManager implements TransactionManagerInt
 
                 $kind = DoctrineRetryUtils::classify($exception);
                 if ($kind === null) {
+                    if (DoctrineRetryUtils::isOptimisticLockConflict($exception)) {
+                        throw new TransactionConflictException($exception);
+                    }
+
                     throw $exception;
                 }
 

@@ -6,7 +6,7 @@ namespace App\Tests\Application\UseCase\User\Action;
 
 use App\Application\Model\Auth\RefreshTokenModel;
 use App\Application\Port\Auth\RefreshTokenRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Auth\RefreshTokenService;
 use App\Application\UseCase\User\Action\UserRefreshTokenCleanupUseCase;
 use App\Infrastructure\Persistence\Doctrine\Entity\RefreshTokenEntity;

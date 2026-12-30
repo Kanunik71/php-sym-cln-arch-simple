@@ -8,7 +8,7 @@ use App\Application\Exception\Asset\AssetNotFoundException;
 use App\Application\Exception\Asset\UnauthorizedAssetAccessException;
 use App\Application\Policy\Asset\AssetAccessPolicy;
 use App\Application\Port\Asset\AssetRepositoryInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Asset\Lifecycle\AssetLifecycleService;
 
 final readonly class AssetDeleteUseCase

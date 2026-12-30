@@ -8,7 +8,7 @@ use App\Application\Exception\Task\TaskNotFoundException;
 use App\Application\Exception\Task\UnauthorizedTaskAccessException;
 use App\Application\Policy\Task\TaskAccessPolicy;
 use App\Application\Port\Task\TaskLockInterface;
-use App\Application\Port\TransactionManagerInterface;
+use App\Application\Port\Transaction\TransactionManagerInterface;
 use App\Application\Service\Task\Lifecycle\TaskLifecycleService;
 
 final readonly class TaskDeleteUseCase

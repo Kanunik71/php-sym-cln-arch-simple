@@ -94,6 +94,7 @@ final class Version20261227090000 extends AbstractMigration
               price NUMERIC(10, 2) NOT NULL,
               type VARCHAR(255) NOT NULL,
               owner_id UUID NOT NULL,
+              version INT NOT NULL DEFAULT 1,
               created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
               updated_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
               deleted_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,

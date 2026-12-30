@@ -12,16 +12,18 @@ use App\Application\Model\File\FileChangesModel;
 use App\Application\Model\File\FileModel;
 use App\Application\Model\Outbox\OutboxMessageModel;
 use App\Application\Policy\File\AttachFilePolicy;
+use App\Application\Port\File\FileRepositoryInterface;
 use App\Application\Port\Outbox\OutboxWriterInterface;
+use App\Application\Utils\Collection\CollectionUtils;
 use App\Shared\Utils\ArrayUtils;
 
 /**
  * Single entry point for file assignments of any aggregate:
  *
- * - diff() computes what is added/removed between the stored and the new set;
+ * - diff() compares the stored and requested file id sets;
+ * - prepare() diffs and validates that newly added files are attachable;
  * - assertAttachable() validates active files passed as facts;
- * - apply() queues FileDetachedEvent for removed links inside the transaction;
- * - detach() queues FileDetachedEvent for every file of a deleted aggregate.
+ * - detach() queues FileDetachedEvent for files removed from an aggregate.
  *   Deletion of orphaned files is done asynchronously by
  *   FileDeleteUnreferencedUseCase.
  */
@@ -29,37 +31,62 @@ final readonly class FileAssignmentService
 {
     public function __construct(
         private AttachFilePolicy $attachFilePolicy,
+        private FileRepositoryInterface $fileRepository,
         private OutboxWriterInterface $outbox,
     ) {
     }
 
     /**
-     * @param list<string> $oldFileIds
-     * @param list<string> $newFileIds
+     * @param list<string> $storedFileIds
+     * @param list<string> $requestedFileIds
      */
-    public function diff(array $oldFileIds, array $newFileIds): FileChangesModel
+    public function diff(array $storedFileIds, array $requestedFileIds): FileChangesModel
     {
-        $oldFileIds = ArrayUtils::uniquePreservingOrder($oldFileIds);
-        $newFileIds = ArrayUtils::uniquePreservingOrder($newFileIds);
+        $storedFileIds = ArrayUtils::uniquePreservingOrder($storedFileIds);
+        $requestedFileIds = ArrayUtils::uniquePreservingOrder($requestedFileIds);
 
         return new FileChangesModel(
-            newFileIds: $newFileIds,
-            addedFileIds: array_values(array_diff($newFileIds, $oldFileIds)),
-            removedFileIds: array_values(array_diff($oldFileIds, $newFileIds)),
+            newFileIds: $requestedFileIds,
+            addedFileIds: array_values(array_diff($requestedFileIds, $storedFileIds)),
+            removedFileIds: array_values(array_diff($storedFileIds, $requestedFileIds)),
         );
     }
 
     /**
-     * Validates active files passed as facts (map keyed by file id). No I/O is performed.
+     * Diffs stored and requested file sets and validates only newly added files
+     * (already attached files are not re-checked). Returns changes for the caller.
      *
-     * @param list<string>             $fileIds
-     * @param array<string, FileModel> $filesById
+     * @param list<string> $storedFileIds
+     * @param list<string> $requestedFileIds
+     */
+    public function prepare(array $storedFileIds, array $requestedFileIds, string $userId): FileChangesModel
+    {
+        $changes = $this->diff($storedFileIds, $requestedFileIds);
+
+        $this->assertAttachable(
+            $changes->addedFileIds,
+            $this->fileRepository->listByIds($changes->addedFileIds),
+            $userId,
+        );
+
+        return $changes;
+    }
+
+    /**
+     * Validates active files passed as facts. No I/O is performed.
+     * $fileIds are the ids being attached, not the full aggregate file set;
+     * already linked files must not be re-validated.
+     *
+     * @param list<string>    $fileIds
+     * @param list<FileModel> $files
      */
     public function assertAttachable(
         array $fileIds,
-        array $filesById,
+        array $files,
         string $userId,
     ): void {
+        $filesById = CollectionUtils::keyById($files);
+
         foreach ($fileIds as $fileId) {
             $file = $filesById[$fileId] ?? null;
 
@@ -74,14 +101,6 @@ final readonly class FileAssignmentService
     }
 
     /**
-     * Must be called inside the transaction that writes the new file ids.
-     */
-    public function apply(FileChangesModel $changes): void
-    {
-        $this->detach($changes->removedFileIds);
-    }
-
-    /**
      * Queues one FileDetachedEvent per unique file id; called inside the transaction
      * when the files are no longer assigned to the aggregate (removed from the
      * set or the aggregate is deleted). Duplicate ids are dropped.
@@ -91,10 +110,6 @@ final readonly class FileAssignmentService
     public function detach(array $fileIds): void
     {
         $fileIds = ArrayUtils::uniquePreservingOrder($fileIds);
-
-        if ($fileIds === []) {
-            return;
-        }
 
         $this->outbox->addMessages(array_map(
             static fn (string $fileId): OutboxMessageModel => new OutboxMessageModel(
