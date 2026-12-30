@@ -8,8 +8,10 @@ use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Query\Common\DoctrinePaginationApplier;
+use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
 use App\Infrastructure\Persistence\Doctrine\SoftDelete\SoftDeleteQueryTrait;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
+use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
 use App\Shared\Utils\UidUtils;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,11 +19,9 @@ use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Loads AssetEntity with the associations the caller needs (no lazy follow-up for Mapper).
- *
- * - Light (`findById`): root only — accountId/ownerId are scalar columns.
- * - View (`findViewById` / `listViewPageByOwnerId` / `listViewByTaskId`): tasks + assetFiles + owner.
- * - Detail (`findDetailById`): same as view (task.parentId is scalar on Task).
+ * Loads AssetEntity roots only; relations (tasks, assetFiles, owner) are
+ * batch-loaded by DoctrineRelations buckets, never fetch-joined here.
+ * listTasksByAssetIds loads the asset->task relation for those buckets.
  *
  * Soft-deleted assets are hidden from all regular queries.
  */
@@ -31,17 +31,12 @@ final readonly class AssetEntityFetcher
 
     private const ALIAS = 'a';
 
-    private const ALIAS_TASK = 't';
-
-    private const ALIAS_ASSET_FILE = 'af';
-
-    private const ALIAS_OWNER = 'o';
-
     private const ALIAS_FILTER_TASK = 'ft';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
         private DoctrinePaginationApplier $paginationApplier,
+        private TaskEntityFetcher $taskEntityFetcher,
     ) {
     }
 
@@ -123,27 +118,6 @@ final readonly class AssetEntityFetcher
         return $entities;
     }
 
-    public function findViewById(string $id, string $accountId): ?AssetEntity
-    {
-        /** @var list<AssetEntity> $entities */
-        $entities = $this->viewQuery()
-            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :id')
-            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
-            ->setParameter('id', Uuid::fromString($id), 'uuid')
-            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
-            ->getQuery()
-            ->getResult();
-
-        $unique = $this->uniqueById($entities);
-
-        return $unique[0] ?? null;
-    }
-
-    public function findDetailById(string $id, string $accountId): ?AssetEntity
-    {
-        return $this->findViewById($id, $accountId);
-    }
-
     /** @return list<AssetEntity> */
     public function listByOwnerId(string $accountId, string $ownerId): array
     {
@@ -176,11 +150,11 @@ final readonly class AssetEntityFetcher
     }
 
     /**
-     * Page of view entities. Limit applies to assets, not joined task/file rows.
+     * Page of root entities; relations are batch-loaded by the caller.
      *
      * @return list<AssetEntity>
      */
-    public function listViewPageByOwnerId(string $accountId, string $ownerId, PaginationModel $pagination): array
+    public function listPageByOwnerId(string $accountId, string $ownerId, PaginationModel $pagination): array
     {
         $qb = $this->baseQuery()
             ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_OWNER_ID.' = :ownerId')
@@ -192,26 +166,21 @@ final readonly class AssetEntityFetcher
 
         $this->paginationApplier->applyLimit($qb, $pagination);
 
-        /** @var list<AssetEntity> $page */
-        $page = $qb->getQuery()->getResult();
+        /** @var list<AssetEntity> $entities */
+        $entities = $qb->getQuery()->getResult();
 
-        if ($page === []) {
-            return [];
-        }
-
-        $ids = array_map(
-            static fn (AssetEntity $entity): string => UidUtils::toString($entity->getId()),
-            $page,
-        );
-
-        return $this->listViewsByIdsInOrder($ids, $accountId);
+        return $entities;
     }
 
-    /** @return list<AssetEntity> */
-    public function listViewByTaskId(string $taskId, string $accountId): array
+    /**
+     * Root assets bound to the task; the join is a scope predicate only.
+     *
+     * @return list<AssetEntity>
+     */
+    public function listByTaskId(string $taskId, string $accountId): array
     {
         /** @var list<AssetEntity> $entities */
-        $entities = $this->viewQuery()
+        $entities = $this->baseQuery()
             ->innerJoin(
                 self::ALIAS.'.'.AssetEntity::FIELD_TASKS,
                 self::ALIAS_FILTER_TASK,
@@ -226,7 +195,83 @@ final readonly class AssetEntityFetcher
             ->getQuery()
             ->getResult();
 
-        return $this->uniqueById($entities);
+        return $entities;
+    }
+
+    /**
+     * Loads tasks bound to the assets (link rows + task entities), grouped by
+     * asset id; missing, soft-deleted or foreign-account tasks are skipped.
+     *
+     * @param list<string> $assetIds
+     *
+     * @return array<string, list<TaskEntity>>
+     */
+    public function listTasksByAssetIds(array $assetIds, string $accountId): array
+    {
+        if ($assetIds === []) {
+            return [];
+        }
+
+        $taskIdsByAssetId = $this->listTaskIdsByAssetIds($assetIds);
+
+        if ($taskIdsByAssetId === []) {
+            return [];
+        }
+
+        $taskIds = array_merge(...array_values($taskIdsByAssetId));
+        $tasksById = ArrayUtils::keyBy(
+            $this->taskEntityFetcher->listByIds($taskIds, $accountId),
+            static fn (TaskEntity $task): string => UidUtils::toString($task->getId()),
+        );
+
+        return array_map(
+            static function (array $groupTaskIds) use ($tasksById): array {
+                $tasks = [];
+
+                foreach ($groupTaskIds as $taskId) {
+                    if (isset($tasksById[$taskId])) {
+                        $tasks[] = $tasksById[$taskId];
+                    }
+                }
+
+                return $tasks;
+            },
+            $taskIdsByAssetId,
+        );
+    }
+
+    /**
+     * @param list<string> $assetIds
+     *
+     * @return array<string, list<string>>
+     */
+    private function listTaskIdsByAssetIds(array $assetIds): array
+    {
+        $assetIds = ArrayUtils::uniquePreservingOrder($assetIds);
+        $connection = $this->entityManager->getConnection();
+        $platform = $connection->getDatabasePlatform();
+        [$placeholders, $params, $types] = DoctrineUuidUtils::expandInList($assetIds, $platform, 'assetId');
+
+        $sql = strtr(
+            'SELECT {asset_id}, {task_id} FROM {table} WHERE {asset_id} IN ({placeholders}) ORDER BY {asset_id}, {task_id}',
+            [
+                '{asset_id}' => AssetEntity::JOIN_COLUMN_ASSET_ID,
+                '{task_id}' => AssetEntity::JOIN_COLUMN_TASK_ID,
+                '{table}' => AssetEntity::JOIN_TABLE_TASK,
+                '{placeholders}' => implode(', ', $placeholders),
+            ],
+        );
+
+        $rows = $connection->fetchAllAssociative($sql, $params, $types);
+        $taskIdsByAssetId = [];
+
+        foreach ($rows as $row) {
+            $assetId = DoctrineUuidUtils::binaryToString($row[AssetEntity::JOIN_COLUMN_ASSET_ID], $platform);
+            $taskId = DoctrineUuidUtils::binaryToString($row[AssetEntity::JOIN_COLUMN_TASK_ID], $platform);
+            $taskIdsByAssetId[$assetId][] = $taskId;
+        }
+
+        return $taskIdsByAssetId;
     }
 
     private function baseQuery(): QueryBuilder
@@ -243,73 +288,5 @@ final readonly class AssetEntityFetcher
         return $this->entityManager->createQueryBuilder()
             ->select(self::ALIAS)
             ->from(AssetEntity::class, self::ALIAS);
-    }
-
-    private function viewQuery(): QueryBuilder
-    {
-        return $this->baseQuery()
-            ->addSelect(self::ALIAS_TASK, self::ALIAS_ASSET_FILE, self::ALIAS_OWNER)
-            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_TASKS, self::ALIAS_TASK)
-            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_ASSET_FILES, self::ALIAS_ASSET_FILE)
-            ->leftJoin(self::ALIAS.'.'.AssetEntity::FIELD_OWNER, self::ALIAS_OWNER);
-    }
-
-    /**
-     * @param list<string> $ids
-     *
-     * @return list<AssetEntity>
-     */
-    private function listViewsByIdsInOrder(array $ids, string $accountId): array
-    {
-        $qb = $this->viewQuery();
-        $orX = $qb->expr()->orX();
-
-        foreach ($ids as $index => $id) {
-            $param = 'viewId'.$index;
-            $orX->add(self::ALIAS.'.'.AssetEntity::FIELD_ID.' = :'.$param);
-            $qb->setParameter($param, Uuid::fromString($id), 'uuid');
-        }
-
-        /** @var list<AssetEntity> $entities */
-        $entities = $qb
-            ->andWhere($orX)
-            ->andWhere(self::ALIAS.'.'.AssetEntity::FIELD_ACCOUNT_ID.' = :accountId')
-            ->setParameter('accountId', Uuid::fromString($accountId), 'uuid')
-            ->getQuery()
-            ->getResult();
-
-        $byId = [];
-
-        foreach ($this->uniqueById($entities) as $entity) {
-            $byId[UidUtils::toString($entity->getId())] = $entity;
-        }
-
-        $ordered = [];
-
-        foreach ($ids as $id) {
-            if (isset($byId[$id])) {
-                $ordered[] = $byId[$id];
-            }
-        }
-
-        return $ordered;
-    }
-
-    /**
-     * Fetch-joining two collections can duplicate root rows; collapse by identity.
-     *
-     * @param list<AssetEntity> $entities
-     *
-     * @return list<AssetEntity>
-     */
-    private function uniqueById(array $entities): array
-    {
-        $unique = [];
-
-        foreach ($entities as $entity) {
-            $unique[UidUtils::toString($entity->getId())] = $entity;
-        }
-
-        return array_values($unique);
     }
 }

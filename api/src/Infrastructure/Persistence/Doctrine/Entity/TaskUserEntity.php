@@ -25,6 +25,7 @@ class TaskUserEntity
     public const FIELD_USER_ID = 'userId';
 
     public const COLUMN_USER_ID = 'user_id';
+    public const COLUMN_STATUS = 'status';
 
     #[ORM\Id]
     #[ORM\Column(type: 'uuid', unique: true)]
@@ -42,7 +43,7 @@ class TaskUserEntity
     #[ORM\Column(name: self::COLUMN_USER_ID, type: 'uuid', insertable: false, updatable: false)]
     private Uuid $userId;
 
-    #[ORM\Column(type: 'string', enumType: TaskUserStatusEnum::class)]
+    #[ORM\Column(name: self::COLUMN_STATUS, type: 'string', enumType: TaskUserStatusEnum::class)]
     private TaskUserStatusEnum $status = TaskUserStatusEnum::Initial;
 
     public function __construct()

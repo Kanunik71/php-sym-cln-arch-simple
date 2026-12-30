@@ -50,6 +50,7 @@ Persistence/Doctrine/
 ├── Link/                            # межагрегатные связи и ссылки (upsert/delete/clear)
 ├── Schema/                          # NoForeignKeySchemaSubscriber (postGenerateSchema)
 ├── Utils/                           # статические хелперы под Doctrine
+├── Relations/                       # read-связи: DoctrineRelations, корзины, *RelationsLoader
 └── Query/
     ├── Common/                      # DoctrineFilterApplier, DoctrinePaginationApplier
     └── {Entity}/                    # fetcher, criteria applier, *DoctrineMap
@@ -63,9 +64,10 @@ Persistence/Doctrine/
 | `Repository/` | Application Port (`*RepositoryInterface`, `*LockInterface`) | `DoctrineAccountRepository`, `DoctrineUserRepository`, `DoctrineAssetRepository`, `DoctrineFileRepository`, `DoctrineTaskRepository`, `DoctrineTaskGroupRepository`, `DoctrineNotificationPreferenceRepository`, `DoctrineOrphanCleanupRepository`, `DoctrineRetentionRepository` |
 | `Link/` | Application Port (`*LinkInterface`): межагрегатные связи и ссылки на файлы | `DoctrineAssetTaskLink`, `DoctrineTaskGroupTaskLink`, `DoctrineUserAvatarLink` |
 | `Schema/` | подписчики генерации схемы Doctrine | `NoForeignKeySchemaSubscriber` |
-| `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineLockUtils`, `DoctrineRetryUtils`, `DoctrineAssociationAssertUtils`, `DoctrineCollectionAssertUtils` |
+| `Utils/` | статические Doctrine-хелперы | `DoctrineUuidUtils`, `DoctrineLockUtils`, `DoctrineRetryUtils`, `DoctrineCollectionAssertUtils` |
 | `Query/Common/` | общий operator→DQL, pagination/sort | `DoctrineFilterApplier`, `DoctrinePaginationApplier` |
-| `Query/{Entity}/` | fetcher + field→DQL map + criteria applier | `UserEntityFetcher`, `UserListCriteriaApplier`, `UserFilterFieldDoctrineMap`, `AssetEntityFetcher`, `TaskEntityFetcher`, `FileEntityFetcher`, `TaskGroupEntityFetcher`, `NotificationPreferenceEntityFetcher` |
+| `Query/{Entity}/` | fetcher + field→DQL map + criteria applier + строка-проекция read-связи | `UserEntityFetcher`, `UserListCriteriaApplier`, `UserFilterFieldDoctrineMap`, `AssetEntityFetcher`, `AssetFileEntityFetcher`, `TaskEntityFetcher`, `TaskUserEntityFetcher`, `TaskUserRow`, `FileEntityFetcher`, `TaskGroupEntityFetcher`, `NotificationPreferenceEntityFetcher` |
+| `Relations/` | read-связи: сборщик, типизированные корзины-очереди, сборка под модель | `DoctrineRelations`, `DoctrineRelationsFactory`, `EntityRelationMap`, `ListRelationMap`, `AssetRelationsLoader`, `TaskRelationsLoader` |
 
 Application `*FilterFieldEnum` — whitelist API filter-полей (value, type). `*SortFieldEnum` — whitelist sort-полей.
 **DQL path** — только в Infrastructure `*FilterFieldDoctrineMap` / `*SortFieldDoctrineMap`.
@@ -117,13 +119,32 @@ scope явного запроса/метода порта (`EXISTS` semi-join в
 
 **Ссылки на файл.** `FileRepositoryInterface::isReferenced(string $fileId)` — композиция `Reference/FileReferenceProviderInterface`: `AssetFileReferenceProvider` (`asset_file`) и `UserAvatarReferenceProvider` (`users.avatar_file_id`), тег `app.file_reference_provider`. `FileEntityFetcher` скрывает soft-deleted файлы; `findById`/`FileLockInterface` ищут файл по id (для подписанного скачивания, отвязки аватара, `FileDeleteUnreferencedUseCase`), а проверки владения/активности добавляемых файлов идут в use case в PREPARE через `FileAssignmentService::prepare`/`assertAttachable` по активным файлам (`FileRepositoryInterface::listByIds`/`findById`). `files` не хранит `account_id`/`status`: привязка к ассету/аватару — только запись в link-таблице/колонке, один файл MAY иметь несколько ссылок. Write-UseCase не удаляет файлы: при отвязке пишет `FileDetachedEvent(fileId)` в outbox; `FileDeleteUnreferencedUseCase` (handler `FileDetachedMessageHandler`) после commit'а лочит файл, проверяет `isReferenced()` и при отсутствии ссылок мягко удаляет строку; `storage.purge` и физическое удаление выполняет retention. Очистка upload-кандидатов (`Completed` старше TTL) читает активные файлы через `FileRepositoryInterface::listByIds()` и hard-delete-ит их (`deleted_at IS NULL`) только без ссылок, без `FOR UPDATE`; soft-deleted кандидат остаётся retention-очистке. Новый агрегат со ссылкой на `files` добавляет провайдер и индекс на колонку.
 
-**Гидратация:** fetcher загружает ровно те связи, которые читает mapper. `toModel` для light-пути не трогает коллекции. Неинициализированная коллекция на view/detail → `LogicException` (`DoctrineCollectionAssertUtils`). Пустая коллекция ок. Inverse-связи, не нужные модели, не грузим.
+**Гидратация:** read-связи загружаются только батчами по id через слой `Relations`, не fetch-join'ом.
+Fetcher отдаёт корень (root-only); `DoctrineRelations` — per-read сборщик типизированных корзин:
+`users` (`id → UserEntity`), `assetFiles` (`assetId → list<AssetFileEntity>`), `assetTasks`
+(`assetId → list<TaskEntity>`, скоуп `accountId`), `taskUsers` (`taskId → list<TaskUserRow>`,
+скоуп `accountId`/`''`; плоская SQL-проекция `tasks LEFT JOIN task_users` по id, без гидратации
+коллекции `taskUsers`: активная задача без участников → `[]`). `EntityRelationMap`/`ListRelationMap` — очереди `addIds` (дедуп по
+`map`/`pending`/`requested`, без `uniquePreservingOrder`), `load()` корзины и
+`DoctrineRelations::load()` (loadFull) одним batch-запросом добирают только ещё не запрошенные id,
+кэшируют промахи; состояние живёт только в экземпляре одной read-операции
+(`DoctrineRelationsFactory::create()` в `*RelationsLoader::prepare*`, не синглтон, без static-состояния).
+`AssetRelationsLoader`/`TaskRelationsLoader` описывают набор связей под модель (`prepareView`,
+`prepareDetail`, `prepareUsers`; detail вызывает `prepareView` и добавляет связи); репозиторий делает
+`prepare* → load() → mapper`. Маппер получает `DoctrineRelations` и в read-методах не читает ассоциации
+Entity (`getTasks()`/`getTaskUsers()`/`getOwner()`); промах в корзине (удалённый/отсутствующий владелец,
+удалённая задача) обрабатывает маппер — tombstone владельца через `UserLightModelMapper::deleted()`,
+удалённые задачи/участники пропускаются. Предикаты, scope и count остаются в SQL (`EXISTS`, scope-join,
+`COUNT`, join'ы Account-репозитория). Write-путь — явное исключение:
+`TaskEntityFetcher::findForWriteById` грузит owned-коллекцию `taskUsers` для `TaskMapper::toEntity`/
+`syncTaskUsers` (там `DoctrineCollectionAssertUtils` уместен). `toModel` для light-пути не трогает
+коллекции. Inverse-связи, не нужные модели, не грузим.
 
 | Модель | Fetcher | Что загружено |
 |--------|---------|----------------|
-| Asset | `AssetEntityFetcher` | light: корень (`ownerId` scalar); view / detail: `tasks`, `assetFiles`, `owner` |
-| Task | `TaskEntityFetcher` | light: корень (`parentId` scalar); view: `taskUsers` (`userId` scalar) |
-| User | `UserEntityFetcher` | корень (`avatarFileId` scalar) |
+| Asset | `AssetEntityFetcher` | корень (`ownerId` scalar); view / detail: `assetTasks`, `assetFiles`, `users` батчем через `DoctrineRelations` (`listTasksByAssetIds` для `asset_task`) |
+| Task | `TaskEntityFetcher` | корень (`parentId` scalar); view: `taskUsers` батчем через `DoctrineRelations`; write (`findForWriteById`): owned-коллекция `taskUsers` |
+| User | `UserEntityFetcher` | корень (`avatarFileId` scalar); `listByIds` для Relations |
 | File | `FileEntityFetcher` | корень (`ownerId` scalar) |
 | NotificationPreference | `NotificationPreferenceEntityFetcher` | корень (`userId` scalar) |
 | TaskGroup | `TaskGroupEntityFetcher` | корень (`ownerId` scalar) |
@@ -271,7 +292,7 @@ Notification/
 ## Чеклист
 
 1. Первый уровень — технический слой, не `Task/` / `User/` / `Asset/`
-2. Persistence: технология (`Doctrine/`), затем роль (`Entity/` / `Mapper/` / `Repository/` / `Query/`)
+2. Persistence: технология (`Doctrine/`), затем роль (`Entity/` / `Mapper/` / `Repository/` / `Query/` / `Relations/`)
 3. Messaging: адаптер порта — в корне слоя (`MessengerMessageBus`); обработчики — сущность (`Task/`), затем роль (`Handler/`)
 4. Репозиторий реализует интерфейс из Application `Port/`; наружу — Application Model / скаляр по роли метода, **не** Entity
 5. Mapper не уходит за пределы Persistence; направление — `*Model` ↔ Entity (`toModel` / `toEntity`); исключение — `Outbox/OutboxPayloadMapper` (сериализация payload'ов outbox, см. абзац «Outbox»)

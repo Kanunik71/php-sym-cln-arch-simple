@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Infrastructure\Persistence\Doctrine;
 
+use App\Application\Model\Common\FileItemModel;
+use App\Application\Model\Common\PaginationModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\UidUtils;
 use App\Tests\DatabaseTestCase;
 use App\Tests\Support\Trait\Common\IntValueTrait;
+use App\Tests\Support\Trait\Tool\SqlQueryCaptureTrait;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class DoctrineAssetRepositoryTest extends DatabaseTestCase
 {
     use IntValueTrait;
+    use SqlQueryCaptureTrait;
 
     public function testDeleteByIdsSoftDeletesOnlyGivenAssets(): void
     {
@@ -93,5 +97,123 @@ final class DoctrineAssetRepositoryTest extends DatabaseTestCase
         self::assertCount(1, $repository->listByOwnerId($accountA, $user->getId()));
         self::assertSame($assetA->id, $repository->listByOwnerId($accountA, $user->getId())[0]->id);
         self::assertSame($assetB->id, $repository->listByOwnerId($accountB, $user->getId())[0]->id);
+    }
+
+    public function testFindViewAndDetailAssembleTasksFilesAndOwnerFromBatches(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $activeTask = $this->bed->createActiveTask($accountId, $owner->getId(), 'Active task');
+        $finishedTask = $this->bed->createFinishedTask($accountId, $owner->getId(), 'Finished task');
+        $firstFile = $this->bed->uploadTmpImage($accountId, $owner->getId(), 'first.jpg');
+        $secondFile = $this->bed->uploadTmpImage($accountId, $owner->getId(), 'second.jpg');
+        $asset = $this->bed->createAsset(
+            accountId: $accountId,
+            ownerId: $owner->getId(),
+            name: 'Laptop',
+            taskIds: [$activeTask->getId(), $finishedTask->getId()],
+            imageFileIds: [$secondFile->id, $firstFile->id],
+        );
+        $this->bed->clear();
+        $repository = $this->bed->assetRepository();
+
+        $view = $repository->findView($asset->id, $accountId);
+
+        self::assertNotNull($view);
+        self::assertSame($owner->getId(), $view->owner->id);
+        self::assertSame('Demo User', $view->owner->displayName);
+        self::assertSame($owner->email->toString(), $view->owner->email);
+        self::assertFalse($view->owner->deleted);
+        self::assertEqualsCanonicalizing([$activeTask->getId(), $finishedTask->getId()], $view->taskIds);
+        self::assertTrue($view->inProgress);
+        self::assertNotNull($view->mainImage);
+        self::assertSame($secondFile->id, $view->mainImage->id);
+
+        $detail = $repository->findDetail($asset->id, $accountId);
+
+        self::assertNotNull($detail);
+        self::assertCount(2, $detail->tasks);
+        self::assertTrue($detail->inProgress);
+        self::assertSame([$secondFile->id, $firstFile->id], array_map(
+            static fn (FileItemModel $image): string => $image->id,
+            $detail->images,
+        ));
+    }
+
+    public function testViewUsesTombstoneForDeletedAndMissingOwner(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $deletedOwner = $this->bed->createUser(email: 'deleted-owner@example.com', fname: 'Old', lname: 'Owner');
+        $deletedOwnerAsset = $this->bed->createAsset($accountId, $deletedOwner->getId(), 'Deleted owner asset');
+        $missingOwnerId = UidUtils::generateString();
+        $missingOwnerAsset = $this->bed->createAsset($accountId, $missingOwnerId, 'Missing owner asset');
+        $this->bed->run(fn () => $this->bed->userRepository()->delete($deletedOwner));
+        $this->bed->clear();
+        $repository = $this->bed->assetRepository();
+
+        foreach ([[$deletedOwnerAsset->id, $deletedOwner->getId()], [$missingOwnerAsset->id, $missingOwnerId]] as [$assetId, $ownerId]) {
+            $view = $repository->findView($assetId, $accountId);
+            self::assertNotNull($view);
+            self::assertSame($ownerId, $view->owner->id);
+            self::assertSame('Deleted', $view->owner->displayName);
+            self::assertNull($view->owner->email);
+            self::assertNull($view->owner->avatar);
+            self::assertTrue($view->owner->deleted);
+        }
+    }
+
+    public function testAssetListQueryCountIsFixedRegardlessOfAssetCount(): void
+    {
+        $owner = $this->bed->seedDefaultUser();
+        $accountId = $this->bed->createAccountFor($owner->getId());
+        $task = $this->bed->createActiveTask($accountId, $owner->getId(), 'Task');
+        $file = $this->bed->uploadTmpImage($accountId, $owner->getId());
+        $this->bed->createAsset(
+            $accountId,
+            $owner->getId(),
+            'First',
+            taskIds: [$task->getId()],
+            imageFileIds: [$file->id],
+        );
+        $this->bed->clear();
+        $repository = $this->bed->assetRepository();
+        $pagination = new PaginationModel(page: 1, perPage: 10);
+
+        $firstStatements = $this->captureSql(
+            fn () => $repository->listViewPageByOwnerId($accountId, $owner->getId(), $pagination),
+        );
+
+        $this->bed->createAsset(
+            $accountId,
+            $owner->getId(),
+            'Second',
+            taskIds: [$task->getId()],
+            imageFileIds: [$file->id],
+        );
+        $this->bed->createAsset(
+            $accountId,
+            $owner->getId(),
+            'Third',
+            taskIds: [$task->getId()],
+            imageFileIds: [$file->id],
+        );
+        $this->bed->clear();
+
+        $manyStatements = $this->captureSql(
+            fn () => $repository->listViewPageByOwnerId($accountId, $owner->getId(), $pagination),
+        );
+
+        self::assertCount(count($firstStatements), $manyStatements);
+        self::assertCount(1, preg_grep('/FROM users /', $firstStatements) ?: []);
+        self::assertCount(1, preg_grep('/FROM tasks /', $firstStatements) ?: []);
+        self::assertCount(1, preg_grep('/FROM asset_file /', $firstStatements) ?: []);
+
+        $taskAssetsStatements = $this->captureSql(
+            fn () => $repository->listViewsByTaskId($task->getId(), $accountId),
+        );
+
+        self::assertCount(1, preg_grep('/FROM users /', $taskAssetsStatements) ?: []);
+        self::assertCount(1, preg_grep('/FROM tasks /', $taskAssetsStatements) ?: []);
     }
 }

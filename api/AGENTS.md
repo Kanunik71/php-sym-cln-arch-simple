@@ -135,6 +135,7 @@ Presentation  ──►  Application  ──►  Port  ◄──  Infrastructure
 |------|-----|--------|
 | Infrastructure | Framework-coupled имена | `SymfonyPasswordHasher`, `SymfonyMutexHandle`, `TwigEnvironmentFactory`, `SecurityUser` |
 | Infrastructure | Вспомогательные семейства Doctrine | `*EntityFetcher`, `*Applier`, `*DoctrineMap`, `Doctrine*Utils` |
+| Infrastructure | Загрузка read-связей (Relations) | `DoctrineRelations`, `DoctrineRelationsFactory`, `EntityRelationMap`, `ListRelationMap`, `*RelationsLoader`, `*Row` (`TaskUserRow`) |
 
 **Отклонения от правила в текущем коде** (не чинить здесь — фиксируются как
 change, если понадобится):

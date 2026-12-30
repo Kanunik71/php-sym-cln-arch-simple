@@ -16,10 +16,10 @@ use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\TaskMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskEntityFetcher;
+use App\Infrastructure\Persistence\Doctrine\Relations\Task\TaskRelationsLoader;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineLockUtils;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
-use App\Shared\Utils\UidUtils;
 use DateTimeImmutable;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,12 +30,13 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
         private EntityManagerInterface $entityManager,
         private TaskMapper $taskMapper,
         private TaskEntityFetcher $taskEntityFetcher,
+        private TaskRelationsLoader $taskRelationsLoader,
     ) {
     }
 
     public function save(TaskModel $task, ?array $users = null): TaskModel
     {
-        $entity = $this->taskEntityFetcher->findViewById($task->id, $task->accountId);
+        $entity = $this->taskEntityFetcher->findForWriteById($task->id, $task->accountId);
 
         $entity = $this->taskMapper->toEntity($task, $entity, $users);
         $this->entityManager->persist($entity);
@@ -52,13 +53,16 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function findView(string $id, string $accountId): ?TaskViewModel
     {
-        $entity = $this->taskEntityFetcher->findViewById($id, $accountId);
+        $entity = $this->taskEntityFetcher->findById($id, $accountId);
 
         if ($entity === null) {
             return null;
         }
 
-        return $this->taskMapper->toViewModel($entity);
+        $relations = $this->taskRelationsLoader->prepareView([$entity], $accountId);
+        $relations->load();
+
+        return $this->taskMapper->toViewModel($entity, $relations);
     }
 
     public function listByIds(array $ids, string $accountId): array
@@ -78,10 +82,12 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function listViewPageByUserId(string $accountId, string $userId, PaginationModel $pagination): TaskPageModel
     {
+        $entities = $this->taskEntityFetcher->listPageByUserId($accountId, $userId, $pagination);
+        $relations = $this->taskRelationsLoader->prepareView($entities, $accountId);
+        $relations->load();
+
         return new TaskPageModel(
-            items: $this->taskMapper->toViewModelArray(
-                $this->taskEntityFetcher->listViewPageByUserId($accountId, $userId, $pagination),
-            ),
+            items: $this->taskMapper->toViewModelArray($entities, $relations),
             total: $this->taskEntityFetcher->countVisibleToUser($accountId, $userId),
             page: $pagination->page,
             perPage: $pagination->perPage,
@@ -90,13 +96,10 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
     public function listUsers(string $taskId): array
     {
-        $entity = $this->taskEntityFetcher->findViewById($taskId);
+        $relations = $this->taskRelationsLoader->prepareUsers([$taskId]);
+        $relations->load();
 
-        if ($entity === null) {
-            return [];
-        }
-
-        return $this->taskMapper->extractUsers($entity);
+        return $this->taskMapper->extractUsers($relations->taskUsers->get($taskId));
     }
 
     public function listUsersByTaskIds(array $taskIds): array
@@ -105,13 +108,13 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
             return [];
         }
 
-        $usersByTaskId = [];
+        $relations = $this->taskRelationsLoader->prepareUsers($taskIds);
+        $relations->load();
 
-        foreach ($this->taskEntityFetcher->listViewByIds($taskIds) as $entity) {
-            $usersByTaskId[UidUtils::toString($entity->getId())] = $this->taskMapper->extractUsers($entity);
-        }
-
-        return $usersByTaskId;
+        return array_map(
+            fn (array $taskUsers): array => $this->taskMapper->extractUsers($taskUsers),
+            $relations->taskUsers->all(),
+        );
     }
 
     public function lockUsersForKeyShareByTaskIds(array $taskIds, string $accountId): array
@@ -145,13 +148,13 @@ final readonly class DoctrineTaskRepository implements TaskRepositoryInterface, 
 
         $connection->fetchFirstColumn($sql, $params, $types);
 
-        $usersByTaskId = [];
+        $relations = $this->taskRelationsLoader->prepareUsers($taskIds, $accountId);
+        $relations->load();
 
-        foreach ($this->taskEntityFetcher->listViewByIds($taskIds, $accountId) as $entity) {
-            $usersByTaskId[UidUtils::toString($entity->getId())] = $this->taskMapper->extractUsers($entity);
-        }
-
-        return $usersByTaskId;
+        return array_map(
+            fn (array $taskUsers): array => $this->taskMapper->extractUsers($taskUsers),
+            $relations->taskUsers->all($accountId),
+        );
     }
 
     public function listStatusesByIds(array $ids): array

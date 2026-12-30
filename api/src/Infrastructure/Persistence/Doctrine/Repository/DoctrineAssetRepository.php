@@ -16,6 +16,7 @@ use App\Infrastructure\Persistence\Doctrine\DoctrineIdentityMap;
 use App\Infrastructure\Persistence\Doctrine\Entity\AssetEntity;
 use App\Infrastructure\Persistence\Doctrine\Mapper\AssetMapper;
 use App\Infrastructure\Persistence\Doctrine\Query\Asset\AssetEntityFetcher;
+use App\Infrastructure\Persistence\Doctrine\Relations\Asset\AssetRelationsLoader;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineUuidUtils;
 use App\Shared\Utils\ArrayUtils;
 use DateTimeImmutable;
@@ -30,6 +31,7 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
         private AssetEntityFetcher $assetEntityFetcher,
         private FileDownloadUrlProviderInterface $fileDownloadUrlProvider,
         private DoctrineIdentityMap $identityMap,
+        private AssetRelationsLoader $assetRelationsLoader,
     ) {
     }
 
@@ -57,33 +59,40 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function findView(string $id, string $accountId): ?AssetViewModel
     {
-        $entity = $this->assetEntityFetcher->findViewById($id, $accountId);
+        $entity = $this->assetEntityFetcher->findById($id, $accountId);
 
         if ($entity === null) {
             return null;
         }
 
-        return $this->assetMapper->toViewModel($entity, $this->fileDownloadUrlProvider);
+        $relations = $this->assetRelationsLoader->prepareView([$entity], $accountId);
+        $relations->load();
+
+        return $this->assetMapper->toViewModel($entity, $this->fileDownloadUrlProvider, $relations);
     }
 
     public function findDetail(string $id, string $accountId): ?AssetDetailModel
     {
-        $entity = $this->assetEntityFetcher->findDetailById($id, $accountId);
+        $entity = $this->assetEntityFetcher->findById($id, $accountId);
 
         if ($entity === null) {
             return null;
         }
 
-        return $this->assetMapper->toDetailModel($entity, $this->fileDownloadUrlProvider);
+        $relations = $this->assetRelationsLoader->prepareDetail([$entity], $accountId);
+        $relations->load();
+
+        return $this->assetMapper->toDetailModel($entity, $this->fileDownloadUrlProvider, $relations);
     }
 
     public function listViewPageByOwnerId(string $accountId, string $ownerId, PaginationModel $pagination): AssetPageModel
     {
+        $entities = $this->assetEntityFetcher->listPageByOwnerId($accountId, $ownerId, $pagination);
+        $relations = $this->assetRelationsLoader->prepareView($entities, $accountId);
+        $relations->load();
+
         return new AssetPageModel(
-            items: $this->assetMapper->toViewModelArray(
-                $this->assetEntityFetcher->listViewPageByOwnerId($accountId, $ownerId, $pagination),
-                $this->fileDownloadUrlProvider,
-            ),
+            items: $this->assetMapper->toViewModelArray($entities, $this->fileDownloadUrlProvider, $relations),
             total: $this->assetEntityFetcher->countByOwnerId($accountId, $ownerId),
             page: $pagination->page,
             perPage: $pagination->perPage,
@@ -92,10 +101,11 @@ final readonly class DoctrineAssetRepository implements AssetRepositoryInterface
 
     public function listViewsByTaskId(string $taskId, string $accountId): array
     {
-        return $this->assetMapper->toViewModelArray(
-            $this->assetEntityFetcher->listViewByTaskId($taskId, $accountId),
-            $this->fileDownloadUrlProvider,
-        );
+        $entities = $this->assetEntityFetcher->listByTaskId($taskId, $accountId);
+        $relations = $this->assetRelationsLoader->prepareView($entities, $accountId);
+        $relations->load();
+
+        return $this->assetMapper->toViewModelArray($entities, $this->fileDownloadUrlProvider, $relations);
     }
 
     public function listByOwnerId(string $accountId, string $ownerId): array

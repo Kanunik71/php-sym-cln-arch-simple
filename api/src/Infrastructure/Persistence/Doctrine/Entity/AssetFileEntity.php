@@ -16,6 +16,10 @@ class AssetFileEntity
     public const COLUMN_FILE_ID = 'file_id';
     public const COLUMN_POSITION = 'position';
 
+    /** Doctrine property names for DQL (not SQL column names). */
+    public const FIELD_ASSET = 'asset';
+    public const FIELD_POSITION = 'position';
+
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: AssetEntity::class, inversedBy: 'assetFiles')]
     #[ORM\JoinColumn(name: self::COLUMN_ASSET_ID, referencedColumnName: 'id', nullable: false)]

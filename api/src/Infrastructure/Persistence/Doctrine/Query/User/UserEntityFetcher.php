@@ -88,7 +88,7 @@ final readonly class UserEntityFetcher
      *
      * @return list<UserEntity>
      */
-    private function listByIds(array $ids): array
+    public function listByIds(array $ids): array
     {
         if ($ids === []) {
             return [];

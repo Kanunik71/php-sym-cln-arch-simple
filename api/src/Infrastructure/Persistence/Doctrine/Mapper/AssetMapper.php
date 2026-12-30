@@ -17,8 +17,7 @@ use App\Infrastructure\Persistence\Doctrine\Entity\AssetFileEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
-use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineAssociationAssertUtils;
-use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineCollectionAssertUtils;
+use App\Infrastructure\Persistence\Doctrine\Relations\DoctrineRelations;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\UidUtils;
 use Symfony\Component\Uid\Uuid;
@@ -79,18 +78,23 @@ final readonly class AssetMapper
     public function toViewModel(
         AssetEntity $entity,
         FileDownloadUrlProviderInterface $urlProvider,
+        DoctrineRelations $relations,
     ): AssetViewModel {
+        $assetId = UidUtils::toString($entity->getId());
+        $accountId = UidUtils::toString($entity->getAccountId());
+        $tasks = $relations->assetTasks->get($assetId, $accountId);
+
         return new AssetViewModel(
-            id: UidUtils::toString($entity->getId()),
-            owner: $this->ownerCard($entity, $urlProvider),
+            id: $assetId,
+            owner: $this->ownerCard($entity, $urlProvider, $relations),
             name: $entity->getName(),
-            taskIds: $this->extractTaskIds($entity),
+            taskIds: $this->extractTaskIds($tasks),
             price: MoneyVo::fromStorage($entity->getPrice())->toFloat(),
             type: $entity->getType(),
             createdAt: DateUtils::toAtom($entity->getCreatedAt()),
-            inProgress: $this->isInProgress($entity->getTasks()),
+            inProgress: $this->isInProgress($tasks),
             mainImage: FileItemModelMapper::firstFromFileIds(
-                $this->extractImageFileIds($entity),
+                $this->extractImageFileIds($relations->assetFiles->get($assetId)),
                 $urlProvider,
             ),
         );
@@ -104,9 +108,10 @@ final readonly class AssetMapper
     public function toViewModelArray(
         array $entities,
         FileDownloadUrlProviderInterface $urlProvider,
+        DoctrineRelations $relations,
     ): array {
         return array_map(
-            fn (AssetEntity $entity): AssetViewModel => $this->toViewModel($entity, $urlProvider),
+            fn (AssetEntity $entity): AssetViewModel => $this->toViewModel($entity, $urlProvider, $relations),
             $entities,
         );
     }
@@ -114,32 +119,28 @@ final readonly class AssetMapper
     public function toDetailModel(
         AssetEntity $entity,
         FileDownloadUrlProviderInterface $urlProvider,
+        DoctrineRelations $relations,
     ): AssetDetailModel {
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $entity->getTasks(),
-            AssetEntity::class.'::'.AssetEntity::FIELD_TASKS,
-        );
+        $assetId = UidUtils::toString($entity->getId());
+        $accountId = UidUtils::toString($entity->getAccountId());
+        $tasks = $relations->assetTasks->get($assetId, $accountId);
+        $lightTasks = [];
 
-        $tasks = [];
-        $imageFileIds = [];
-
-        foreach ($entity->getTasks() as $task) {
-            $tasks[] = $this->taskMapper->toLightModel($task);
+        foreach ($tasks as $task) {
+            $lightTasks[] = $this->taskMapper->toLightModel($task);
         }
 
-        foreach ($this->sortedAssetFiles($entity) as $assetFile) {
-            $imageFileIds[] = UidUtils::toString($assetFile->getFileId());
-        }
+        $imageFileIds = $this->extractImageFileIds($relations->assetFiles->get($assetId));
 
         return new AssetDetailModel(
-            id: UidUtils::toString($entity->getId()),
-            owner: $this->ownerCard($entity, $urlProvider),
+            id: $assetId,
+            owner: $this->ownerCard($entity, $urlProvider, $relations),
             name: $entity->getName(),
-            tasks: $tasks,
+            tasks: $lightTasks,
             price: MoneyVo::fromStorage($entity->getPrice())->toFloat(),
             type: $entity->getType(),
             createdAt: DateUtils::toAtom($entity->getCreatedAt()),
-            inProgress: $this->isInProgress($entity->getTasks()),
+            inProgress: $this->isInProgress($tasks),
             images: FileItemModelMapper::fromFileIds($imageFileIds, $urlProvider),
         );
     }
@@ -163,16 +164,16 @@ final readonly class AssetMapper
         return $entity;
     }
 
-    /** @return list<string> */
-    public function extractTaskIds(AssetEntity $entity): array
+    /**
+     * @param list<TaskEntity> $tasks
+     *
+     * @return list<string>
+     */
+    private function extractTaskIds(array $tasks): array
     {
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $entity->getTasks(),
-            AssetEntity::class.'::'.AssetEntity::FIELD_TASKS,
-        );
-
         $taskIds = [];
-        foreach ($entity->getTasks() as $task) {
+
+        foreach ($tasks as $task) {
             $taskIds[] = UidUtils::toString($task->getId());
         }
 
@@ -180,39 +181,19 @@ final readonly class AssetMapper
     }
 
     /**
+     * @param list<AssetFileEntity> $assetFiles
+     *
      * @return list<string>
      */
-    private function extractImageFileIds(AssetEntity $entity): array
+    private function extractImageFileIds(array $assetFiles): array
     {
         $imageFileIds = [];
 
-        foreach ($this->sortedAssetFiles($entity) as $assetFile) {
+        foreach ($assetFiles as $assetFile) {
             $imageFileIds[] = UidUtils::toString($assetFile->getFileId());
         }
 
         return $imageFileIds;
-    }
-
-    /**
-     * @return list<AssetFileEntity>
-     */
-    private function sortedAssetFiles(AssetEntity $entity): array
-    {
-        $collection = $entity->getAssetFiles();
-
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $collection,
-            AssetEntity::class.'::'.AssetEntity::FIELD_ASSET_FILES,
-        );
-
-        $assetFiles = $collection->toArray();
-
-        usort(
-            $assetFiles,
-            static fn (AssetFileEntity $left, AssetFileEntity $right): int => $left->getPosition() <=> $right->getPosition(),
-        );
-
-        return $assetFiles;
     }
 
     /** @param iterable<TaskEntity> $tasks */
@@ -230,16 +211,13 @@ final readonly class AssetMapper
     private function ownerCard(
         AssetEntity $entity,
         FileDownloadUrlProviderInterface $urlProvider,
+        DoctrineRelations $relations,
     ): UserLightModel {
-        $owner = $entity->getOwner();
-
-        DoctrineAssociationAssertUtils::assertInitialized(
-            $owner,
-            AssetEntity::class.'::'.AssetEntity::FIELD_OWNER,
-        );
+        $ownerId = UidUtils::toString($entity->getOwnerId());
+        $owner = $relations->users->getById($ownerId);
 
         if ($owner === null || $owner->isDeleted()) {
-            return UserLightModelMapper::deleted(UidUtils::toString($entity->getOwnerId()));
+            return UserLightModelMapper::deleted($ownerId);
         }
 
         return UserLightModelMapper::fromModel($this->userMapper->toModel($owner), $urlProvider);

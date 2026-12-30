@@ -13,6 +13,8 @@ use App\Infrastructure\Persistence\Doctrine\Entity\TaskEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\TaskUserEntity;
 use App\Infrastructure\Persistence\Doctrine\Entity\UserEntity;
 use App\Infrastructure\Persistence\Doctrine\EntityReferenceAdapter;
+use App\Infrastructure\Persistence\Doctrine\Query\Task\TaskUserRow;
+use App\Infrastructure\Persistence\Doctrine\Relations\DoctrineRelations;
 use App\Infrastructure\Persistence\Doctrine\Utils\DoctrineCollectionAssertUtils;
 use App\Shared\Utils\DateUtils;
 use App\Shared\Utils\UidUtils;
@@ -77,20 +79,19 @@ final readonly class TaskMapper
         return $modelsById;
     }
 
-    /** @return list<TaskUserModel> */
-    public function extractUsers(TaskEntity $entity): array
+    /**
+     * @param list<TaskUserRow> $taskUsers
+     *
+     * @return list<TaskUserModel>
+     */
+    public function extractUsers(array $taskUsers): array
     {
-        DoctrineCollectionAssertUtils::assertInitialized(
-            $entity->getTaskUsers(),
-            TaskEntity::class.'::'.TaskEntity::FIELD_TASK_USERS,
-        );
-
         $users = [];
 
-        foreach ($entity->getTaskUsers() as $taskUserEntity) {
+        foreach ($taskUsers as $taskUser) {
             $users[] = new TaskUserModel(
-                userId: UidUtils::toString($taskUserEntity->getUserId()),
-                status: $taskUserEntity->getStatus(),
+                userId: $taskUser->userId,
+                status: $taskUser->status,
             );
         }
 
@@ -102,10 +103,11 @@ final readonly class TaskMapper
         return TaskLightModelMapper::fromModel($this->toModel($entity));
     }
 
-    public function toViewModel(TaskEntity $entity): TaskViewModel
+    public function toViewModel(TaskEntity $entity, DoctrineRelations $relations): TaskViewModel
     {
         $task = $this->toModel($entity);
-        $users = $this->extractUsers($entity);
+        $accountId = UidUtils::toString($entity->getAccountId());
+        $users = $this->extractUsers($relations->taskUsers->get($task->id, $accountId));
 
         return new TaskViewModel(
             id: $task->id,
@@ -127,10 +129,10 @@ final readonly class TaskMapper
      *
      * @return list<TaskViewModel>
      */
-    public function toViewModelArray(array $entities): array
+    public function toViewModelArray(array $entities, DoctrineRelations $relations): array
     {
         return array_map(
-            fn (TaskEntity $entity): TaskViewModel => $this->toViewModel($entity),
+            fn (TaskEntity $entity): TaskViewModel => $this->toViewModel($entity, $relations),
             $entities,
         );
     }
